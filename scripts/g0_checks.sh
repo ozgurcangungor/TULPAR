@@ -44,7 +44,7 @@ fi
 
 run_g0() {  # name, extra args...
     local name="$1"; shift
-    ./ns3 run --no-build "tulpar-g0 --seed=$SEED --run=$RUN --duration=$DURATION \
+    ./ns3 run --no-build "tulpar-g0 --runId=$name --seed=$SEED --run=$RUN --duration=$DURATION \
         --eventLog=$OUT/$name.events.log --groundTruthLog=$OUT/$name.truth.log $*" \
         > "$OUT/$name.stdout.txt"
     sha256sum "$OUT/$name.events.log" | cut -d' ' -f1 > "$OUT/$name.events.sha256"
@@ -57,6 +57,13 @@ if cmp -s "$OUT/same-a.events.log" "$OUT/same-b.events.log" && [ -s "$OUT/same-a
     record "PASS identical event logs, sha256 $(cat "$OUT/same-a.events.sha256")"
 else
     record "FAIL event logs differ"; status=1
+fi
+
+record "== run metadata (TULPAR-25)"
+if grep -Eq "^seed=$SEED run=$RUN .* trace_hash=[0-9a-f]{16} run_id=same-a$" "$OUT/same-a.stdout.txt"; then
+    record "PASS run identifier, seed and trace hash recorded"
+else
+    record "FAIL run metadata incomplete"; status=1
 fi
 
 record "== loaded host versus idle host (RSD-SIM-01a)"
