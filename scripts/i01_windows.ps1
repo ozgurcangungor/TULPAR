@@ -11,6 +11,9 @@ $buildDir = Join-Path $stage 'build'
 if ($Build) {
     New-Item -ItemType Directory -Force $stage, $OutputDir | Out-Null
     Copy-Item (Join-Path $source 'CMakeLists.txt'), (Join-Path $source 'viewer.cpp') $stage
+    $bridge = Join-Path $stage 'bridge'
+    New-Item -ItemType Directory -Force $bridge | Out-Null
+    Copy-Item (Join-Path $source 'bridge\tulpar-i02-request.h') $bridge
     $tools = Join-Path $VisualStudio 'Common7\IDE\CommonExtensions\Microsoft\CMake'
     $third = Join-Path $SdkRoot 'sdk\3rd\win64_vc-14.5'
     $earth = Join-Path $third 'osgEarth\OSG-3.6.5'
