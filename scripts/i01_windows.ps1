@@ -1,5 +1,6 @@
 param(
     [Parameter(Mandatory=$true)][string]$OutputDir,
+    [string]$MockupDir,
     [string]$SdkRoot = "$env:USERPROFILE\Desktop\SimdisSDK",
     [string]$VisualStudio = "$env:ProgramFiles\Microsoft Visual Studio\18\Community",
     [switch]$Build
@@ -37,19 +38,30 @@ $env:PROJ_DATA = "$env:SIMDIS_SDK_FILE_PATH\proj"
 $env:PROJ_LIB = $env:PROJ_DATA
 $exe = Join-Path $buildDir 'tulpar_viewer_prototype.exe'
 
-function Invoke-Playback($Name, $File, $ExpectedExit, $Mode) {
+function Invoke-Playback($Directory, $Name, $File, $ExpectedExit, $Mode) {
     $inputFile = Join-Path $stage "$Name.txt"
     Copy-Item -LiteralPath $File -Destination $inputFile
     $arguments = ('{0} "{1}"' -f $Mode, $inputFile).Trim()
     $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory $stage -PassThru -Wait `
-        -RedirectStandardOutput (Join-Path $OutputDir "$Name.stdout.txt") `
-        -RedirectStandardError (Join-Path $OutputDir "$Name.stderr.txt")
-    $process.ExitCode | Set-Content -Encoding ASCII (Join-Path $OutputDir "$Name.exit.txt")
+        -RedirectStandardOutput (Join-Path $Directory "$Name.stdout.txt") `
+        -RedirectStandardError (Join-Path $Directory "$Name.stderr.txt")
+    $process.ExitCode | Set-Content -Encoding ASCII (Join-Path $Directory "$Name.exit.txt")
     if ($process.ExitCode -ne $ExpectedExit) {
         throw "$Name exited with $($process.ExitCode), expected $ExpectedExit"
     }
 }
 
-Invoke-Playback 'ns3' (Join-Path $OutputDir 'ns3-positions.txt') 0 '--ns3-run'
-Invoke-Playback 'fixture' (Join-Path $source 'fixtures\two-nodes.txt') 0 ''
-Invoke-Playback 'invalid' (Join-Path $OutputDir 'invalid-positions.txt') 1 '--ns3-run'
+if ($MockupDir) {
+    $runRoot = [IO.Path]::GetFullPath($OutputDir).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $mockupRoot = [IO.Path]::GetFullPath($MockupDir).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    if ($mockupRoot.StartsWith($runRoot, [StringComparison]::OrdinalIgnoreCase) -or
+        $runRoot.StartsWith($mockupRoot, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Use a separate directory for mockup outputs'
+    }
+}
+Invoke-Playback $OutputDir 'ns3' (Join-Path $OutputDir 'ns3-positions.txt') 0 '--ns3-run'
+Invoke-Playback $OutputDir 'invalid' (Join-Path $OutputDir 'invalid-positions.txt') 1 '--ns3-run'
+if ($MockupDir) {
+    New-Item -ItemType Directory -Force $MockupDir | Out-Null
+    Invoke-Playback $MockupDir 'mockup' (Join-Path $source 'mockups\two-nodes.txt') 0 ''
+}

@@ -9,7 +9,7 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE = ROOT / "module/examples/simdis-i01/fixtures/two-nodes.txt"
+MOCKUP = ROOT / "module/examples/simdis-i01/mockups/two-nodes.txt"
 
 
 def require(condition, message):
@@ -44,6 +44,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--prepare", action="store_true")
+    parser.add_argument("--mockup-dir", type=Path)
     args = parser.parse_args()
     directory = args.directory
     positions = directory / "ns3-positions.txt"
@@ -63,7 +64,12 @@ def main():
         return
 
     ns3 = check_playback(directory, "ns3", source)
-    fixture = check_playback(directory, "fixture", read_rows(FIXTURE))
+    if args.mockup_dir is not None:
+        mockup_path = args.mockup_dir.resolve()
+        run_path = directory.resolve()
+        require(not mockup_path.is_relative_to(run_path) and not run_path.is_relative_to(mockup_path),
+                "RSD-SIM-03g: use a separate directory for mockup outputs")
+        check_playback(mockup_path, "mockup", read_rows(MOCKUP))
     require(int((directory / "invalid.exit.txt").read_text()) == 1
             and "Invalid position row 2" in (directory / "invalid.stderr.txt").read_text(),
             "Duplicate-label input was not rejected")
@@ -72,7 +78,7 @@ def main():
         "run_id": directory.resolve().name, "seed": 11, "run": 1,
         "base_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
         "positions_sha256": hashlib.sha256(positions.read_bytes()).hexdigest(),
-        "ns3": ns3, "fixture": fixture, "duplicate_label": "PASS",
+        "ns3": ns3, "duplicate_label": "PASS",
     }
     rendered = json.dumps(report, indent=2) + "\n"
     (directory / "result.json").write_text(rendered)
