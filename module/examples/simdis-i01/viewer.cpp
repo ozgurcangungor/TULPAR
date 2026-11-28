@@ -1,3 +1,5 @@
+#include "tulpar-i02-request.h"
+
 #include <chrono>
 #include <cmath>
 #include <iomanip>
@@ -170,10 +172,25 @@ int runViewer(const Snapshots& snapshots, bool ns3Run)
 
 int main(int argc, char** argv)
 {
+    if (argc == 4 && std::string_view(argv[1]) == "--request-pause")
+    {
+        try
+        {
+            tulpar::bridge::WritePauseRequest(argv[2], argv[3]);
+            return 0;
+        }
+        catch (const std::runtime_error& error)
+        {
+            std::cerr << error.what() << '\n';
+            return 1;
+        }
+    }
+
     const bool ns3Run = argc == 3 && std::string(argv[1]) == "--ns3-run";
     if (argc != 2 && !ns3Run)
     {
-        std::cerr << "Usage: tulpar_viewer_prototype [--ns3-run] POSITION_FILE\n";
+        std::cerr << "Usage: tulpar_viewer_prototype [--ns3-run] POSITION_FILE\n"
+                     "       tulpar_viewer_prototype --request-pause REQUEST_FILE REQUEST_ID\n";
         return 2;
     }
     try
