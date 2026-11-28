@@ -42,6 +42,12 @@ def replace(root, rel, old, new):
 
 
 CASES = [
+    ('bridge includes the evidence store (RSD-SIM-03c)', 'bridge',
+     lambda r: append(r, 'module/examples/simdis-i01/bridge/tulpar-i02-request.h',
+                      '\n#include "../../../agent/evs/tulpar-evs.h"\n')),
+    ('bridge includes an agent class (RSD-SIM-03d)', 'bridge',
+     lambda r: append(r, 'module/examples/simdis-i01/bridge/tulpar-i02-request.h',
+                      '\n#include "ns3/tulpar-agent.h"\n')),
     ('agent includes the ground-truth header by name (RSD-SIM-02a)', 'harness',
      lambda r: append(r, 'module/agent/sec/tulpar-sec.cc', '\n#include "tulpar-ground-truth.h"\n')),
     ('agent includes the ground-truth header by relative path (MD9)', 'harness',
