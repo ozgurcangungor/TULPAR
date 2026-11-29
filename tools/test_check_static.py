@@ -98,6 +98,13 @@ CASES = [
     ('agent adds a static route (RSD-NET-01a)', 'routing',
      lambda r: append(r, 'module/agent/com/tulpar-com.cc',
                       '\nstatic void G(Ptr<Ipv4StaticRouting> s) { s->AddHostRouteTo(Ipv4Address(), 1); }\n')),
+    ('LSC declares a member that disables it (RSD-SAF-01b)', 'lsc_disable',
+     lambda r: replace(r, 'module/agent/lsc/tulpar-lsc.h', '    void Start() override;\n',
+                       '    void Start() override;\n    void Disable();\n')),
+    ('mission names an operation that disables the LSC (RSD-SAF-01b)', 'lsc_disable',
+     lambda r: append(r, 'module/agent/mis/tulpar-mis.cc', '\nstatic void H() { RequestLscBypass(); }\n')),
+    ('security holds a handle to the LSC class (RSD-SAF-01b)', 'lsc_disable',
+     lambda r: append(r, 'module/agent/sec/tulpar-sec.h', '\nclass LscModule;\n')),
 ]
 
 
