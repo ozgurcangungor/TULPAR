@@ -16,6 +16,7 @@ NS3="$ROOT/external/ns-3"
 OUT="${OUT:-$ROOT/out/g0}"
 SEED="${SEED:-11}"
 RUN="${RUN:-1}"
+RUN_ID="seed-$SEED-run-$RUN"
 DURATION="${DURATION:-60}"
 mkdir -p "$OUT"
 SUMMARY="$OUT/summary.txt"
@@ -44,7 +45,7 @@ fi
 
 run_g0() {  # name, extra args...
     local name="$1"; shift
-    ./ns3 run --no-build "tulpar-g0 --seed=$SEED --run=$RUN --duration=$DURATION \
+    ./ns3 run --no-build "tulpar-g0 --runId=$RUN_ID --seed=$SEED --run=$RUN --duration=$DURATION \
         --eventLog=$OUT/$name.events.log --groundTruthLog=$OUT/$name.truth.log $*" \
         > "$OUT/$name.stdout.txt"
     sha256sum "$OUT/$name.events.log" | cut -d' ' -f1 > "$OUT/$name.events.sha256"
@@ -75,6 +76,15 @@ if [ -n "$trace_a" ] && [ "$trace_a" = "$trace_b" ]; then
     record "PASS identical simulator trace hashes (RSD-SIM-01d): $trace_a"
 else
     record "FAIL simulator trace hashes are missing or differ (RSD-SIM-01d)"; status=1
+fi
+
+record "== run metadata (TULPAR-25)"
+IFS= read -r log_header < "$OUT/same-a.events.log"
+if [ -n "$trace_a" ] &&
+   [ "$log_header" = "# run_id=$RUN_ID seed=$SEED run=$RUN trace_hash=$trace_a" ]; then
+    record "PASS run identifier, seed and trace hash recorded in event log"
+else
+    record "FAIL run metadata incomplete"; status=1
 fi
 
 record "== loaded host versus idle host (RSD-SIM-01a)"
