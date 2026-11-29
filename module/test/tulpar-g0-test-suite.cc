@@ -423,10 +423,13 @@ class TulparCommandShipGroupTestCase : public TestCase
         NS_TEST_ASSERT_MSG_EQ((CheckCommandShipGroup(config) == CheckResult::PASS),
                               true,
                               "the command ship has a group");
-        config.roster.back().group = Group::A;
-        NS_TEST_ASSERT_MSG_EQ((CheckCommandShipGroup(config) == CheckResult::FAIL),
-                              true,
-                              "a command ship in group A was not rejected");
+        for (Group group : {Group::A, Group::B, Group::C})
+        {
+            config.roster.back().group = group;
+            NS_TEST_ASSERT_MSG_EQ((CheckCommandShipGroup(config) == CheckResult::FAIL),
+                                  true,
+                                  "a command ship with a group was not rejected");
+        }
     }
 };
 
