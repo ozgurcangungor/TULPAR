@@ -47,14 +47,14 @@ class TulparSameSeedTestCase : public TestCase
 
 /**
  * @ingroup tulpar-tests
- * RSD-SIM-01c: the random streams follow the run number, so another run number
- * gives another event log.
+ * RSD-SIM-01c: changing either the seed or the run number selects another
+ * random stream and changes the event log.
  */
-class TulparRunNumberTestCase : public TestCase
+class TulparRandomStreamTestCase : public TestCase
 {
   public:
-    TulparRunNumberTestCase()
-        : TestCase("RSD-SIM-01c run number changes the random streams")
+    TulparRandomStreamTestCase()
+        : TestCase("RSD-SIM-01c seed and run number select the random streams")
     {
     }
 
@@ -63,11 +63,16 @@ class TulparRunNumberTestCase : public TestCase
     {
         ScenarioConfig config;
         config.durationS = 30;
+        config.seed = 11;
         config.run = 1;
-        RunResult a = RunScenario(config);
+        const RunResult baseline = RunScenario(config);
         config.run = 2;
-        RunResult b = RunScenario(config);
-        NS_TEST_ASSERT_MSG_NE(a.traceHash, b.traceHash, "run numbers 1 and 2 gave the same log");
+        const RunResult differentRun = RunScenario(config);
+        NS_TEST_ASSERT_MSG_NE(baseline.traceHash, differentRun.traceHash, "run number ignored");
+        config.run = 1;
+        config.seed = 12;
+        const RunResult differentSeed = RunScenario(config);
+        NS_TEST_ASSERT_MSG_NE(baseline.traceHash, differentSeed.traceHash, "run seed ignored");
     }
 };
 
@@ -112,7 +117,7 @@ class TulparG0TestSuite : public TestSuite
         : TestSuite("tulpar-g0", Type::UNIT)
     {
         AddTestCase(new TulparSameSeedTestCase, Duration::QUICK);
-        AddTestCase(new TulparRunNumberTestCase, Duration::QUICK);
+        AddTestCase(new TulparRandomStreamTestCase, Duration::QUICK);
         AddTestCase(new TulparHiddenLabelTestCase, Duration::QUICK);
     }
 };
