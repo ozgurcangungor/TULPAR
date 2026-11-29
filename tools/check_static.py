@@ -11,6 +11,9 @@ Checks, with the requirement each one serves:
   cmake       all of the above   the static targets link only what the rules allow
   routing     RSD-NET-01a        no ns-3 routing protocol is installed: every InternetStackHelper gets static
                                  routing with no route added, and no routing helper or route call appears
+  lsc_disable RSD-SAF-01b        no interface from M-SEC or M-MIS can disable the LSC: the LSC declares no
+                                 disabling member, and no agent code outside the LSC names the LSC class
+                                 or a call that disables, suspends or bypasses it
 
 Exit status 0 when no rule is violated, 1 otherwise. Rules: tools/deps_rules.json.
 """
@@ -23,6 +26,12 @@ from pathlib import Path
 
 INCLUDE = re.compile(r'^\s*#\s*include\s*([<"])([^>"]+)[>"]', re.M)
 SOURCE_SUFFIXES = {'.h', '.hpp', '.cc', '.cpp'}
+LSC_DISABLE_VERB = r'(?:Disable|Deactivate|Suspend|Pause|Bypass|Inhibit|Override|Mute|Kill|Shutdown|SwitchOff|TurnOff|SetEnabled|SetActive)'
+LSC_NAME = r'(?:Lsc|LSC|LocalSafety)'
+LSC_DISABLE_MEMBER = re.compile(r'\b' + LSC_DISABLE_VERB + r'\w*\s*\(')
+LSC_DISABLE_CALL = re.compile(r'\b\w*' + LSC_DISABLE_VERB + r'\w*' + LSC_NAME + r'\w*|\b\w*' + LSC_NAME + r'\w*'
+                              + LSC_DISABLE_VERB + r'\w*|\b(?:Lsc|LSC)_?(?:Off|Disabled?)\b')
+LSC_CLASS = re.compile(r'\bLscModule\b')
 
 
 def strip_comments(text):
@@ -119,6 +128,7 @@ class Checker:
                               f'bridge includes {name}')
 
     def check_sources(self):
+        self.check_lsc_disable()
         count = 0
         for part, base in self.parts.items():
             for path in sorted(base.rglob('*')):
@@ -186,6 +196,32 @@ class Checker:
                     self.fail('routing', f'{rel}:{line}',
                               f'{var} is installed without SetRoutingHelper(Ipv4StaticRoutingHelper()) first')
 
+    def check_lsc_disable(self):
+        """RSD-SAF-01b: no interface from M-SEC or M-MIS can disable the LSC.
+
+        The LSC offers no member that disables, suspends or bypasses it. Security, mission and
+        the shared interface types never name the LSC class, so they hold no handle to it, and no
+        agent code outside the LSC declares or calls an operation that disables the LSC. The agent
+        root creates the LSC and stops it only with the whole agent (StopApplication).
+        """
+        def scan(part, pattern, what):
+            for path in sorted(self.parts[part].rglob('*')):
+                if path.suffix not in SOURCE_SUFFIXES:
+                    continue
+                code = strip_strings(strip_comments(path.read_text(encoding='utf-8', errors='replace')))
+                for m in pattern.finditer(code):
+                    self.fail('lsc_disable', f'{path.relative_to(self.root)}:{code.count(chr(10), 0, m.start()) + 1}',
+                              f'RSD-SAF-01b: {what} {m.group(0).rstrip("( ")!r}')
+        for path in sorted(self.parts['lsc'].glob('*.h')):
+            code = strip_strings(strip_comments(path.read_text(encoding='utf-8', errors='replace')))
+            for m in LSC_DISABLE_MEMBER.finditer(code):
+                self.fail('lsc_disable', f'{path.relative_to(self.root)}:{code.count(chr(10), 0, m.start()) + 1}',
+                          f'RSD-SAF-01b: the LSC declares the disabling member {m.group(0).rstrip("( ")!r}')
+        for part in ('sec', 'mis', 'common'):
+            scan(part, LSC_CLASS, f'{part} names the LSC class')
+        for part in ('sec', 'mis', 'common', 'root'):
+            scan(part, LSC_DISABLE_CALL, f'{part} names an operation that disables the LSC')
+
 
 def cmake_calls(text, func):
     """Yield (position, body) of every call of a CMake function, with balanced parentheses."""
@@ -226,6 +262,7 @@ def main():
     for rule, text in rules['rule_ids'].items():
         print(f'PASS [{rule}] {text}')
     print('PASS [bridge] RSD-SIM-03c / RSD-SIM-03d: the bridge has no project dependencies')
+    print('PASS [lsc_disable] RSD-SAF-01b: no interface from M-SEC or M-MIS can disable the LSC')
     return 0
 
 
