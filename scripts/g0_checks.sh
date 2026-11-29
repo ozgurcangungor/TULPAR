@@ -50,13 +50,31 @@ run_g0() {  # name, extra args...
     sha256sum "$OUT/$name.events.log" | cut -d' ' -f1 > "$OUT/$name.events.sha256"
 }
 
+trace_hash() {
+    sed -nE 's/.* trace_hash=([0-9a-f]{16})([[:space:]].*)?$/\1/p' "$1"
+}
+
 record "== same seed, two processes (RSD-SIM-01d, I-07)"
 run_g0 same-a
 run_g0 same-b
+if python3 "$ROOT/scripts/g0_analyze.py" "$OUT/same-a.events.log" > "$OUT/same-a.analysis.json" &&
+   python3 "$ROOT/scripts/g0_analyze.py" "$OUT/same-b.events.log" > "$OUT/same-b.analysis.json" &&
+   cmp -s "$OUT/same-a.analysis.json" "$OUT/same-b.analysis.json"; then
+    record "PASS identical analysis results (I-07)"
+else
+    record "FAIL analysis failed or results differ (I-07)"; status=1
+fi
 if cmp -s "$OUT/same-a.events.log" "$OUT/same-b.events.log" && [ -s "$OUT/same-a.events.log" ]; then
     record "PASS identical event logs, sha256 $(cat "$OUT/same-a.events.sha256")"
 else
     record "FAIL event logs differ"; status=1
+fi
+trace_a="$(trace_hash "$OUT/same-a.stdout.txt")"
+trace_b="$(trace_hash "$OUT/same-b.stdout.txt")"
+if [ -n "$trace_a" ] && [ "$trace_a" = "$trace_b" ]; then
+    record "PASS identical simulator trace hashes (RSD-SIM-01d): $trace_a"
+else
+    record "FAIL simulator trace hashes are missing or differ (RSD-SIM-01d)"; status=1
 fi
 
 record "== loaded host versus idle host (RSD-SIM-01a)"

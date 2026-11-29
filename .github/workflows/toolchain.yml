@@ -1,0 +1,30 @@
+name: toolchain
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docker/**'
+      - '.github/workflows/toolchain.yml'
+  pull_request:
+    paths:
+      - 'docker/**'
+      - '.github/workflows/toolchain.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  container-smoke:
+    name: TULPAR-23 development container smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the toolchain and run ns-3 hello-simulator
+        run: docker build --progress=plain -t tulpar-dev docker/
+      - name: Build the full image and check SIMDIS linkage
+        run: docker build --progress=plain -f docker/Dockerfile.full -t tulpar-dev-full docker/
+      - name: Verify the UPPAAL version
+        shell: bash
+        run: docker run --rm --network none tulpar-dev-full verifyta --version | grep -F 'UPPAAL 5.0.0'

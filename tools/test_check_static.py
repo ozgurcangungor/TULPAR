@@ -42,10 +42,20 @@ def replace(root, rel, old, new):
 
 
 CASES = [
+    ('bridge includes the evidence store (RSD-SIM-03c)', 'bridge',
+     lambda r: append(r, 'module/examples/simdis-i01/bridge/tulpar-i02-request.h',
+                      '\n#include "../../../agent/evs/tulpar-evs.h"\n')),
+    ('bridge includes an agent class (RSD-SIM-03d)', 'bridge',
+     lambda r: append(r, 'module/examples/simdis-i01/bridge/tulpar-i02-request.h',
+                      '\n#include "ns3/tulpar-agent.h"\n')),
     ('agent includes the ground-truth header by name (RSD-SIM-02a)', 'harness',
      lambda r: append(r, 'module/agent/sec/tulpar-sec.cc', '\n#include "tulpar-ground-truth.h"\n')),
     ('agent includes the ground-truth header by relative path (MD9)', 'harness',
      lambda r: append(r, 'module/agent/obs/tulpar-obs.cc', '\n#include "../../sim/tulpar-ground-truth.h"\n')),
+    ('agent includes the exported harness header through a redundant path (RSD-SIM-02a)',
+     'harness',
+     lambda r: append(r, 'module/agent/lsc/tulpar-lsc.cc',
+                      '\n#include "ns3/./tulpar-scenario.h"\n')),
     ('agent includes the exported harness header (MD9)', 'harness',
      lambda r: append(r, 'module/agent/mis/tulpar-mis.cc', '\n#include "ns3/tulpar-scenario.h"\n')),
     ('LSC includes an agent module (MD19)', 'lsc',
