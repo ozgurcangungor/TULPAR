@@ -40,7 +40,7 @@ record "== ns-3 test suite tulpar-g0"
 if ./test.py --no-build -s tulpar-g0 > "$OUT/test_suite.txt" 2>&1 &&
    grep -q "1 of 1 tests passed (1 passed, 0 skipped, 0 failed, 0 crashed" "$OUT/test_suite.txt" &&
    ./ns3 run --no-build "test-runner --test-name=tulpar-g0 --verbose" > "$OUT/test_cases.txt" 2>&1; then
-    record "PASS test suite tulpar-g0 ($(grep -c '^  PASS' "$OUT/test_cases.txt" || true) of 4 test cases passed)"
+    record "PASS test suite tulpar-g0 ($(grep -c '^  PASS' "$OUT/test_cases.txt" || true) of 5 test cases passed)"
 else
     record "FAIL test suite tulpar-g0"; status=1
 fi
