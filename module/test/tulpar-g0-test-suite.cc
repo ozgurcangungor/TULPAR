@@ -4,12 +4,15 @@
  * SPDX-License-Identifier: GPL-2.0-only
  */
 
+#include "../sim/tulpar-reference-config.h"
+
 #include "ns3/constant-velocity-mobility-model.h"
 #include "ns3/simulator.h"
 #include "ns3/test.h"
 #include "ns3/tulpar-display-bridge.h"
 #include "ns3/tulpar-scenario.h"
 
+#include <array>
 #include <functional>
 #include <iomanip>
 #include <limits>
@@ -280,3 +283,190 @@ class TulparG0TestSuite : public TestSuite
 };
 
 static TulparG0TestSuite g_tulparG0TestSuite; ///< static instance of the suite
+
+/**
+ * @ingroup tulpar-tests
+ * RSD-ORG-01a: the reference roster assigns UAV-1 to UAV-12 and USV-1 to USV-7 to
+ * groups A, B and C as listed in Fig. 1.1, and any other assignment fails.
+ */
+class TulparReferenceGroupsTestCase : public TestCase
+{
+  public:
+    TulparReferenceGroupsTestCase()
+        : TestCase("RSD-ORG-01a reference roster assigns groups as in Fig. 1.1")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        for (bool withShip : {false, true})
+        {
+            MissionConfig config = ReferenceMissionConfig(withShip);
+            NS_TEST_ASSERT_MSG_EQ((CheckReferenceGroups(config) == CheckResult::PASS),
+                                  true,
+                                  "the reference roster does not match RSD-ORG-01a");
+        }
+        MissionConfig config = ReferenceMissionConfig(false);
+        NS_TEST_ASSERT_MSG_EQ(config.roster.size(),
+                              std::size_t{19},
+                              "the reference fleet has 19 vehicles");
+
+        MissionConfig moved = config;
+        moved.roster[3].group = Group::B; // UAV-4 moved from group A to group B
+        NS_TEST_ASSERT_MSG_EQ((CheckReferenceGroups(moved) == CheckResult::FAIL),
+                              true,
+                              "moving UAV-4 to group B was not rejected");
+
+        MissionConfig missing = config;
+        missing.roster.pop_back();
+        NS_TEST_ASSERT_MSG_EQ((CheckReferenceGroups(missing) == CheckResult::FAIL),
+                              true,
+                              "a missing USV-7 was not rejected");
+
+        MissionConfig extra = config;
+        extra.roster.push_back(config.roster.front());
+        extra.roster.back().name = "UAV-13";
+        NS_TEST_ASSERT_MSG_EQ((CheckReferenceGroups(extra) == CheckResult::FAIL),
+                              true,
+                              "an extra UAV-13 was not rejected");
+
+        const std::vector<std::string> gateways = {"USV-1", "USV-3", "USV-6"};
+        NS_TEST_ASSERT_MSG_EQ((GatewayNames(config) == gateways),
+                              true,
+                              "the designated gateways are not USV-1, USV-3 and USV-6");
+        NS_TEST_ASSERT_MSG_EQ(config.sectors, 3U, "the reference mission has three sectors");
+        NS_TEST_ASSERT_MSG_EQ(config.durationS, 1800U, "the reference mission lasts 30 minutes");
+    }
+};
+
+/**
+ * @ingroup tulpar-tests
+ * RSD-ORG-01b: each group includes vehicles of all three root classes. Checked on
+ * synthetic rosters; the reference roster is incomplete until every sensor
+ * profile is assigned.
+ */
+class TulparGroupCompositionTestCase : public TestCase
+{
+  public:
+    TulparGroupCompositionTestCase()
+        : TestCase("RSD-ORG-01b group composition check")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        std::array<SensorProfile, 3> classes{};
+        classes[0] = SensorProfile::EO_X;
+        classes[1] = SensorProfile::IR_Y;
+        classes[2] = SensorProfile::RADAR_Z;
+        MissionConfig full;
+        for (Group group : {Group::A, Group::B, Group::C})
+        {
+            for (SensorProfile sensor : classes)
+            {
+                RosterEntry entry;
+                entry.name = "V-" + std::to_string(full.roster.size() + 1);
+                entry.type = VehicleType::UAV;
+                entry.group = group;
+                entry.sensor = sensor;
+                entry.build = AgentBuild::UNASSIGNED;
+                full.roster.push_back(entry);
+            }
+        }
+        NS_TEST_ASSERT_MSG_EQ((CheckGroupComposition(full) == CheckResult::PASS),
+                              true,
+                              "three classes in every group were not accepted");
+
+        MissionConfig lacking = full;
+        lacking.roster[2].sensor = SensorProfile::EO_X; // group A loses radar-Z
+        NS_TEST_ASSERT_MSG_EQ((CheckGroupComposition(lacking) == CheckResult::FAIL),
+                              true,
+                              "a group without radar-Z was not rejected");
+
+        MissionConfig unknown = full;
+        unknown.roster[2].sensor = SensorProfile::UNASSIGNED;
+        NS_TEST_ASSERT_MSG_EQ((CheckGroupComposition(unknown) == CheckResult::INCOMPLETE),
+                              true,
+                              "an unassigned profile was not reported as incomplete");
+
+        CheckResult reference = CheckGroupComposition(ReferenceMissionConfig(true));
+        NS_TEST_ASSERT_MSG_EQ((reference == CheckResult::INCOMPLETE),
+                              true,
+                              "unassigned profiles must leave the reference incomplete");
+    }
+};
+
+/**
+ * @ingroup tulpar-tests
+ * RSD-ORG-01c: the command ship belongs to no group.
+ */
+class TulparCommandShipGroupTestCase : public TestCase
+{
+  public:
+    TulparCommandShipGroupTestCase()
+        : TestCase("RSD-ORG-01c command ship belongs to no group")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        MissionConfig config = ReferenceMissionConfig(true);
+        NS_TEST_ASSERT_MSG_EQ((CheckCommandShipGroup(config) == CheckResult::PASS),
+                              true,
+                              "the command ship has a group");
+        config.roster.back().group = Group::A;
+        NS_TEST_ASSERT_MSG_EQ((CheckCommandShipGroup(config) == CheckResult::FAIL),
+                              true,
+                              "a command ship in group A was not rejected");
+    }
+};
+
+/**
+ * @ingroup tulpar-tests
+ * RSD-ORG-01d, roster part: the command ship's roster entry has no sensor profile
+ * that fusion counts.
+ */
+class TulparCommandShipSensorTestCase : public TestCase
+{
+  public:
+    TulparCommandShipSensorTestCase()
+        : TestCase("RSD-ORG-01d command ship roster entry has no fused sensor")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        MissionConfig config = ReferenceMissionConfig(true);
+        NS_TEST_ASSERT_MSG_EQ((CheckCommandShipSensor(config) == CheckResult::PASS),
+                              true,
+                              "the command ship carries a fused sensor");
+        config.roster.back().sensor = SensorProfile::IR_Y;
+        NS_TEST_ASSERT_MSG_EQ((CheckCommandShipSensor(config) == CheckResult::FAIL),
+                              true,
+                              "a command ship with IR-Y was not rejected");
+    }
+};
+
+/**
+ * @ingroup tulpar-tests
+ * TULPAR-156 reference mission configuration (RSD Section 1.4, Table 1.4).
+ */
+class TulparReferenceConfigTestSuite : public TestSuite
+{
+  public:
+    TulparReferenceConfigTestSuite()
+        : TestSuite("tulpar-reference-config", Type::UNIT)
+    {
+        AddTestCase(new TulparReferenceGroupsTestCase, Duration::QUICK);
+        AddTestCase(new TulparGroupCompositionTestCase, Duration::QUICK);
+        AddTestCase(new TulparCommandShipGroupTestCase, Duration::QUICK);
+        AddTestCase(new TulparCommandShipSensorTestCase, Duration::QUICK);
+    }
+};
+
+/// Static instance of the reference configuration suite.
+static TulparReferenceConfigTestSuite g_tulparReferenceConfigTestSuite;
