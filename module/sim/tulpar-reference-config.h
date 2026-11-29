@@ -70,12 +70,12 @@ enum class AgentBuild : uint8_t
  */
 struct RosterEntry
 {
-    std::string name;      ///< roster name, for example "UAV-1"
-    VehicleType type;      ///< vehicle type
-    Group group;           ///< group membership
-    SensorProfile sensor;  ///< sensor profile
-    AgentBuild build;      ///< agent build
-    bool gateway{false};   ///< designated gateway named in the mission plan
+    std::string name;     ///< roster name, for example "UAV-1"
+    VehicleType type;     ///< vehicle type
+    Group group;          ///< group membership
+    SensorProfile sensor; ///< sensor profile
+    AgentBuild build;     ///< agent build
+    bool gateway{false};  ///< designated gateway named in the mission plan
 };
 
 /**
