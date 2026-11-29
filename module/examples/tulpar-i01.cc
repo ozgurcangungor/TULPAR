@@ -12,12 +12,15 @@
 #include "ns3/node-container.h"
 #include "ns3/rng-seed-manager.h"
 #include "ns3/simulator.h"
+#include "ns3/tulpar-display-bridge.h"
 
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <limits>
 #include <locale>
+#include <memory>
+#include <sstream>
 
 using namespace ns3;
 
@@ -54,10 +57,12 @@ main(int argc, char* argv[])
     std::string path = "ns3-positions.txt";
     std::string requestPath;
     std::string ackPath;
+    std::string bridgePath;
     CommandLine cmd(__FILE__);
     cmd.AddValue("positions", "Path for the I-01 position snapshots", path);
     cmd.AddValue("testRequest", "I-02 request from the viewer", requestPath);
     cmd.AddValue("ack", "Path for the I-02 acknowledgment", ackPath);
+    cmd.AddValue("bridge", "Local socket for a live viewer (RSD-SIM-03f, I-04)", bridgePath);
     cmd.Parse(argc, argv);
 
     if (requestPath.empty() != ackPath.empty())
@@ -70,7 +75,7 @@ main(int argc, char* argv[])
     {
         try
         {
-            requestId = tulpar::bridge::ReadPauseRequest(requestPath);
+            requestId = ::tulpar::bridge::ReadPauseRequest(requestPath);
         }
         catch (const std::runtime_error& error)
         {
@@ -105,6 +110,18 @@ main(int argc, char* argv[])
     b->SetPosition(Vector(420, 340, 0));
     b->SetVelocity(Vector(-35, 40, 0));
 
+    // RSD-SIM-03f: the run never waits for the viewer and goes on if it disconnects.
+    std::unique_ptr<ns3::tulpar::DisplayBridge> bridge;
+    if (!bridgePath.empty())
+    {
+        bridge = std::make_unique<ns3::tulpar::DisplayBridge>(bridgePath);
+        if (!bridge->IsListening())
+        {
+            std::cerr << "Cannot listen on bridge socket: " << bridgePath << '\n';
+            return 1;
+        }
+    }
+
     ScenarioController controller;
     if (!requestId.empty())
     {
@@ -112,12 +129,20 @@ main(int argc, char* argv[])
     }
     for (unsigned tick = 0; tick < 4; ++tick)
     {
-        Simulator::Schedule(Seconds(tick), [&nodes, &output] {
+        Simulator::Schedule(Seconds(tick), [&nodes, &output, &bridge] {
+            std::ostringstream frame;
+            frame.imbue(std::locale::classic());
+            frame << std::setprecision(std::numeric_limits<double>::max_digits10);
             for (auto node = nodes.Begin(); node != nodes.End(); ++node)
             {
                 const auto position = (*node)->GetObject<MobilityModel>()->GetPosition();
-                output << Simulator::Now().GetSeconds() << ' ' << Names::FindName(*node) << ' '
-                       << position.x << ' ' << position.y << '\n';
+                frame << Simulator::Now().GetSeconds() << ' ' << Names::FindName(*node) << ' '
+                      << position.x << ' ' << position.y << '\n';
+            }
+            output << frame.str();
+            if (bridge)
+            {
+                bridge->Publish(frame.str());
             }
         });
     }
