@@ -9,6 +9,7 @@
 #include <cerrno>
 #include <cstring>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
 
@@ -27,15 +28,31 @@ DisplayBridge::DisplayBridge(const std::string& socketPath)
     }
     address.sun_family = AF_UNIX;
     std::memcpy(address.sun_path, m_path.c_str(), m_path.size() + 1);
-    ::unlink(m_path.c_str());
     m_listen = ::socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
     if (m_listen < 0)
     {
         return;
     }
-    if (::bind(m_listen, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0 ||
-        ::listen(m_listen, 1) != 0)
+    if (::bind(m_listen, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0)
     {
+        ::close(m_listen);
+        m_listen = -1;
+        return;
+    }
+
+    struct stat socketStatus{};
+    if (::lstat(m_path.c_str(), &socketStatus) != 0 || !S_ISSOCK(socketStatus.st_mode))
+    {
+        ::close(m_listen);
+        m_listen = -1;
+        return;
+    }
+    m_socketDevice = socketStatus.st_dev;
+    m_socketInode = socketStatus.st_ino;
+
+    if (::listen(m_listen, 1) != 0)
+    {
+        RemoveOwnedPath();
         ::close(m_listen);
         m_listen = -1;
     }
@@ -49,7 +66,19 @@ DisplayBridge::~DisplayBridge()
     }
     if (m_listen >= 0)
     {
+        RemoveOwnedPath();
         ::close(m_listen);
+    }
+}
+
+void
+DisplayBridge::RemoveOwnedPath() const
+{
+    struct stat socketStatus{};
+    // The caller controls the parent directory: lstat() and unlink() are separate operations.
+    if (::lstat(m_path.c_str(), &socketStatus) == 0 && S_ISSOCK(socketStatus.st_mode) &&
+        socketStatus.st_dev == m_socketDevice && socketStatus.st_ino == m_socketInode)
+    {
         ::unlink(m_path.c_str());
     }
 }

@@ -13,6 +13,9 @@
 #include "ns3/tulpar-scenario.h"
 
 #include <array>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iomanip>
 #include <limits>
@@ -21,6 +24,7 @@
 #include <string>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <system_error>
 #include <unistd.h>
 #include <vector>
 
@@ -267,6 +271,94 @@ class TulparBridgeCutTestCase : public TestCase
 
 /**
  * @ingroup tulpar-tests
+ * RSD-SIM-03f: a bridge cannot take over a path occupied by another file or bridge.
+ */
+class TulparBridgePathTestCase : public TestCase
+{
+  public:
+    TulparBridgePathTestCase()
+        : TestCase("RSD-SIM-03f display bridge preserves socket paths it does not own")
+    {
+    }
+
+  private:
+    void DoSetup() override
+    {
+        char directory[] = "/tmp/tulpar-i04-path-XXXXXX";
+        if (const char* path = ::mkdtemp(directory))
+        {
+            m_directory = path;
+        }
+    }
+
+    void DoRun() override
+    {
+        NS_TEST_ASSERT_MSG_EQ(m_directory.empty(), false, "cannot create a test directory");
+        const std::string socketPath = m_directory + "/display.sock";
+        const std::string marker = "keep this file";
+        const auto writeMarker = [&] {
+            std::ofstream file(socketPath);
+            file << marker << '\n';
+            file.close();
+            return file.good();
+        };
+        const auto markerIntact = [&] {
+            std::ifstream file(socketPath);
+            std::string content;
+            return std::getline(file, content) && content == marker;
+        };
+
+        NS_TEST_ASSERT_MSG_EQ(writeMarker(), true, "cannot write the occupied path");
+        {
+            DisplayBridge occupied(socketPath);
+            NS_TEST_ASSERT_MSG_EQ(occupied.IsListening(), false, "an existing file was replaced");
+        }
+        NS_TEST_ASSERT_MSG_EQ(markerIntact(), true, "the existing file changed");
+        NS_TEST_ASSERT_MSG_EQ(::unlink(socketPath.c_str()), 0, "cannot remove the test file");
+
+        {
+            DisplayBridge first(socketPath);
+            NS_TEST_ASSERT_MSG_EQ(first.IsListening(), true, "the original bridge did not bind");
+            {
+                DisplayBridge competing(socketPath);
+                NS_TEST_ASSERT_MSG_EQ(competing.IsListening(), false, "a live socket was replaced");
+            }
+            const int viewer = ConnectViewer(socketPath);
+            if (viewer >= 0)
+            {
+                ::close(viewer);
+            }
+            NS_TEST_ASSERT_MSG_EQ((viewer >= 0), true, "the original bridge became unreachable");
+        }
+        NS_TEST_ASSERT_MSG_EQ(std::filesystem::exists(socketPath),
+                              false,
+                              "the original bridge left its own socket path");
+
+        {
+            DisplayBridge bridge(socketPath);
+            NS_TEST_ASSERT_MSG_EQ(bridge.IsListening(), true, "the bridge did not bind again");
+            NS_TEST_ASSERT_MSG_EQ(::unlink(socketPath.c_str()),
+                                  0,
+                                  "cannot replace the socket path");
+            NS_TEST_ASSERT_MSG_EQ(writeMarker(), true, "cannot write the replacement file");
+        }
+        NS_TEST_ASSERT_MSG_EQ(markerIntact(), true, "the replacement file was removed");
+    }
+
+    void DoTeardown() override
+    {
+        if (!m_directory.empty())
+        {
+            std::error_code error;
+            std::filesystem::remove_all(m_directory, error);
+        }
+    }
+
+    std::string m_directory;
+};
+
+/**
+ * @ingroup tulpar-tests
  * Gate G0 test suite.
  */
 class TulparG0TestSuite : public TestSuite
@@ -279,6 +371,7 @@ class TulparG0TestSuite : public TestSuite
         AddTestCase(new TulparRandomStreamTestCase, Duration::QUICK);
         AddTestCase(new TulparHiddenLabelTestCase, Duration::QUICK);
         AddTestCase(new TulparBridgeCutTestCase, Duration::QUICK);
+        AddTestCase(new TulparBridgePathTestCase, Duration::QUICK);
     }
 };
 

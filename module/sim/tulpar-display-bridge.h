@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <string>
+#include <sys/types.h>
 
 namespace ns3
 {
@@ -34,7 +35,7 @@ class DisplayBridge
   public:
     /**
      * Listen on a local stream socket.
-     * @param socketPath file system path of the socket; an existing file is replaced
+     * @param socketPath unused file system path in a directory controlled by the caller
      */
     explicit DisplayBridge(const std::string& socketPath);
     ~DisplayBridge();
@@ -78,8 +79,11 @@ class DisplayBridge
     bool Accept();
     bool Send(const std::string& data);
     void Drop();
+    void RemoveOwnedPath() const;
 
     std::string m_path;
+    dev_t m_socketDevice{};
+    ino_t m_socketInode{};
     int m_listen{-1};
     int m_client{-1};
     std::string m_lastFrame;
