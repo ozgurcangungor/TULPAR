@@ -11,6 +11,7 @@ import re
 
 
 EVENT_HEADER = re.compile(r"t=([0-9]+) veh=(\S+) mod=(\S+) ev=(\S+)(?: .*)?")
+RUN_METADATA = re.compile(r"# run_id=[A-Za-z0-9_-]+ seed=[0-9]+ run=[0-9]+ trace_hash=[0-9a-f]{16}")
 
 
 def summarize(path: Path) -> dict:
@@ -20,7 +21,10 @@ def summarize(path: Path) -> dict:
 
     with path.open(encoding="utf-8") as stream:
         for line_number, line in enumerate(stream, start=1):
-            match = EVENT_HEADER.fullmatch(line.rstrip("\n"))
+            line = line.rstrip("\n")
+            if line_number == 1 and RUN_METADATA.fullmatch(line):
+                continue
+            match = EVENT_HEADER.fullmatch(line)
             if match is None:
                 raise ValueError(f"invalid event header at line {line_number}")
 
