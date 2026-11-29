@@ -8,7 +8,8 @@ build_lib_example(
 build_lib_example(
   NAME tulpar-i01
   SOURCE_FILES tulpar-i01.cc
-  LIBRARIES_TO_LINK ${libcore}
+  LIBRARIES_TO_LINK ${libtulpar}
+                    ${libcore}
                     ${libnetwork}
                     ${libmobility}
 )
