@@ -16,6 +16,7 @@ Exit status 0 when no rule is violated, 1 otherwise. Rules: tools/deps_rules.jso
 """
 import argparse
 import json
+import posixpath
 import re
 import sys
 from pathlib import Path
@@ -78,8 +79,9 @@ class Checker:
                 or name == 'tulpar-mesh-core.h'
             ):
                 self.fail('mesh_core', where, f'mesh core includes {name}')
-            if name.startswith('ns3/'):
-                if is_agent and name in self.rules['harness_ns3_headers']:
+            normalized_name = posixpath.normpath(name)
+            if normalized_name.startswith('ns3/'):
+                if is_agent and normalized_name in self.rules['harness_ns3_headers']:
                     self.fail('harness', where, f'includes harness header {name}')
                 continue
             targets = []
