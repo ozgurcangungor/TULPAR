@@ -1,6 +1,6 @@
 # TULPAR M-CRY cryptographic core: design
 
-**Status:** DRAFT, awaiting approval (Özgür Can Güngör; Section 5.6, the IV rule and the acknowledgment counter it asks of the TDP formats: Cemre Karabulut; Sections 5.4 and 5.7, the key seeds and the delay table: Çağlar Mesci). No code is written against this document before approval.
+**Status:** DRAFT, awaiting approval (Özgür Can Güngör; Section 5.6, the IV rule and the acknowledgment counter it asks of the TDP formats: Cemre Karabulut; Sections 5.4 and 5.7, the key seeds and the delay table: Çağlar Mesci). Code that implements a section is merged only after that section is approved.
 **Issues:** TULPAR-57 (RSD-CRY-01, atomic issues TULPAR-280 to TULPAR-286), TULPAR-463 (RSD-SIM-01b), TULPAR-159 (TBR-01).
 
 ## 0. Requirements
@@ -53,7 +53,7 @@ From Phase 1, every signature, ciphertext, tag and hash in a TULPAR run is produ
 - **Toolchain** (`CLAUDE.md`): ns-3.49 module, C++23, CMake and Ninja, GCC 13, Ubuntu 24.04 on x86-64, GPL-2.0-only. Botan is BSD-2-Clause, which is compatible with GPL-2.0-only.
 - **Dependencies** (`tools/deps_rules.json`): an agent module includes only its own headers, `common/` and M-CRY. The harness includes only `common/`, the agent root and itself, so it reaches M-CRY only through the agent root. `tools/check_static.py` enforces the include graph and keeps wall-clock patterns out of `module/agent/`.
 - **Linking:** ns-3 builds `libtulpar` and the module's test library as shared libraries, and the static agent targets are linked into them.
-- **CI:** clang-format checks every `*.h` and `*.cc` under `module/`, so vendored code lives outside `module/`. The build job runs only the G0 suite today.
+- **CI:** clang-format checks every `*.h` and `*.cc` under `module/`, so vendored code lives outside `module/`. Before this work, the build job ran the G0 suite and the I-02 scenario check.
 - **Ownership:** `module/CMakeLists.txt` and the CI workflow are shared files of Çağlar Mesci. This design adds only M-CRY's own targets, test and CI step to them.
 
 ## 4. Approaches to bringing in Botan
@@ -75,14 +75,18 @@ From Phase 1, every signature, ciphertext, tag and hash in a TULPAR run is produ
 - `generate.sh`, which clones tag `3.13.0` of `github.com/randombit/botan`, checks that it resolves to commit `2a81eef56c96c237e590c27f9a75e60317c9c700`, runs Botan's `configure.py` with `--amalgamation --minimized-build --enable-modules=ml_dsa,ml_kem,aes,gcm,sha2_64,hmac,hkdf,hmac_drbg` for GCC on Linux x86-64, and copies the two files;
 - `README.md`, which records the tag, the commit, the exact command, the module list that `configure.py` reports, the date of generation and the checksums of the two files.
 
-`configure.py` adds the modules these depend on. In a minimized build it loads no other optional module, so Botan's auto-seeded and system generators (modules `auto_rng` and `system_rng`) are not built, and neither are CPU-specific modules such as `aes_ni`; the module list in `README.md` shows this. Nothing in the folder is edited by hand; a change means rerunning `generate.sh`.
+`configure.py` adds the modules these depend on. In a minimized build it loads no other optional module, so Botan's auto-seeded and system generators (modules `auto_rng` and `system_rng`) are not built, and neither are CPU-specific modules such as `aes_ni`; the module list in `README.md` shows this. If a regenerated header defines a generator that seeds itself, `tools/check_static.py` fails (rule `crypto_rng`, RSD-SIM-01c) and the crypto core does not compile. Nothing in the folder is edited by hand; a change means rerunning `generate.sh`.
+
+Botan reads the clock only in `OS::get_high_resolution_clock`, `OS::get_system_timestamp_ns` and `OS::get_cpu_cycle_counter`. In this build their only callers are `RandomNumberGenerator::randomize_with_ts_input`, which nothing calls, and the template `measure_cost`, which is never instantiated. The wall-clock patterns of `tools/deps_rules.json` forbid M-CRY code from calling any of these functions (RSD-SIM-01a).
+
+This copy is the only Botan the build compiles and links, so the development container (TULPAR-23) needs no Botan of its own, and the Botan version in the benchmark report of Section 5.7 is this copy's.
 
 ### 5.2 Build targets
 
 - **`tulpar_botan`** compiles `botan_all.cpp`. It is compiled with `-O3` and with warnings disabled, whatever the ns-3 build profile, so the tests, every simulation build and the benchmark link the same optimized Botan code. Its include directory is `third_party/botan-3.13.0`.
 - **`tulpar_crypto`** is the crypto core of Sections 5.3 to 5.7, a static target in `module/agent/cry/`. It links `tulpar_botan` with a separate `PRIVATE` link, not through the `DEPS` of `tulpar_static_target`, which links publicly. Botan's include directory therefore reaches `tulpar_crypto` and no target that links it. The core links no ns-3 library and registers nothing with ns-3 (no `TypeId`, no log component).
 - **`tulpar_cry`**, the agent module, links `tulpar_crypto`. So do the module's test library, which runs the crypto tests, and the benchmark program. A static library linked into both `libtulpar` and the test library exists twice in one process. That is safe for code that registers nothing with ns-3, and the core is a target of its own for this reason.
-- Both new targets are declared with `tulpar_static_target` and listed in the `cmake_targets` of `tools/deps_rules.json`. The rules also gain a part `botan` (`third_party/botan-3.13.0`) that only `cry` may include. `tools/check_static.py` then reports any include of `botan_all.h` by quoted name or path outside M-CRY, and any static target outside M-CRY that lists `tulpar_botan` in its `DEPS`, without a change to the checker. M-CRY includes Botan in that form (`#include "botan_all.h"`); an include in angle brackets does not compile elsewhere, because no other target has Botan's include directory. These rules add restrictions and relax none.
+- Both new targets are declared with `tulpar_static_target` and listed in the `cmake_targets` of `tools/deps_rules.json`, whose new part `botan` (`third_party/botan-3.13.0`) only `cry` may include. A new rule `crypto` of `tools/check_static.py` (RSD-CRY-01e) checks the build itself: `tulpar_botan` compiles the vendored `botan_all.cpp`, whose header declares version 3.13.0; the chain `tulpar_botan`, `tulpar_crypto`, `tulpar_cry`, `tulpar_agent`, `libtulpar` is intact; no other target links Botan, whether through `DEPS`, `target_link_libraries`, `build_lib` or a system package; and no file other than the crypto core's `tulpar-crypto-*.cc` includes `botan_all.h` or a `botan/` header, in quotes or in angle brackets. The rule `crypto_rng` (RSD-SIM-01c) is described in Section 5.1. The existing cmake rule now also reads `target_link_libraries` calls, so every dependency rule covers that form of linking. These rules add restrictions and relax none.
 - A `static_assert` in the M-CRY source checks `BOTAN_VERSION_MAJOR`, `BOTAN_VERSION_MINOR` and `BOTAN_VERSION_PATCH` against 3, 13 and 0.
 - The CMake code finds `third_party/` through the real path of the module directory, because ns-3 sees the module through the link `external/ns-3/contrib/tulpar`.
 - CI runs the `tulpar-cry` suite in a step of its own, next to the G0 checks.
@@ -95,7 +99,7 @@ A new header `module/agent/cry/tulpar-crypto.h` in namespace `ns3::tulpar::crypt
 |---|---|---|
 | `Sha384(data)` | digest | 48 B |
 | `HmacSha384(key, data)` | tag | 48 B |
-| `HmacSha384Verify(key, data, tag)` | true if `tag` equals the first bytes of the HMAC, compared in constant time | `tag` of 8 to 48 B (16 B for HELLO, Table 4.26; 8 B per receiver for telemetry, Table 4.29) |
+| `HmacSha384Verify(key, data, tag)` | true if `tag` equals the first bytes of the HMAC, compared in constant time; the caller passes the tag field of its format, whose length the format fixes | `tag` of 8 to 48 B (16 B for HELLO, Table 4.26; 8 B per receiver for telemetry, Table 4.29) |
 | `HkdfSha384(ikm, salt, info, length)` | key material | `length` B |
 | `Aes256GcmSeal(key, iv, aad, plaintext)` | ciphertext followed by the tag | plaintext + 16 B |
 | `Aes256GcmOpen(key, iv, aad, sealed)` | plaintext, or nothing if the tag fails | |
@@ -103,7 +107,7 @@ A new header `module/agent/cry/tulpar-crypto.h` in namespace `ns3::tulpar::crypt
 | `MlDsa87Verify(publicKey, message, signature)` | true or false | |
 | `MlKem1024KeyPair::FromSeed(dz)`, `.EncapsulationKey()`, `.Decapsulate(ciphertext)` | key pair from the 64-byte seed d ‖ z of FIPS 203; encapsulation key; shared secret (for a modified ciphertext, the implicit-rejection secret of FIPS 203), or nothing for a ciphertext of the wrong size | 1568 B; 32 B |
 | `MlKem1024Encapsulate(encapsulationKey, m)` | ciphertext and shared secret from the 32-byte randomness m | 1568 B; 32 B |
-| `DeterministicRandom(seed)`, `.Draw(n)` | seeded generator (Section 5.4); `n` bytes | seed 48 B |
+| `DeterministicRandom::FromSeed(seed)`, `.Draw(n)` | seeded generator (Section 5.4); `n` bytes | seed 48 B |
 | `MakeIv(use, direction, rosterPosition, value)`, `FrameCounter` | IV and frame counters (Section 5.6) | 12 B; 8 B |
 | `ParseCryptoDelayTable(text)` | delay table, or an error (Section 5.7) | |
 
@@ -111,7 +115,9 @@ Inside M-CRY, each explicit random input reaches Botan through a generator that 
 
 ### 5.4 Randomness and key seeds
 
-**Generator.** `DeterministicRandom` is Botan's `HMAC_DRBG` over HMAC-SHA-384, built with the constructor that has no underlying generator. That constructor never reseeds from the operating system, so the output depends only on the 48-byte seed. It is the only source of random bytes in M-CRY: the fixed-bytes generator of Section 5.3 only passes on bytes drawn from it or given by a test, and the Botan build contains no generator that seeds itself (Section 5.1).
+**Generator.** `DeterministicRandom` is Botan's `HMAC_DRBG` over HMAC-SHA-384, built with the constructor that has no underlying generator. That constructor never reseeds from the operating system, so the output depends only on the 48-byte seed and on the sizes of the successive draws: every draw ends with a state update, so two draws of 32 bytes do not give the bytes of one draw of 64. It is the only source of random bytes in M-CRY: the fixed-bytes generator of Section 5.3 only passes on bytes drawn from it or given by a test, and the Botan build contains no generator that seeds itself (Section 5.1).
+
+**RSD wording.** RSD-SIM-01c separates "MRG32k3a streams" from "keys seeded by run and node number", but RSD Section 5.1 says "Every random stream of a run is derived from the run seed with the MRG32k3a generator [73] (RSD-SIM-01c)". The generators of this section are derived from the run seed, as the requirement asks, but they are HMAC_DRBG (NIST SP 800-90A) seeded through HKDF-SHA-384, not MRG32k3a, so that the crypto core uses only the algorithms of RSD-CRY-01d. The RSD text needs a correction for this, made in a pull request of its own (`CLAUDE.md`).
 
 **Derivations.** Every derivation is HKDF-SHA-384 (RSD-CRY-01d) with an empty salt and an ASCII label as `info`, in the style of the encodings' domain labels (`docs/design/encodings.md`, K12). Integers are big-endian.
 
@@ -127,7 +133,7 @@ Inside M-CRY, each explicit random input reaches Botan through a generator that 
 - **Only provisioning sees node seeds.** Provisioning generates every long-term key pair before the mission and hands each vehicle only its own key pairs and runtime seed, so no agent can compute another node's keys (AS2; RSD-CRY-02a). Agent code also cannot read the run seed: `tools/deps_rules.json` adds `RngSeedManager` to the patterns forbidden in agent code, which today only the harness uses. Where provisioning runs and the format of what it hands over belong to RSD-CRY-02 and TULPAR-481; the harness reaches M-CRY only through the agent root (Section 3).
 - **One generator per purpose.** A new purpose therefore cannot shift the output of an existing one. The first purposes are `ml-kem-1024-encaps`, the randomness m of every encapsulation, and `ml-kem-1024-ephemeral`, the fresh key of handshake message HS1. The session work adds its own, such as handshake nonces.
 - **Restarts.** The key provider (later work, RSD-CRY-02) persists a start counter s together with the chain head (RSD-CRY-02c) and increments it at every start of the agent, including a restart after a crash (RSD-SAF-03l). The generators get new seeds at every start, so no random draw repeats after a restart. Section 5.6 uses the same counter.
-- **Order.** A run executes its events in one deterministic order, so the sequence of draws from each generator is reproducible.
+- **Order.** A run executes its events in one deterministic order, so the sequence of draws from each generator is reproducible. Splitting or merging draws changes every later value of a generator, so a caller draws exactly the bytes it needs when it needs them.
 
 ### 5.5 Deterministic ML-DSA-87 signing
 
@@ -181,17 +187,19 @@ Every IV is 12 bytes, a 4-byte fixed field followed by an 8-byte value, as in V1
 
 ### 5.8 Failure handling
 
-Functions that take data from the network never abort the simulation. A wrong-size key, signature or ciphertext, or a failed tag, returns false or nothing; M-CRY catches Botan exceptions and turns them into that result. Decapsulating a modified ML-KEM-1024 ciphertext returns the implicit-rejection secret, as FIPS 203 requires, so the failure shows when the tag under the derived key fails. The crypto core returns configuration errors, such as a malformed delay table or a seed of the wrong size, as errors, and the agent module or the harness stops the run at start-up with `NS_FATAL_ERROR`.
+Functions that take data from the network never abort the simulation. A wrong-size key, signature or ciphertext, or a failed tag, returns false or nothing: M-CRY checks sizes before calling Botan and catches the exceptions that Botan throws for bad input. An HMAC key or HKDF salt longer than the 128-byte block is hashed first, which gives the same result (RFC 2104) and stays within the 8192 bytes that Botan's HMAC accepts. `Sha384` and the `Sign` of a key pair built from its seed cannot fail on any input and catch nothing, so an internal error of Botan stops the run instead of being hidden. Decapsulating a modified ML-KEM-1024 ciphertext returns the implicit-rejection secret, as FIPS 203 requires, so the failure shows when the tag under the derived key fails. The crypto core returns configuration errors, such as a malformed delay table or a seed of the wrong size, as errors, and the agent module or the harness stops the run at start-up with `NS_FATAL_ERROR`.
 
 ## 6. Verification
 
 The checks live in the ns-3 test suite `tulpar-cry` (`module/test/tulpar-cry-test-suite.cc`) and in the static checks, and they run in CI (Section 5.2). Each algorithm is tested against at least one published vector, and the test records the source of each vector next to it. The sources are:
-- SHA-384: the FIPS 180-4 examples published by NIST;
+- SHA-384: the FIPS 180-4 examples published by NIST, and NIST ACVP for the empty message;
 - HMAC-SHA-384: RFC 4231;
-- HKDF-SHA-384: Project Wycheproof (`hkdf_sha384_test.json`);
-- AES-256-GCM: the AES-256 test cases of the GCM specification, or NIST CAVP;
+- HKDF-SHA-384: Project Wycheproof (`hkdf_sha384_test.json`), including an empty salt with 64 bytes of output, the case of Section 5.4;
+- AES-256-GCM: the AES-256 test cases of the GCM specification (Test Case 13, empty plaintext and associated data; Test Case 16), or NIST CAVP;
 - ML-KEM-1024: NIST ACVP key-generation and encapsulation vectors, and Project Wycheproof's ML-KEM-1024 decapsulation vectors, which give the key pair as a seed and include implicit rejection;
 - ML-DSA-87: NIST ACVP key-generation vectors, and Project Wycheproof's ML-DSA-87 vectors for deterministic signing with an empty context and for verification.
+
+The script that copies the vectors from pinned commits of these sources (`module/test/tulpar-cry-test-vectors.py`) also computes, with Python's `hashlib` and `hmac`, the few values that no source publishes, such as HMAC-SHA-384 with a 10000-byte key. Only supporting tests use them.
 
 An issue closes only when its whole acceptance criterion passes in CI (`CLAUDE.md`). Where this work covers part of a criterion, the issue stays open until the later check exists.
 
@@ -199,14 +207,14 @@ An issue closes only when its whole acceptance criterion passes in CI (`CLAUDE.m
 |---|---|---|---|
 | RSD-CRY-01a | `RSD-CRY-01a ML-KEM-1024 key generation, encapsulation and decapsulation match published vectors` | T | Partly. The handshake test and the suite-identifier check come with the session work and the formats; bundle encapsulation comes with RSD-NET-05e. |
 | RSD-CRY-01b | `RSD-CRY-01b ML-DSA-87 signature verifies and fails under a wrong key`, with the ACVP and Wycheproof vectors | T | Partly. "every signed record type" is tested as the record types are implemented. |
-| RSD-CRY-01c | `RSD-CRY-01c AES-256-GCM rejects a modified ciphertext or associated datum`, with the GCM vectors | T | Yes |
-| RSD-CRY-01d | `RSD-CRY-01d SHA-384, HMAC-SHA-384 and HKDF-SHA-384 match published vectors` | T | Yes |
-| RSD-CRY-01e | `RSD-CRY-01e signatures and ciphertexts have their real sizes`; the version `static_assert`; the static check that only M-CRY includes Botan | T, S | Partly. Packet traces with real sizes come with the first frames that carry signatures and ciphertexts. |
+| RSD-CRY-01c | `RSD-CRY-01c AES-256-GCM rejects a modified ciphertext or associated datum`, with the GCM vectors | T | Yes, once the suite passes in CI on `main` |
+| RSD-CRY-01d | `RSD-CRY-01d SHA-384, HMAC-SHA-384 and HKDF-SHA-384 match published vectors` | T | Yes, once the suite passes in CI on `main` |
+| RSD-CRY-01e | `RSD-CRY-01e Botan 3.13.0 is linked into the crypto core`; `RSD-CRY-01e signatures and ciphertexts have their real sizes`; the version `static_assert`; the static rule `crypto` (`PASS [crypto] RSD-CRY-01e: ...`) | T, S | Partly. Still open: the clause "no stub produces signatures, ciphertexts or tags", inspected as the modules that produce them are written; packet traces with real sizes, with the first frames that carry signatures and ciphertexts; and the P-384 baseline of experiment E1, which needs ECDH and ECDSA on P-384 in the vendored build. |
 | RSD-CRY-01f | `RSD-CRY-01f deterministic ML-DSA-87 signatures are byte-identical` | T | Partly. The criterion says "in simulation runs", so a run-based check follows when agents sign bundles. |
 | RSD-CRY-01g | `RSD-CRY-01g no IV repeats under one key`: hop sessions, end-to-end sessions with several attempts of one message, swarm-key broadcasts from several senders, acknowledgments, sealed messages, and a restart | T | Yes |
 | RSD-SIM-01b | `RSD-SIM-01b delay table parser accepts the four operations and rejects malformed input`; inspection of `docs/crypto/benchmark.md` | T, I | Partly. "loaded as a simulation parameter" is shown with RSD-SIM-01a. |
 
-Supporting tests without an acceptance criterion of their own check that the derivations of Section 5.4 give the same bytes for the same inputs and different bytes when the run seed, run number, roster index or start changes.
+Supporting tests without an acceptance criterion of their own check the generator of Section 5.4 (its first bytes, and that the order of draws matters), keys and salts longer than Botan's HMAC limit, and, with the derivations, that they give the same bytes for the same inputs and different bytes when the run seed, run number, roster index or start changes.
 
 ## 7. Ownership of the changes
 
@@ -214,13 +222,15 @@ Supporting tests without an acceptance criterion of their own check that the der
 |---|---|---|---|
 | `module/agent/cry/` | Özgür Can Güngör | Crypto core, delay table | None |
 | `module/test/tulpar-cry-test-suite.cc` | Özgür Can Güngör | Tests | None |
+| `module/test/tulpar-cry-test-vectors.*` (new) | Özgür Can Güngör after this work; until then `module/test/` is Çağlar Mesci's | Test vectors and their generator | Çağlar Mesci, for the files and for moving them to the module owner |
 | `module/bench/` (new) | Özgür Can Güngör | Benchmark program | None |
 | `third_party/botan-3.13.0/` (new) | Özgür Can Güngör | Vendored Botan | None |
 | `docs/crypto/` (new) | Özgür Can Güngör | Benchmark report | None |
-| `tools/deps_rules.json` | Özgür Can Güngör | Part `botan`; targets `tulpar_botan` and `tulpar_crypto`; the agent-code pattern `RngSeedManager` | None |
-| `CLAUDE.md`, `.github/CODEOWNERS` | Özgür Can Güngör | Rows for the new folders | None |
-| `module/CMakeLists.txt` | Çağlar Mesci (shared) | The two new targets, the test source and its link, the benchmark program | Çağlar Mesci, or Özgür Can Güngör after two days |
+| `tools/deps_rules.json` | Özgür Can Güngör | Part `botan`; targets `tulpar_botan` and `tulpar_crypto`; the Botan build of the rules `crypto` and `crypto_rng`; Botan's clock functions among the wall-clock patterns; the agent-code pattern `RngSeedManager` | None |
+| `CLAUDE.md`, `.github/CODEOWNERS` | Özgür Can Güngör | Rows for the new folders and the module test vectors | None |
+| `module/CMakeLists.txt` | Çağlar Mesci (shared) | The two new targets, the test source and its link, the benchmark program | Çağlar Mesci, or Özgür Can Güngör after two days (the two-day rule of the team's working guide) |
 | `.github/workflows/ci.yml` | Çağlar Mesci (shared) | A step that runs the `tulpar-cry` suite | Çağlar Mesci, or Özgür Can Güngör after two days |
+| `tools/check_static.py`, `tools/test_check_static.py` | Çağlar Mesci (shared) | The rules `crypto` and `crypto_rng` and their planted-violation cases; the cmake rule reads `target_link_libraries` | Çağlar Mesci, or Özgür Can Güngör after two days |
 | `module/agent/root/`, `module/sim/` | Çağlar Mesci | Passing the delay table to M-CRY, with RSD-SIM-01a | Çağlar Mesci |
 
 ## 8. Departures from the architecture
@@ -237,7 +247,7 @@ The RSD is silent on how IVs are built, so these departures from V13.2 Section 7
 ## 9. Delivery
 
 1. **This design** (TULPAR-57).
-2. **Vendored Botan, the build targets, the interface and the tests for RSD-CRY-01a to RSD-CRY-01f** (TULPAR-280 to TULPAR-285), with the changes to `module/CMakeLists.txt`, the CI workflow and `tools/deps_rules.json`.
+2. **Vendored Botan, the build targets, the interface and the tests for RSD-CRY-01a to RSD-CRY-01f** (TULPAR-280 to TULPAR-285), with the generator of Section 5.4, the static rules `crypto` and `crypto_rng`, and the changes to `module/CMakeLists.txt`, the CI workflow and `tools/deps_rules.json`. It is merged after this document.
 3. **The IV rule and its tests** (TULPAR-286), after Section 5.6 is approved.
 4. **The benchmark program, the parser, the first measured report and the delay table** (TULPAR-463). Özgür Can Güngör runs the program on the development machine.
 5. **The RSD update that replaces the TBR-01 values** (TULPAR-159), as its own pull request.
