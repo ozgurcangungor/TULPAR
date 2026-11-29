@@ -6,11 +6,22 @@
 
 #include "../sim/tulpar-reference-config.h"
 
+#include "ns3/constant-velocity-mobility-model.h"
+#include "ns3/simulator.h"
 #include "ns3/test.h"
+#include "ns3/tulpar-display-bridge.h"
 #include "ns3/tulpar-scenario.h"
 
 #include <array>
+#include <functional>
+#include <iomanip>
+#include <limits>
+#include <locale>
+#include <sstream>
 #include <string>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
 #include <vector>
 
 using namespace ns3;
@@ -53,14 +64,14 @@ class TulparSameSeedTestCase : public TestCase
 
 /**
  * @ingroup tulpar-tests
- * RSD-SIM-01c: the random streams follow the run number, so another run number
- * gives another event log.
+ * RSD-SIM-01c: changing either the seed or the run number selects another
+ * random stream and changes the event log.
  */
-class TulparRunNumberTestCase : public TestCase
+class TulparRandomStreamTestCase : public TestCase
 {
   public:
-    TulparRunNumberTestCase()
-        : TestCase("RSD-SIM-01c run number changes the random streams")
+    TulparRandomStreamTestCase()
+        : TestCase("RSD-SIM-01c seed and run number select the random streams")
     {
     }
 
@@ -69,11 +80,16 @@ class TulparRunNumberTestCase : public TestCase
     {
         ScenarioConfig config;
         config.durationS = 30;
+        config.seed = 11;
         config.run = 1;
-        RunResult a = RunScenario(config);
+        const RunResult baseline = RunScenario(config);
         config.run = 2;
-        RunResult b = RunScenario(config);
-        NS_TEST_ASSERT_MSG_NE(a.traceHash, b.traceHash, "run numbers 1 and 2 gave the same log");
+        const RunResult differentRun = RunScenario(config);
+        NS_TEST_ASSERT_MSG_NE(baseline.traceHash, differentRun.traceHash, "run number ignored");
+        config.run = 1;
+        config.seed = 12;
+        const RunResult differentSeed = RunScenario(config);
+        NS_TEST_ASSERT_MSG_NE(baseline.traceHash, differentSeed.traceHash, "run seed ignored");
     }
 };
 
@@ -107,6 +123,148 @@ class TulparHiddenLabelTestCase : public TestCase
     }
 };
 
+namespace
+{
+
+/// Display frames of one bridge test run.
+struct BridgeRun
+{
+    std::vector<std::string> frames; ///< one frame per tick, in tick order
+    int64_t endNs{0};                ///< simulation time after the run
+};
+
+/**
+ * Run ten one-second ticks of two moving vehicles and publish one display frame
+ * per tick, in the row format of the I-01 viewer.
+ * @param bridge display bridge, or nullptr for the run without a viewer
+ * @param setup schedules the viewer actions before the run
+ * @return the frames and the final simulation time
+ */
+BridgeRun
+RunBridgeTicks(DisplayBridge* bridge, const std::function<void()>& setup)
+{
+    BridgeRun run;
+    auto a = CreateObject<ConstantVelocityMobilityModel>();
+    auto b = CreateObject<ConstantVelocityMobilityModel>();
+    a->SetPosition(Vector(130, 175, 0));
+    a->SetVelocity(Vector(75, 25, 0));
+    b->SetPosition(Vector(420, 340, 0));
+    b->SetVelocity(Vector(-35, 40, 0));
+    for (unsigned tick = 0; tick < 10; ++tick)
+    {
+        Simulator::Schedule(Seconds(tick), [&run, bridge, a, b] {
+            std::ostringstream frame;
+            frame.imbue(std::locale::classic());
+            frame << std::setprecision(std::numeric_limits<double>::max_digits10);
+            for (const auto& [name, model] : {std::pair{"node-a", a}, std::pair{"node-b", b}})
+            {
+                const auto position = model->GetPosition();
+                frame << Simulator::Now().GetSeconds() << ' ' << name << ' ' << position.x << ' '
+                      << position.y << '\n';
+            }
+            run.frames.push_back(frame.str());
+            if (bridge)
+            {
+                bridge->Publish(frame.str());
+            }
+        });
+    }
+    setup();
+    Simulator::Run();
+    run.endNs = Simulator::Now().GetNanoSeconds();
+    Simulator::Destroy();
+    return run;
+}
+
+/// Connect a test viewer to the bridge socket; returns -1 on failure.
+int
+ConnectViewer(const std::string& path)
+{
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    path.copy(address.sun_path, sizeof(address.sun_path) - 1);
+    const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd >= 0 && ::connect(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0)
+    {
+        ::close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+/// Read everything the bridge has sent to a test viewer so far.
+std::string
+DrainViewer(int fd)
+{
+    std::string data;
+    char buffer[4096];
+    for (;;)
+    {
+        const auto n = ::recv(fd, buffer, sizeof(buffer), MSG_DONTWAIT);
+        if (n <= 0)
+        {
+            return data;
+        }
+        data.append(buffer, static_cast<std::size_t>(n));
+    }
+}
+
+} // namespace
+
+/**
+ * @ingroup tulpar-tests
+ * RSD-SIM-03f, gate I-04: with the bridge cut, ns-3 keeps running, and a viewer
+ * that connects again recovers with a snapshot of the latest frame.
+ */
+class TulparBridgeCutTestCase : public TestCase
+{
+  public:
+    TulparBridgeCutTestCase()
+        : TestCase("RSD-SIM-03f I-04 ns-3 keeps running when the viewer disconnects and the "
+                   "viewer recovers with a snapshot")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        const auto baseline = RunBridgeTicks(nullptr, [] {});
+
+        const std::string path = "/tmp/tulpar-i04-" + std::to_string(::getpid()) + ".sock";
+        DisplayBridge bridge(path);
+        NS_TEST_ASSERT_MSG_EQ(bridge.IsListening(), true, "bridge does not listen");
+        int first = ConnectViewer(path);
+        NS_TEST_ASSERT_MSG_EQ((first >= 0), true, "first viewer cannot connect");
+        int second = -1;
+        std::string firstData;
+        const auto cut = RunBridgeTicks(&bridge, [&] {
+            // The viewer disconnects between ticks 3 and 4 and comes back between 6 and 7.
+            Simulator::Schedule(Seconds(3.5), [&] {
+                firstData = DrainViewer(first);
+                ::close(first);
+            });
+            Simulator::Schedule(Seconds(6.5), [&] { second = ConnectViewer(path); });
+        });
+        NS_TEST_ASSERT_MSG_EQ((second >= 0), true, "second viewer cannot connect");
+        const auto secondData = DrainViewer(second);
+        ::close(second);
+
+        // ns-3 kept running: every tick ran and produced the same frames as without a viewer.
+        NS_TEST_ASSERT_MSG_EQ(cut.frames.size(), 10, "not every tick ran");
+        NS_TEST_ASSERT_MSG_EQ(cut.endNs, Seconds(9).GetNanoSeconds(), "run ended early");
+        NS_TEST_ASSERT_MSG_EQ((cut.frames == baseline.frames), true, "frames changed");
+        NS_TEST_ASSERT_MSG_EQ(bridge.GetConnections(), 2, "expected two viewer connections");
+        NS_TEST_ASSERT_MSG_EQ(bridge.GetDisconnections(), 1, "expected one dropped viewer");
+        NS_TEST_ASSERT_MSG_EQ(bridge.GetSnapshots(), 1, "expected one snapshot");
+
+        // The first viewer saw ticks 0 to 3; the second recovered from the tick-6
+        // snapshot and then followed ticks 7 to 9.
+        const auto& f = cut.frames;
+        NS_TEST_ASSERT_MSG_EQ(firstData, f[0] + f[1] + f[2] + f[3], "first viewer data");
+        NS_TEST_ASSERT_MSG_EQ(secondData, f[6] + f[7] + f[8] + f[9], "snapshot and live frames");
+    }
+};
+
 /**
  * @ingroup tulpar-tests
  * Gate G0 test suite.
@@ -118,8 +276,9 @@ class TulparG0TestSuite : public TestSuite
         : TestSuite("tulpar-g0", Type::UNIT)
     {
         AddTestCase(new TulparSameSeedTestCase, Duration::QUICK);
-        AddTestCase(new TulparRunNumberTestCase, Duration::QUICK);
+        AddTestCase(new TulparRandomStreamTestCase, Duration::QUICK);
         AddTestCase(new TulparHiddenLabelTestCase, Duration::QUICK);
+        AddTestCase(new TulparBridgeCutTestCase, Duration::QUICK);
     }
 };
 
