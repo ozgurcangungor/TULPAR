@@ -331,6 +331,12 @@ class TulparReferenceGroupsTestCase : public TestCase
                               true,
                               "an extra UAV-13 was not rejected");
 
+        MissionConfig duplicate = config;
+        duplicate.roster.push_back(config.roster.front());
+        NS_TEST_ASSERT_MSG_EQ((CheckReferenceGroups(duplicate) == CheckResult::FAIL),
+                              true,
+                              "a duplicate UAV-1 record was not rejected");
+
         const std::vector<std::string> gateways = {"USV-1", "USV-3", "USV-6"};
         NS_TEST_ASSERT_MSG_EQ((GatewayNames(config) == gateways),
                               true,
