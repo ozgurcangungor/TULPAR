@@ -1,0 +1,39 @@
+ARG TOOLCHAIN_IMAGE=tulpar-dev
+FROM ubuntu:24.04 AS vendor
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      ca-certificates curl unzip xz-utils \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /tmp/vendor
+RUN curl -fsSL https://github.com/USNavalResearchLaboratory/simdissdk/releases/download/simdissdk-1.25/SIMDIS_SDK_BIN_linux64_abi-cxx11.tar.xz -o simdis.tar.xz \
+ && curl -fsSL https://github.com/USNavalResearchLaboratory/simdissdk/releases/download/simdissdk-1.25/SIMDIS_SDK_3rd_linux64_abi-cxx11.tar.xz -o simdis-deps.tar.xz \
+ && curl -fsSL https://download.uppaal.org/uppaal-5.0/uppaal-5.0.0/uppaal-5.0.0-linux64.zip -o uppaal.zip \
+ && printf '%s\n' \
+      '958857bce248a4ce77f74f30414ccfd4c7e9345ecd0cf21f7dea219734d7830b  simdis.tar.xz' \
+      'f58a4cf3016b5b3ba64ea72edf360986dfede60899db105871b9a37e80468304  simdis-deps.tar.xz' \
+      '86d66d8cd25c00f6f45156617f3a7566f1f4fe7aed74dd171bfc9ef27a2c61ce  uppaal.zip' \
+      | sha256sum -c - \
+ && mkdir -p /opt \
+ && tar -xf simdis.tar.xz -C /opt \
+ && tar -xf simdis-deps.tar.xz -C /opt \
+ && unzip -q uppaal.zip -d /opt
+
+FROM ${TOOLCHAIN_IMAGE}
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      libgl1 libglx0 libglu1-mesa libopengl0 libx11-6 libxml2 \
+ && rm -rf /var/lib/apt/lists/*
+
+COPY --from=vendor /opt/SIMDIS_SDK /opt/SIMDIS_SDK
+COPY --from=vendor /opt/uppaal-5.0.0-linux64 /opt/uppaal-5.0.0-linux64
+ENV SIMDIS_SDK_ROOT=/opt/SIMDIS_SDK
+ENV PATH=${PATH}:/opt/uppaal-5.0.0-linux64/bin
+RUN LD_LIBRARY_PATH=/opt/SIMDIS_SDK/lib ldd /opt/SIMDIS_SDK/bin/example_basicviewer > /tmp/simdis-linkage.txt \
+ && cat /tmp/simdis-linkage.txt \
+ && ! grep -F 'not found' /tmp/simdis-linkage.txt \
+ && rm /tmp/simdis-linkage.txt \
+ && printf '%s\n' '#!/bin/sh' 'export USER="${USER:-uppaal}"' \
+      'exec /opt/uppaal-5.0.0-linux64/bin/verifyta "$@"' > /usr/local/bin/verifyta \
+ && chmod 0755 /usr/local/bin/verifyta

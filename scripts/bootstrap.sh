@@ -12,7 +12,13 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 NS3="$ROOT/external/ns-3"
 
 if [ ! -d "$NS3/.git" ] && [ ! -f "$NS3/VERSION" ]; then
-    git clone --depth 1 --branch "$NS3_TAG" "$NS3_URL" "$NS3"
+    if [ -n "${NS3_SOURCE_DIR:-}" ]; then
+        test "$(cat "$NS3_SOURCE_DIR/VERSION")" = "3.49"
+        mkdir -p "$(dirname "$NS3")"
+        cp -R "$NS3_SOURCE_DIR" "$NS3"
+    else
+        git clone --depth 1 --branch "$NS3_TAG" "$NS3_URL" "$NS3"
+    fi
 fi
 test "$(cat "$NS3/VERSION")" = "3.49" || { echo "expected ns-3.49 in $NS3" >&2; exit 1; }
 
