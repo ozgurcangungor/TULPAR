@@ -4,3 +4,11 @@ build_lib_example(
   LIBRARIES_TO_LINK ${libtulpar}
                     ${libcore}
 )
+
+build_lib_example(
+  NAME tulpar-i01
+  SOURCE_FILES tulpar-i01.cc
+  LIBRARIES_TO_LINK ${libcore}
+                    ${libnetwork}
+                    ${libmobility}
+)
