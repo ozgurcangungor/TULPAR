@@ -104,6 +104,20 @@ class Checker:
                     line = flat.count('\n', 0, m.start()) + 1
                     self.fail('wall_clock', f'{rel}:{line}', f'matches {pattern!r}')
 
+    def check_bridge(self):
+        """RSD-SIM-03c/d: bridge schema headers depend on the standard library only."""
+        bridge = self.root / 'module/examples/simdis-i01/bridge'
+        for path in sorted(bridge.rglob('*')):
+            if path.suffix not in SOURCE_SUFFIXES:
+                continue
+            code = strip_comments(path.read_text(encoding='utf-8'))
+            for match in INCLUDE.finditer(code):
+                delimiter, name = match.groups()
+                if delimiter != '<' or '/' in name or name in self.headers:
+                    line = code.count('\n', 0, match.start()) + 1
+                    self.fail('bridge', f'{path.relative_to(self.root)}:{line}',
+                              f'bridge includes {name}')
+
     def check_sources(self):
         count = 0
         for part, base in self.parts.items():
@@ -111,6 +125,7 @@ class Checker:
                 if path.suffix in SOURCE_SUFFIXES:
                     self.check_file(path, part)
                     count += 1
+        self.check_bridge()
         return count
 
     def check_cmake(self):
@@ -210,6 +225,7 @@ def main():
         return 1
     for rule, text in rules['rule_ids'].items():
         print(f'PASS [{rule}] {text}')
+    print('PASS [bridge] RSD-SIM-03c / RSD-SIM-03d: the bridge has no project dependencies')
     return 0
 
 

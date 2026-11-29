@@ -53,6 +53,13 @@ run_g0() {  # name, extra args...
 record "== same seed, two processes (RSD-SIM-01d, I-07)"
 run_g0 same-a
 run_g0 same-b
+if python3 "$ROOT/scripts/g0_analyze.py" "$OUT/same-a.events.log" > "$OUT/same-a.analysis.json" &&
+   python3 "$ROOT/scripts/g0_analyze.py" "$OUT/same-b.events.log" > "$OUT/same-b.analysis.json" &&
+   cmp -s "$OUT/same-a.analysis.json" "$OUT/same-b.analysis.json"; then
+    record "PASS identical analysis results (I-07)"
+else
+    record "FAIL analysis failed or results differ (I-07)"; status=1
+fi
 if cmp -s "$OUT/same-a.events.log" "$OUT/same-b.events.log" && [ -s "$OUT/same-a.events.log" ]; then
     record "PASS identical event logs, sha256 $(cat "$OUT/same-a.events.sha256")"
 else
