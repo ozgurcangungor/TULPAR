@@ -74,6 +74,7 @@ build_lib(
   SOURCE_FILES sim/tulpar-scenario.cc
                sim/tulpar-ground-truth.cc
                sim/tulpar-event-log.cc
+               sim/tulpar-reference-config.cc
   HEADER_FILES sim/tulpar-scenario.h
   LIBRARIES_TO_LINK ${libcore}
                     ${libnetwork}
