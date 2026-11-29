@@ -4,10 +4,12 @@
 #
 # Gate G0 checks (RSD v1.1 Section 5.4):
 #   1. static checks and their self-test          RSD-SIM-01a, RSD-SIM-02a, MD5, MD9, MD19
-#   2. ns-3 test suite tulpar-g0 (in one process)  RSD-SIM-01c, RSD-SIM-01d, RSD-SIM-02b
+#   2. ns-3 test suite tulpar-g0 (in one process)  RSD-SIM-01c, RSD-SIM-01d, RSD-SIM-02b,
+#                                                  RSD-SIM-03f (gate I-04)
 #   3. same seed in two processes                  RSD-SIM-01d, gate I-07
 #   4. same seed on a loaded and an idle host      RSD-SIM-01a
 #   5. hidden attacker label in two processes      RSD-SIM-02b (hidden-label part)
+#   6. ns-3 test suite tulpar-reference-config     RSD-ORG-01a to RSD-ORG-01d (TULPAR-156)
 # Writes logs, hashes and a summary to out/g0/. Exit status 0 only if all pass.
 set -euo pipefail
 
@@ -38,9 +40,18 @@ record "== ns-3 test suite tulpar-g0"
 if ./test.py --no-build -s tulpar-g0 > "$OUT/test_suite.txt" 2>&1 &&
    grep -q "1 of 1 tests passed (1 passed, 0 skipped, 0 failed, 0 crashed" "$OUT/test_suite.txt" &&
    ./ns3 run --no-build "test-runner --test-name=tulpar-g0 --verbose" > "$OUT/test_cases.txt" 2>&1; then
-    record "PASS test suite tulpar-g0 ($(grep -c '^  PASS' "$OUT/test_cases.txt" || true) of 3 test cases passed)"
+    record "PASS test suite tulpar-g0 ($(grep -c '^  PASS' "$OUT/test_cases.txt" || true) of 4 test cases passed)"
 else
     record "FAIL test suite tulpar-g0"; status=1
+fi
+
+record "== ns-3 test suite tulpar-reference-config (TULPAR-156)"
+if ./test.py --no-build -s tulpar-reference-config > "$OUT/test_suite_config.txt" 2>&1 &&
+   grep -q "1 of 1 tests passed (1 passed, 0 skipped, 0 failed, 0 crashed" "$OUT/test_suite_config.txt" &&
+   ./ns3 run --no-build "test-runner --test-name=tulpar-reference-config --verbose" > "$OUT/test_cases_config.txt" 2>&1; then
+    record "PASS test suite tulpar-reference-config ($(grep -c '^  PASS' "$OUT/test_cases_config.txt" || true) of 4 test cases passed)"
+else
+    record "FAIL test suite tulpar-reference-config"; status=1
 fi
 
 run_g0() {  # name, extra args...

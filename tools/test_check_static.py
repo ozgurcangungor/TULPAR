@@ -42,6 +42,12 @@ def replace(root, rel, old, new):
 
 
 CASES = [
+    ('viewer includes the agent state source (RSD-SIM-03a)', 'viewer',
+     lambda r: append(r, 'module/examples/simdis-i01/viewer.cpp',
+                      '\n#include "../../agent/evs/tulpar-evs.h"\n')),
+    ('viewer includes the simulator position source (RSD-SIM-03a)', 'viewer',
+     lambda r: append(r, 'module/examples/simdis-i01/viewer.cpp',
+                      '\n#include <ns3/mobility-model.h>\n')),
     ('bridge includes the evidence store (RSD-SIM-03c)', 'bridge',
      lambda r: append(r, 'module/examples/simdis-i01/bridge/tulpar-i02-request.h',
                       '\n#include "../../../agent/evs/tulpar-evs.h"\n')),

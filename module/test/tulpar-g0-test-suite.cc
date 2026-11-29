@@ -4,8 +4,25 @@
  * SPDX-License-Identifier: GPL-2.0-only
  */
 
+#include "../sim/tulpar-reference-config.h"
+
+#include "ns3/constant-velocity-mobility-model.h"
+#include "ns3/simulator.h"
 #include "ns3/test.h"
+#include "ns3/tulpar-display-bridge.h"
 #include "ns3/tulpar-scenario.h"
+
+#include <array>
+#include <functional>
+#include <iomanip>
+#include <limits>
+#include <locale>
+#include <sstream>
+#include <string>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+#include <vector>
 
 using namespace ns3;
 using namespace ns3::tulpar;
@@ -47,14 +64,14 @@ class TulparSameSeedTestCase : public TestCase
 
 /**
  * @ingroup tulpar-tests
- * RSD-SIM-01c: the random streams follow the run number, so another run number
- * gives another event log.
+ * RSD-SIM-01c: changing either the seed or the run number selects another
+ * random stream and changes the event log.
  */
-class TulparRunNumberTestCase : public TestCase
+class TulparRandomStreamTestCase : public TestCase
 {
   public:
-    TulparRunNumberTestCase()
-        : TestCase("RSD-SIM-01c run number changes the random streams")
+    TulparRandomStreamTestCase()
+        : TestCase("RSD-SIM-01c seed and run number select the random streams")
     {
     }
 
@@ -63,11 +80,16 @@ class TulparRunNumberTestCase : public TestCase
     {
         ScenarioConfig config;
         config.durationS = 30;
+        config.seed = 11;
         config.run = 1;
-        RunResult a = RunScenario(config);
+        const RunResult baseline = RunScenario(config);
         config.run = 2;
-        RunResult b = RunScenario(config);
-        NS_TEST_ASSERT_MSG_NE(a.traceHash, b.traceHash, "run numbers 1 and 2 gave the same log");
+        const RunResult differentRun = RunScenario(config);
+        NS_TEST_ASSERT_MSG_NE(baseline.traceHash, differentRun.traceHash, "run number ignored");
+        config.run = 1;
+        config.seed = 12;
+        const RunResult differentSeed = RunScenario(config);
+        NS_TEST_ASSERT_MSG_NE(baseline.traceHash, differentSeed.traceHash, "run seed ignored");
     }
 };
 
@@ -101,6 +123,148 @@ class TulparHiddenLabelTestCase : public TestCase
     }
 };
 
+namespace
+{
+
+/// Display frames of one bridge test run.
+struct BridgeRun
+{
+    std::vector<std::string> frames; ///< one frame per tick, in tick order
+    int64_t endNs{0};                ///< simulation time after the run
+};
+
+/**
+ * Run ten one-second ticks of two moving vehicles and publish one display frame
+ * per tick, in the row format of the I-01 viewer.
+ * @param bridge display bridge, or nullptr for the run without a viewer
+ * @param setup schedules the viewer actions before the run
+ * @return the frames and the final simulation time
+ */
+BridgeRun
+RunBridgeTicks(DisplayBridge* bridge, const std::function<void()>& setup)
+{
+    BridgeRun run;
+    auto a = CreateObject<ConstantVelocityMobilityModel>();
+    auto b = CreateObject<ConstantVelocityMobilityModel>();
+    a->SetPosition(Vector(130, 175, 0));
+    a->SetVelocity(Vector(75, 25, 0));
+    b->SetPosition(Vector(420, 340, 0));
+    b->SetVelocity(Vector(-35, 40, 0));
+    for (unsigned tick = 0; tick < 10; ++tick)
+    {
+        Simulator::Schedule(Seconds(tick), [&run, bridge, a, b] {
+            std::ostringstream frame;
+            frame.imbue(std::locale::classic());
+            frame << std::setprecision(std::numeric_limits<double>::max_digits10);
+            for (const auto& [name, model] : {std::pair{"node-a", a}, std::pair{"node-b", b}})
+            {
+                const auto position = model->GetPosition();
+                frame << Simulator::Now().GetSeconds() << ' ' << name << ' ' << position.x << ' '
+                      << position.y << '\n';
+            }
+            run.frames.push_back(frame.str());
+            if (bridge)
+            {
+                bridge->Publish(frame.str());
+            }
+        });
+    }
+    setup();
+    Simulator::Run();
+    run.endNs = Simulator::Now().GetNanoSeconds();
+    Simulator::Destroy();
+    return run;
+}
+
+/// Connect a test viewer to the bridge socket; returns -1 on failure.
+int
+ConnectViewer(const std::string& path)
+{
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    path.copy(address.sun_path, sizeof(address.sun_path) - 1);
+    const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd >= 0 && ::connect(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0)
+    {
+        ::close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+/// Read everything the bridge has sent to a test viewer so far.
+std::string
+DrainViewer(int fd)
+{
+    std::string data;
+    char buffer[4096];
+    for (;;)
+    {
+        const auto n = ::recv(fd, buffer, sizeof(buffer), MSG_DONTWAIT);
+        if (n <= 0)
+        {
+            return data;
+        }
+        data.append(buffer, static_cast<std::size_t>(n));
+    }
+}
+
+} // namespace
+
+/**
+ * @ingroup tulpar-tests
+ * RSD-SIM-03f, gate I-04: with the bridge cut, ns-3 keeps running, and a viewer
+ * that connects again recovers with a snapshot of the latest frame.
+ */
+class TulparBridgeCutTestCase : public TestCase
+{
+  public:
+    TulparBridgeCutTestCase()
+        : TestCase("RSD-SIM-03f I-04 ns-3 keeps running when the viewer disconnects and the "
+                   "viewer recovers with a snapshot")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        const auto baseline = RunBridgeTicks(nullptr, [] {});
+
+        const std::string path = "/tmp/tulpar-i04-" + std::to_string(::getpid()) + ".sock";
+        DisplayBridge bridge(path);
+        NS_TEST_ASSERT_MSG_EQ(bridge.IsListening(), true, "bridge does not listen");
+        int first = ConnectViewer(path);
+        NS_TEST_ASSERT_MSG_EQ((first >= 0), true, "first viewer cannot connect");
+        int second = -1;
+        std::string firstData;
+        const auto cut = RunBridgeTicks(&bridge, [&] {
+            // The viewer disconnects between ticks 3 and 4 and comes back between 6 and 7.
+            Simulator::Schedule(Seconds(3.5), [&] {
+                firstData = DrainViewer(first);
+                ::close(first);
+            });
+            Simulator::Schedule(Seconds(6.5), [&] { second = ConnectViewer(path); });
+        });
+        NS_TEST_ASSERT_MSG_EQ((second >= 0), true, "second viewer cannot connect");
+        const auto secondData = DrainViewer(second);
+        ::close(second);
+
+        // ns-3 kept running: every tick ran and produced the same frames as without a viewer.
+        NS_TEST_ASSERT_MSG_EQ(cut.frames.size(), 10, "not every tick ran");
+        NS_TEST_ASSERT_MSG_EQ(cut.endNs, Seconds(9).GetNanoSeconds(), "run ended early");
+        NS_TEST_ASSERT_MSG_EQ((cut.frames == baseline.frames), true, "frames changed");
+        NS_TEST_ASSERT_MSG_EQ(bridge.GetConnections(), 2, "expected two viewer connections");
+        NS_TEST_ASSERT_MSG_EQ(bridge.GetDisconnections(), 1, "expected one dropped viewer");
+        NS_TEST_ASSERT_MSG_EQ(bridge.GetSnapshots(), 1, "expected one snapshot");
+
+        // The first viewer saw ticks 0 to 3; the second recovered from the tick-6
+        // snapshot and then followed ticks 7 to 9.
+        const auto& f = cut.frames;
+        NS_TEST_ASSERT_MSG_EQ(firstData, f[0] + f[1] + f[2] + f[3], "first viewer data");
+        NS_TEST_ASSERT_MSG_EQ(secondData, f[6] + f[7] + f[8] + f[9], "snapshot and live frames");
+    }
+};
+
 /**
  * @ingroup tulpar-tests
  * Gate G0 test suite.
@@ -112,9 +276,197 @@ class TulparG0TestSuite : public TestSuite
         : TestSuite("tulpar-g0", Type::UNIT)
     {
         AddTestCase(new TulparSameSeedTestCase, Duration::QUICK);
-        AddTestCase(new TulparRunNumberTestCase, Duration::QUICK);
+        AddTestCase(new TulparRandomStreamTestCase, Duration::QUICK);
         AddTestCase(new TulparHiddenLabelTestCase, Duration::QUICK);
+        AddTestCase(new TulparBridgeCutTestCase, Duration::QUICK);
     }
 };
 
 static TulparG0TestSuite g_tulparG0TestSuite; ///< static instance of the suite
+
+/**
+ * @ingroup tulpar-tests
+ * RSD-ORG-01a: the reference roster assigns UAV-1 to UAV-12 and USV-1 to USV-7 to
+ * groups A, B and C as listed in Fig. 1.1, and any other assignment fails.
+ */
+class TulparReferenceGroupsTestCase : public TestCase
+{
+  public:
+    TulparReferenceGroupsTestCase()
+        : TestCase("RSD-ORG-01a reference roster assigns groups as in Fig. 1.1")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        for (bool withShip : {false, true})
+        {
+            MissionConfig config = ReferenceMissionConfig(withShip);
+            NS_TEST_ASSERT_MSG_EQ((CheckReferenceGroups(config) == CheckResult::PASS),
+                                  true,
+                                  "the reference roster does not match RSD-ORG-01a");
+        }
+        MissionConfig config = ReferenceMissionConfig(false);
+        NS_TEST_ASSERT_MSG_EQ(config.roster.size(),
+                              std::size_t{19},
+                              "the reference fleet has 19 vehicles");
+
+        MissionConfig moved = config;
+        moved.roster[3].group = Group::B; // UAV-4 moved from group A to group B
+        NS_TEST_ASSERT_MSG_EQ((CheckReferenceGroups(moved) == CheckResult::FAIL),
+                              true,
+                              "moving UAV-4 to group B was not rejected");
+
+        MissionConfig missing = config;
+        missing.roster.pop_back();
+        NS_TEST_ASSERT_MSG_EQ((CheckReferenceGroups(missing) == CheckResult::FAIL),
+                              true,
+                              "a missing USV-7 was not rejected");
+
+        MissionConfig extra = config;
+        extra.roster.push_back(config.roster.front());
+        extra.roster.back().name = "UAV-13";
+        NS_TEST_ASSERT_MSG_EQ((CheckReferenceGroups(extra) == CheckResult::FAIL),
+                              true,
+                              "an extra UAV-13 was not rejected");
+
+        const std::vector<std::string> gateways = {"USV-1", "USV-3", "USV-6"};
+        NS_TEST_ASSERT_MSG_EQ((GatewayNames(config) == gateways),
+                              true,
+                              "the designated gateways are not USV-1, USV-3 and USV-6");
+        NS_TEST_ASSERT_MSG_EQ(config.sectors, 3U, "the reference mission has three sectors");
+        NS_TEST_ASSERT_MSG_EQ(config.durationS, 1800U, "the reference mission lasts 30 minutes");
+    }
+};
+
+/**
+ * @ingroup tulpar-tests
+ * RSD-ORG-01b: each group includes vehicles of all three root classes. Checked on
+ * synthetic rosters; the reference roster is incomplete until every sensor
+ * profile is assigned.
+ */
+class TulparGroupCompositionTestCase : public TestCase
+{
+  public:
+    TulparGroupCompositionTestCase()
+        : TestCase("RSD-ORG-01b group composition check")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        std::array<SensorProfile, 3> classes{};
+        classes[0] = SensorProfile::EO_X;
+        classes[1] = SensorProfile::IR_Y;
+        classes[2] = SensorProfile::RADAR_Z;
+        MissionConfig full;
+        for (Group group : {Group::A, Group::B, Group::C})
+        {
+            for (SensorProfile sensor : classes)
+            {
+                RosterEntry entry;
+                entry.name = "V-" + std::to_string(full.roster.size() + 1);
+                entry.type = VehicleType::UAV;
+                entry.group = group;
+                entry.sensor = sensor;
+                entry.build = AgentBuild::UNASSIGNED;
+                full.roster.push_back(entry);
+            }
+        }
+        NS_TEST_ASSERT_MSG_EQ((CheckGroupComposition(full) == CheckResult::PASS),
+                              true,
+                              "three classes in every group were not accepted");
+
+        MissionConfig lacking = full;
+        lacking.roster[2].sensor = SensorProfile::EO_X; // group A loses radar-Z
+        NS_TEST_ASSERT_MSG_EQ((CheckGroupComposition(lacking) == CheckResult::FAIL),
+                              true,
+                              "a group without radar-Z was not rejected");
+
+        MissionConfig unknown = full;
+        unknown.roster[2].sensor = SensorProfile::UNASSIGNED;
+        NS_TEST_ASSERT_MSG_EQ((CheckGroupComposition(unknown) == CheckResult::INCOMPLETE),
+                              true,
+                              "an unassigned profile was not reported as incomplete");
+
+        CheckResult reference = CheckGroupComposition(ReferenceMissionConfig(true));
+        NS_TEST_ASSERT_MSG_EQ((reference == CheckResult::INCOMPLETE),
+                              true,
+                              "unassigned profiles must leave the reference incomplete");
+    }
+};
+
+/**
+ * @ingroup tulpar-tests
+ * RSD-ORG-01c: the command ship belongs to no group.
+ */
+class TulparCommandShipGroupTestCase : public TestCase
+{
+  public:
+    TulparCommandShipGroupTestCase()
+        : TestCase("RSD-ORG-01c command ship belongs to no group")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        MissionConfig config = ReferenceMissionConfig(true);
+        NS_TEST_ASSERT_MSG_EQ((CheckCommandShipGroup(config) == CheckResult::PASS),
+                              true,
+                              "the command ship has a group");
+        config.roster.back().group = Group::A;
+        NS_TEST_ASSERT_MSG_EQ((CheckCommandShipGroup(config) == CheckResult::FAIL),
+                              true,
+                              "a command ship in group A was not rejected");
+    }
+};
+
+/**
+ * @ingroup tulpar-tests
+ * RSD-ORG-01d, roster part: the command ship's roster entry has no sensor profile
+ * that fusion counts.
+ */
+class TulparCommandShipSensorTestCase : public TestCase
+{
+  public:
+    TulparCommandShipSensorTestCase()
+        : TestCase("RSD-ORG-01d command ship roster entry has no fused sensor")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        MissionConfig config = ReferenceMissionConfig(true);
+        NS_TEST_ASSERT_MSG_EQ((CheckCommandShipSensor(config) == CheckResult::PASS),
+                              true,
+                              "the command ship carries a fused sensor");
+        config.roster.back().sensor = SensorProfile::IR_Y;
+        NS_TEST_ASSERT_MSG_EQ((CheckCommandShipSensor(config) == CheckResult::FAIL),
+                              true,
+                              "a command ship with IR-Y was not rejected");
+    }
+};
+
+/**
+ * @ingroup tulpar-tests
+ * TULPAR-156 reference mission configuration (RSD Section 1.4, Table 1.4).
+ */
+class TulparReferenceConfigTestSuite : public TestSuite
+{
+  public:
+    TulparReferenceConfigTestSuite()
+        : TestSuite("tulpar-reference-config", Type::UNIT)
+    {
+        AddTestCase(new TulparReferenceGroupsTestCase, Duration::QUICK);
+        AddTestCase(new TulparGroupCompositionTestCase, Duration::QUICK);
+        AddTestCase(new TulparCommandShipGroupTestCase, Duration::QUICK);
+        AddTestCase(new TulparCommandShipSensorTestCase, Duration::QUICK);
+    }
+};
+
+/// Static instance of the reference configuration suite.
+static TulparReferenceConfigTestSuite g_tulparReferenceConfigTestSuite;

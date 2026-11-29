@@ -11,6 +11,7 @@ Checks, with the requirement each one serves:
   cmake       all of the above   the static targets link only what the rules allow
   routing     RSD-NET-01a        no ns-3 routing protocol is installed: every InternetStackHelper gets static
                                  routing with no route added, and no routing helper or route call appears
+  viewer      RSD-SIM-03a        the viewer includes project code only from its own display tree
   lsc_disable RSD-SAF-01b        no interface from M-SEC or M-MIS can disable the LSC: the LSC declares no
                                  disabling member, and no agent code outside the LSC names the LSC class
                                  or a call that disables, suspends or bypasses it
@@ -127,6 +128,24 @@ class Checker:
                     self.fail('bridge', f'{path.relative_to(self.root)}:{line}',
                               f'bridge includes {name}')
 
+    def check_viewer(self):
+        """Keep agent and simulator interfaces out of the display-only viewer."""
+        module = self.root / 'module'
+        viewer = module / 'examples/simdis-i01'
+        for path in sorted(viewer.rglob('*')):
+            if path.suffix not in SOURCE_SUFFIXES or viewer / 'bridge' in path.parents:
+                continue
+            code = strip_comments(path.read_text(encoding='utf-8'))
+            for match in INCLUDE.finditer(code):
+                _, name = match.groups()
+                header = Path(name)
+                candidate = (path.parent / header).resolve()
+                outside_viewer = candidate.is_relative_to(module) and not candidate.is_relative_to(viewer)
+                if 'ns3' in header.parts or header.name in self.headers or outside_viewer:
+                    line = code.count('\n', 0, match.start()) + 1
+                    self.fail('viewer', f'{path.relative_to(self.root)}:{line}',
+                              f'RSD-SIM-03a: viewer includes {name}')
+
     def check_sources(self):
         self.check_lsc_disable()
         count = 0
@@ -136,6 +155,7 @@ class Checker:
                     self.check_file(path, part)
                     count += 1
         self.check_bridge()
+        self.check_viewer()
         return count
 
     def check_cmake(self):
@@ -262,6 +282,7 @@ def main():
     for rule, text in rules['rule_ids'].items():
         print(f'PASS [{rule}] {text}')
     print('PASS [bridge] RSD-SIM-03c / RSD-SIM-03d: the bridge has no project dependencies')
+    print('PASS [viewer] RSD-SIM-03a: the viewer includes no agent or simulator interfaces')
     print('PASS [lsc_disable] RSD-SAF-01b: no interface from M-SEC or M-MIS can disable the LSC')
     return 0
 
