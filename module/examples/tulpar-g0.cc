@@ -18,6 +18,8 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <sstream>
+#include <string_view>
 
 using namespace ns3;
 
@@ -25,10 +27,10 @@ namespace
 {
 
 bool
-WriteLog(const std::string& path, const std::string& content)
+WriteLog(const std::string& path, const std::string& content, std::string_view header = {})
 {
     std::ofstream output(path, std::ios::binary);
-    output << content;
+    output << header << content;
     output.close();
     return static_cast<bool>(output);
 }
@@ -44,7 +46,7 @@ main(int argc, char* argv[])
     std::string groundTruthPath = "tulpar-ground-truth.log";
 
     CommandLine cmd(__FILE__);
-    cmd.AddValue("runId", "Run identifier for the log summary", runId);
+    cmd.AddValue("runId", "Logical run identifier for reproducible event logs", runId);
     cmd.AddValue("seed", "Run seed", config.seed);
     cmd.AddValue("run", "Run number", config.run);
     cmd.AddValue("duration", "Mission duration in seconds", config.durationS);
@@ -67,7 +69,15 @@ main(int argc, char* argv[])
 
     tulpar::RunResult result = tulpar::RunScenario(config);
 
-    if (!WriteLog(eventLogPath, result.eventLog) ||
+    std::ostringstream hashStream;
+    hashStream << std::hex << std::setw(16) << std::setfill('0') << result.traceHash;
+    const std::string traceHash = hashStream.str();
+
+    // The trace hash covers the event records. Adding metadata does not change that hash.
+    const std::string header = "# run_id=" + runId + " seed=" + std::to_string(config.seed) +
+                               " run=" + std::to_string(config.run) + " trace_hash=" + traceHash +
+                               "\n";
+    if (!WriteLog(eventLogPath, result.eventLog, header) ||
         !WriteLog(groundTruthPath, result.groundTruthLog))
     {
         std::cerr << "Cannot write simulation logs\n";
@@ -76,7 +86,6 @@ main(int argc, char* argv[])
 
     std::cout << "seed=" << config.seed << " run=" << config.run << " attacker=" << config.attacker
               << " events=" << result.events << " tx=" << result.tx << " rx=" << result.rx
-              << " trace_hash=" << std::hex << std::setw(16) << std::setfill('0')
-              << result.traceHash << std::dec << " run_id=" << runId << std::endl;
+              << " trace_hash=" << traceHash << " run_id=" << runId << std::endl;
     return 0;
 }
