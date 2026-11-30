@@ -46,7 +46,7 @@ The objectives of TULPAR are the mission needs N-01 to N-16, N-R1R2, N-R3 and N-
 
 ## 1.3 Project scope
 
-In this project, TULPAR is built and evaluated in the ns-3 network simulator, and a viewer built on the SIMDIS SDK displays the computed results. Table 1.2 lists what is inside and outside the scope of the project. Every number in this document is a design value, a reference value, a size defined by a standard or a calculation. None is a measured result. No requirement has been implemented or verified yet.
+In this project, TULPAR is built and evaluated in the ns-3 network simulator, and a viewer built on the SIMDIS SDK displays the computed results. Table 1.2 lists what is inside and outside the scope of the project. Every number in this document is a design value, a reference value, a size defined by a standard or a calculation. None is a measured result.
 
 **Table 1.2. System scope.**
 
@@ -145,7 +145,7 @@ A requirement may use more than one method (61 do). Demonstration is not used.
 
 **Statistical verification.** Experiments use paired random-number streams, 30 repetitions per configuration unless a pilot run shows that more are needed, the Wilcoxon signed-rank test with Holm correction, and 95 % confidence intervals (Section 5.1). Hypotheses and thresholds are registered before the test runs. A hypothesis threshold is not a requirement unless a requirement states it. Parameter values are the initial values of the architecture, and only a pre-registered experiment may change them.
 
-**Status.** Every requirement in Chapter 4 is a CORE baseline requirement. The 39 requirements marked † come only from the HOTL and SATCOM design and are counted in Table 5.4. Optional items and future work appear only in Section 6.6. No requirement is implemented or verified yet.
+**Status.** Every requirement in Chapter 4 is a CORE baseline requirement. The 39 requirements marked † come only from the HOTL and SATCOM design and are counted in Table 5.4. Optional items and future work appear only in Section 6.6.
 
 **Document maintenance.** This document is kept as a single file in the project repository and is changed through pull requests. The copy on the main branch is the only valid version; earlier states in the repository history and copies kept elsewhere are not sources. A copy sent outside the repository is identified by a version tag, and version 1.1 of 22 November 2026 carries the tag rsd-v1.1.
 
@@ -482,7 +482,7 @@ Chapter 5 describes how the requirements are verified: the verification layers, 
 
 This chapter states the requirements of TULPAR in the form recommended by ISO/IEC/IEEE 29148 [65]: each states what the system must achieve and can be checked by test, inspection, simulation or analysis. The 59 baseline requirements are grouped under eleven headings and decomposed into 308 atomic requirements, each with one "shall" obligation, a verification method and an acceptance criterion (Section 1.5). Sections 4.1–4.9 contain the functional requirements and their interface constraints, Section 4.10 the performance and non-functional requirements, and Section 4.11 the requirements on simulation and verification. Each section begins with the engineering intent of its requirements; Chapter 3 describes the operation they constrain. The notes after the tables give the design rationale and point to the limitations of Section 6.3.
 
-All 308 atomic requirements are CORE baseline requirements. The 39 requirements marked † come only from the HOTL and SATCOM design. No requirement is implemented or verified yet.
+All 308 atomic requirements are CORE baseline requirements. The 39 requirements marked † come only from the HOTL and SATCOM design.
 
 ## 4.1 System Organization and Architecture
 
@@ -768,7 +768,7 @@ Authentication works at three layers. The discovery key authenticates HELLO mess
 | RSD-CRY-01 | @G Cryptographic algorithm suite with real implementations (a–g). |  |
 | RSD-CRY-01a | Key establishment for hop and end-to-end sessions and for bundle encapsulation shall use ML-KEM-1024. | **I, T.** Configuration check of the suite identifier; crypto unit tests of the handshake and of bundle encapsulation with ML-KEM-1024 test vectors. |
 | RSD-CRY-01b | Bundles, handshake transcripts, link-state advertisements and every other signed record shall be signed with ML-DSA-87. | **I, T.** Crypto unit tests: every signed record type verifies under ML-DSA-87; a wrong key produces a real verification failure. |
-| RSD-CRY-01c | Message encryption and integrity shall use AES-256-GCM. | **T.** Crypto unit tests: AES-256-GCM encryption and tag verification; a modified ciphertext or associated datum fails verification. |
+| RSD-CRY-01c | Message encryption, and the integrity of encrypted messages, shall use AES-256-GCM. | **T.** Crypto unit tests: AES-256-GCM encryption and tag verification; a modified ciphertext or associated datum fails verification. |
 | RSD-CRY-01d | Hashing, message authentication and key derivation shall use SHA-384, HMAC-SHA-384 and HKDF-SHA-384. | **T.** Crypto unit tests of SHA-384, HMAC-SHA-384 and HKDF-SHA-384 against published test vectors. |
 | RSD-CRY-01e | From Phase 1, every cryptographic operation in the simulation shall be performed with the real algorithm through Botan 3.13.0. | **S, T.** Build inspection: Botan 3.13.0 is linked into the crypto target from Phase 1; no stub produces signatures, ciphertexts or tags. Packet traces carry real sizes (4627-byte signatures, 1568-byte ciphertexts). |
 | RSD-CRY-01f | ML-DSA-87 signing shall run in deterministic mode in the simulation. | **T.** Two signatures over the same payload with the same key are byte-identical in simulation runs. |
@@ -1279,7 +1279,7 @@ The architecture checks requirements in four layers, from cheapest to most expen
 - **Invariants and "must be 0" quantities** are checked against the event log of every run.
 - **Statistical experiments E1–E15** compare the design with simpler rules on paired runs, against hypotheses and thresholds registered in advance (Table 5.3). They run on the reference configuration and on the variations that each experiment defines, and their results hold only for these configurations (Section 1.4).
 
-Passing a gate test does not prove the system secure; it exposes integration errors before the more expensive work. Every random stream of a run is derived from the run seed with the MRG32k3a generator [73] (RSD-SIM-01c), so two runs with the same seed produce identical event logs (RSD-SIM-01d). Configurations are compared on paired runs with the Wilcoxon signed-rank test [74] and the Holm correction for multiple comparisons [75] (RSD-SIM-05c).
+Passing a gate test does not prove the system secure; it exposes integration errors before the more expensive work. Every random stream of a run is derived from the run seed (RSD-SIM-01c): simulation streams with the MRG32k3a generator [73], and the random inputs of M-CRY with HMAC_DRBG generators seeded through HKDF-SHA-384, so two runs with the same seed produce identical event logs (RSD-SIM-01d). Configurations are compared on paired runs with the Wilcoxon signed-rank test [74] and the Holm correction for multiple comparisons [75] (RSD-SIM-05c).
 
 A deterministic criterion passes or fails on a single run, and a "must be 0" quantity fails on one violation. A statistical criterion is judged on the confidence interval of its registered metric, and a threshold tuned on the test runs is not valid (RSD-SIM-05d). Simulated results count as verification evidence only under three conditions. Ground truth must never reach an agent (RSD-SIM-02), every invariant must be checked in every run (RSD-SIM-04), and every probabilistic result must be judged against a threshold fixed in advance (RSD-SIM-05). Reproducibility is RSD-SIM-01 (Section 4.10).
 
