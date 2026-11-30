@@ -147,6 +147,12 @@ CASES = [
      lambda r: append(r, 'module/agent/mis/tulpar-mis.cc', '\nstatic void H() { RequestLscBypass(); }\n')),
     ('security holds a handle to the LSC class (RSD-SAF-01b)', 'lsc_disable',
      lambda r: append(r, 'module/agent/sec/tulpar-sec.h', '\nclass LscModule;\n')),
+    ('agent includes the ground-truth header through a double slash (MD9)', 'harness',
+     lambda r: append(r, 'module/agent/obs/tulpar-obs.cc',
+                      '\n#include "../..//sim/tulpar-ground-truth.h"\n')),
+    ('M-EVS includes Botan through a double slash (RSD-CRY-01e)', 'crypto',
+     lambda r: append(r, 'module/agent/evs/tulpar-evs.cc',
+                      '\n#include "../../..//third_party/botan-3.13.0/botan_all.h"\n')),
 ]
 
 

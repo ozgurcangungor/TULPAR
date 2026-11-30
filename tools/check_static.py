@@ -41,8 +41,12 @@ LSC_CLASS = re.compile(r'\bLscModule\b')
 
 
 def strip_comments(text):
-    text = re.sub(r'/\*.*?\*/', lambda m: '\n' * m.group(0).count('\n'), text, flags=re.S)
-    return re.sub(r'//[^\n]*', '', text)
+    # A string literal is kept whole, so "a//b" in an include path is not taken for a comment.
+    text = re.sub(r'"(?:\\.|[^"\\\n])*"|/\*.*?\*/',
+                  lambda m: m.group(0) if m.group(0).startswith('"') else '\n' * m.group(0).count('\n'),
+                  text, flags=re.S)
+    return re.sub(r'"(?:\\.|[^"\\\n])*"|//[^\n]*',
+                  lambda m: m.group(0) if m.group(0).startswith('"') else '', text)
 
 
 def strip_strings(text):
