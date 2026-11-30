@@ -1268,7 +1268,7 @@ The requirements below make the simulation a valid source of verification eviden
 
 # 5 Verification
 
-This chapter describes how the requirements of Chapter 4 will be verified. No verification has been carried out yet; the chapter defines the methods, the tests and the order in which they are introduced.
+This chapter describes how the requirements of Chapter 4 are verified: the methods, the tests and the order in which they are introduced. The verification status of each requirement is kept in Jira (Section 5.6).
 
 ## 5.1 Verification approach
 
@@ -1443,7 +1443,7 @@ The verification status of a requirement changes only on evidence (Table 5.6). A
 
 | Status | Condition | Evidence required |
 |---|---|---|
-| NOT TESTED | No procedure for the requirement has been run | None; this is the current status of every requirement |
+| NOT TESTED | No procedure for the requirement has been run | None |
 | TEST PLANNED | The procedure is implemented and scheduled at a phase gate or in the experiment plan | Reference to the test code or experiment configuration |
 | VERIFIED | The requirement is implemented and its acceptance criterion has passed | A MEASURED RESULT or DETERMINISTICALLY TESTED RESULT with run identifier, seed and commit |
 | FAILED | The acceptance criterion was not met | The same references; the result stays visible in the evaluation |
@@ -1651,7 +1651,7 @@ This document does not claim:
 - that a command, a summary or a proof reaches every vehicle or component (CLM-26, CLM-45);
 - that supervision survives a compromise of the build that the gateways share (LIM-45);
 - behavior of fleets larger than the 20-node reference configuration, of a collective with another number of groups or of any mission configuration that was not simulated;
-- that any requirement has been implemented or verified.
+- the verification status of any requirement; that status is kept in Jira and changes only on evidence (Table 5.6).
 
 ## 6.5 Open values
 
