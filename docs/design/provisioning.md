@@ -1,6 +1,6 @@
 # TULPAR provisioning package and certificates: byte-level encodings
 
-**Status:** DRAFT, awaiting approval (Özgür Can Güngör). The sections of the policy set and of the mission plan that Section 6 leaves to their modules need the approval of those modules' owners. No code is written against this document before approval, and none before the common rules of `docs/design/encodings.md` (TULPAR-160) are approved.
+**Status:** Approved by Özgür Can Güngör (PR #37). The sections of the policy set and of the mission plan that Section 6 leaves to their modules are defined and approved by those modules' owners. The seed rows of Section 7 are in `crypto.md`, Section 5.4, and are approved with it. No code is written against this document before the common rules of `docs/design/encodings.md` (TULPAR-160) are approved. The RSD corrections of Section 8 are proposed in a separate pull request.
 **Issue:** TULPAR-481, "Freeze byte-level encodings of the operator certificate and the provisioning package". Common rules: TULPAR-160.
 
 ## 0. Sources
@@ -201,7 +201,7 @@ Until an owner defines a section, the reference package carries it with length 0
 | Discovery key (48 B), swarm key e0 (32 B) | `"TULPAR/1/discovery-key"`, `"TULPAR/1/swarm-key-e0"` |
 | Vehicle attestation seed (32 B) | node seed; `"TULPAR/1/attestation-keygen"` |
 
-These rows extend `crypto.md`, Section 5.4, whose approval lies with Çağlar Mesci; they are added there when this document is approved.
+These rows are part of `crypto.md`, Section 5.4, whose approval lies with Çağlar Mesci.
 
 ## 8. RSD findings
 
