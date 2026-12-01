@@ -11,14 +11,19 @@ Checks, with the requirement each one serves:
   cmake       all of the above   the static targets link only what the rules allow
   routing     RSD-NET-01a        no ns-3 routing protocol is installed: every InternetStackHelper gets static
                                  routing with no route added, and no routing helper or route call appears
+  crypto      RSD-CRY-01e        Botan 3.13.0 is built from third_party and linked into the simulation only
+                                 through the M-CRY crypto core, the only code that includes it
+  crypto_rng  RSD-SIM-01c        the vendored Botan has no generator that seeds itself
   viewer      RSD-SIM-03a        the viewer includes project code only from its own display tree
   lsc_disable RSD-SAF-01b        no interface from M-SEC or M-MIS can disable the LSC: the LSC declares no
                                  disabling member, and no agent code outside the LSC names the LSC class
                                  or a call that disables, suspends or bypasses it
 
+The cmake rule reads the DEPS of tulpar_static_target and every later target_link_libraries call.
 Exit status 0 when no rule is violated, 1 otherwise. Rules: tools/deps_rules.json.
 """
 import argparse
+import fnmatch
 import json
 import posixpath
 import re
@@ -36,8 +41,12 @@ LSC_CLASS = re.compile(r'\bLscModule\b')
 
 
 def strip_comments(text):
-    text = re.sub(r'/\*.*?\*/', lambda m: '\n' * m.group(0).count('\n'), text, flags=re.S)
-    return re.sub(r'//[^\n]*', '', text)
+    # A string literal is kept whole, so "a//b" in an include path is not taken for a comment.
+    text = re.sub(r'"(?:\\.|[^"\\\n])*"|/\*.*?\*/',
+                  lambda m: m.group(0) if m.group(0).startswith('"') else '\n' * m.group(0).count('\n'),
+                  text, flags=re.S)
+    return re.sub(r'"(?:\\.|[^"\\\n])*"|//[^\n]*',
+                  lambda m: m.group(0) if m.group(0).startswith('"') else '', text)
 
 
 def strip_strings(text):
@@ -162,22 +171,7 @@ class Checker:
         cmake = self.root / 'module' / 'CMakeLists.txt'
         text = strip_cmake_comments(cmake.read_text(encoding='utf-8'))
         targets = self.rules['cmake_targets']
-        declared = {}
-        for pos, body in cmake_calls(text, 'tulpar_static_target'):
-            tokens = body.split()
-            name, deps, section = tokens[0], [], None
-            for tok in tokens[1:]:
-                if tok in ('SOURCES', 'INCLUDE', 'DEPS'):
-                    section = tok
-                elif section == 'DEPS':
-                    deps.append(tok)
-            names = [name]
-            if '${m}' in name:
-                loops = list(re.finditer(r'foreach\(\s*m\s+([^)]*)\)', text[:pos]))
-                names = [name.replace('${m}', x) for x in loops[-1].group(1).split()] if loops else []
-            for n in names:
-                suffix = n.split('_', 1)[1] if '_' in n else n
-                declared[n] = [d.replace('${m}', suffix) for d in deps]
+        declared = {name: target['DEPS'] for name, target in static_targets(text).items()}
         for n in sorted(set(targets) - set(declared)):
             self.fail('cmake', 'module/CMakeLists.txt', f'target {n} not found')
         for name, deps in declared.items():
@@ -194,6 +188,73 @@ class Checker:
         if declared.get('tulpar_mesh_core'):
             self.fail('mesh_core', 'module/CMakeLists.txt', 'tulpar_mesh_core links another target')
         return declared
+
+    def check_crypto(self):
+        """RSD-CRY-01e and RSD-SIM-01c: how the vendored Botan is built, linked and included."""
+        spec = self.rules['botan_build']
+        cmake_rel = 'module/CMakeLists.txt'
+        header_rel = f"{spec['dir']}/botan_all.h"
+        header = self.root / header_rel
+        if not header.is_file():
+            self.fail('crypto', header_rel, 'the vendored Botan header is missing')
+        else:
+            text = header.read_text(encoding='utf-8', errors='replace')
+            version = []
+            for part in ('MAJOR', 'MINOR', 'PATCH'):
+                m = re.search(r'^\s*#\s*define\s+BOTAN_VERSION_' + part + r'\s+(\d+)', text, re.M)
+                version.append(int(m.group(1)) if m else None)
+            if version != spec['version']:
+                self.fail('crypto', header_rel, f'Botan version {version}, expected {spec["version"]}')
+            for macro in spec['forbidden_macros']:
+                for m in re.finditer(r'^\s*#\s*define\s+(' + macro + r')\b', text, re.M):
+                    self.fail('crypto_rng', f'{header_rel}:{text.count(chr(10), 0, m.start()) + 1}',
+                              f'defines {m.group(1)}')
+
+        cmake = strip_cmake_comments((self.root / cmake_rel).read_text(encoding='utf-8'))
+        targets = static_targets(cmake)
+        variables = {m.group(1): m.group(2)
+                     for m in re.finditer(r'\bset\(\s*(\w+)\s+([^\s)]+)\s*\)', cmake)}
+        sources = [s.replace('${TULPAR_BOTAN_DIR}', variables.get('TULPAR_BOTAN_DIR', ''))
+                   for s in targets.get(spec['target'], {}).get('SOURCES', [])]
+        if not any(s.endswith(f"{spec['dir']}/botan_all.cpp") for s in sources):
+            self.fail('crypto', cmake_rel, f"{spec['target']} does not build {spec['dir']}/botan_all.cpp")
+        linked = spec['target']
+        for name in spec['chain']:
+            if linked not in targets.get(name, {}).get('DEPS', []):
+                self.fail('crypto', cmake_rel, f'{name} does not link {linked}')
+            linked = name
+        if not any(tokens[:1] == [spec['library']] and linked in tokens[1:]
+                   for tokens in (body.split() for _, body in cmake_calls(cmake, 'target_link_libraries'))):
+            self.fail('crypto', cmake_rel, f"the library {spec['library']} does not link {linked}")
+
+        botan = re.compile(r'(?i)botan')
+        for name, target in targets.items():
+            for dep in target['DEPS']:
+                if botan.search(dep) and not (name == spec['chain'][0] and dep == spec['target']):
+                    self.fail('crypto', cmake_rel, f'{name} links {dep}')
+        for func in ('build_lib', 'target_link_libraries'):
+            for _, body in cmake_calls(cmake, func):
+                tokens = body.split()
+                if tokens and tokens[0] not in targets:
+                    for tok in tokens[1:]:
+                        if botan.search(tok):
+                            self.fail('crypto', cmake_rel, f'{tokens[0]} links {tok}')
+        for m in re.finditer(r'(?i)\b(find_package|find_library|pkg_check_modules|pkg_search_module)'
+                             r'\s*\([^)]*botan', cmake):
+            self.fail('crypto', cmake_rel, f'looks for a system Botan with {m.group(1)}')
+
+        include = re.compile(spec['include_pattern'])
+        for path in sorted((self.root / 'module').rglob('*')):
+            if path.suffix not in SOURCE_SUFFIXES:
+                continue
+            rel = path.relative_to(self.root).as_posix()
+            if any(fnmatch.fnmatch(rel, pattern) for pattern in spec['includers']):
+                continue
+            code = strip_comments(path.read_text(encoding='utf-8', errors='replace'))
+            for m in INCLUDE.finditer(code):
+                if include.search(m.group(2)):
+                    self.fail('crypto', f'{rel}:{code.count(chr(10), 0, m.start()) + 1}',
+                              f'includes {m.group(2)}')
 
 
     def check_routing(self):
@@ -262,6 +323,37 @@ def strip_cmake_comments(text):
     return re.sub(r'#[^\n]*', '', text)
 
 
+LINK_KEYWORDS = {'PRIVATE', 'PUBLIC', 'INTERFACE', 'LINK_PRIVATE', 'LINK_PUBLIC', 'LINK_INTERFACE_LIBRARIES'}
+
+
+def static_targets(text):
+    """Return {name: {'SOURCES': [...], 'INCLUDE': [...], 'DEPS': [...]}} of every tulpar_static_target
+    call, with the targets of a foreach(m ...) loop expanded. The libraries of a later
+    target_link_libraries(<name> ...) call count as DEPS of that target."""
+    declared = {}
+    for pos, body in cmake_calls(text, 'tulpar_static_target'):
+        tokens = body.split()
+        name, sections, section = tokens[0], {'SOURCES': [], 'INCLUDE': [], 'DEPS': []}, None
+        for tok in tokens[1:]:
+            if tok in sections:
+                section = tok
+            elif section:
+                sections[section].append(tok)
+        names = [name]
+        if '${m}' in name:
+            loops = list(re.finditer(r'foreach\(\s*m\s+([^)]*)\)', text[:pos]))
+            names = [name.replace('${m}', x) for x in loops[-1].group(1).split()] if loops else []
+        for n in names:
+            suffix = n.split('_', 1)[1] if '_' in n else n
+            declared[n] = {key: [v.replace('${m}', suffix) for v in values]
+                           for key, values in sections.items()}
+    for _, body in cmake_calls(text, 'target_link_libraries'):
+        tokens = body.split()
+        if tokens and tokens[0] in declared:
+            declared[tokens[0]]['DEPS'] += [t for t in tokens[1:] if t not in LINK_KEYWORDS]
+    return declared
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--root', default=Path(__file__).resolve().parent.parent)
@@ -273,6 +365,7 @@ def main():
     n = c.check_sources()
     declared = c.check_cmake()
     c.check_routing()
+    c.check_crypto()
     print(f'check_static: {n} source files, {len(declared)} static targets')
     if c.violations:
         for rule, where, message in c.violations:

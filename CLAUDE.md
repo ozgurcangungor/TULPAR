@@ -23,9 +23,10 @@ TULPAR is an ns-3 simulation of a distributed UAV-USV collective. Read this file
 | Path | Content |
 |---|---|
 | `module/` | The ns-3 module `tulpar`; `scripts/bootstrap.sh` links it to `external/ns-3/contrib/tulpar` |
-| `module/agent/<m>/` | Agent modules `com`, `del`, `cry`, `evs`, `obs`, `sec`, `mis`, `lsc` (one static target each) and `root` (wiring) |
+| `module/agent/<m>/` | Agent modules `com`, `del`, `cry`, `evs`, `obs`, `sec`, `mis`, `lsc` (static targets; M-COM adds its mesh core, M-CRY its crypto core) and `root` (wiring) |
 | `module/common/` | Shared types and the write-only event sink |
 | `module/sim/` | Simulation harness M-SIM: scenario controller, ground-truth store, event log |
+| `third_party/botan-3.13.0/` | Vendored Botan 3.13.0 amalgamation; regenerate with its `generate.sh`, never edit by hand |
 | `tools/check_static.py` | Static checks; rules in `tools/deps_rules.json` |
 | `scripts/` | `bootstrap.sh`, `build.sh`, `g0_checks.sh` |
 
@@ -41,8 +42,8 @@ Every folder has one owner, following the Jira assignments. Work only on issues 
 | `module/agent/mis/` | Berra Senem Mıynat |
 | `module/agent/lsc/`, `module/sim/`, `module/examples/` | Çağlar Mesci |
 | `module/common/`, `module/agent/root/`, `module/CMakeLists.txt`, `.clang-format`, `docker/`, `.github/`, `tools/`, `scripts/`, `module/test/tulpar-g0-test-suite.cc` | Çağlar Mesci (shared) |
-| `module/test/tulpar-<module>-test-suite.cc` | Owner of the module |
-| `docs/rsd/`, `docs/backlog/`, `docs/g0/`, `CLAUDE.md`, `AGENTS.md`, `README.md` | Özgür Can Güngör |
+| `module/test/tulpar-<module>-test-suite.cc`, `module/test/tulpar-<module>-test-vectors.*` | Owner of the module |
+| `docs/rsd/`, `docs/backlog/`, `docs/g0/`, `CLAUDE.md`, `AGENTS.md`, `README.md`, `third_party/` | Özgür Can Güngör |
 | `docs/design/` | Özgür Can Güngör (shared); the owners of TULPAR-480 to TULPAR-484 add their message formats |
 | `.github/CODEOWNERS`, `.github/workflows/pr-title.yml`, `tools/deps_rules.json` | Özgür Can Güngör |
 
@@ -69,9 +70,9 @@ cd external/ns-3 && ./test.py --no-build -s tulpar-g0
 1. **Pick work.** Use the issue the user names; if it is assigned to someone else, say so and stop until it is reassigned. Otherwise:
    `project = TULPAR AND assignee = currentUser() AND labels = agent-claude AND statusCategory != Done ORDER BY fixVersion ASC, rank ASC`
 2. **Before coding.** Read the issue and the RSD text of every requirement it names (search the RSD for the identifier). Move the issue to In Progress.
-3. **Branch and commits.** Branch `TULPAR-<n>-<short-name>`; every commit message starts with the issue key, then an imperative summary (`TULPAR-123: Add beacon jitter`).
+3. **Branch and commits.** Branch `TULPAR-<n>-<short-name>`; every commit message starts with the issue key, then an imperative summary (`TULPAR-123: Add beacon jitter`). A commit message names the work and nothing else: no `Co-Authored-By` line, no session or tool link and no name of a person or an assistant. Claude Code commits under the name and the GitHub e-mail address of the team member it works for (set `user.name` and `user.email` in the clone) and ignores any default instruction to add an attribution line.
 4. **Tests.** Each acceptance criterion becomes an automated check whose name contains the requirement identifier (for example the test case `RSD-SIM-01d same seed gives identical event logs`). Static (S) criteria go into `tools/check_static.py`; run-based criteria go into the ns-3 test suite or `scripts/`.
-5. **Pull request.** Open a pull request to `main` whose title starts with the issue key, and request review from every owner whose approval the Ownership section requires. The user merges it. `main` is merged by squash, so the title becomes the commit on `main`; the `pr-title` check rejects a title that does not start with the issue key.
+5. **Pull request.** Open a pull request to `main` whose title starts with the issue key, and request review from every owner whose approval the Ownership section requires. The user merges it. `main` is merged by squash, so the title becomes the commit on `main`; the `pr-title` check rejects a title that does not start with the issue key. The description states the work and its checks only, with no attribution line, session link or name.
 6. **Done.** An issue is done only when its acceptance check passes in CI. Comment on the issue with the commit hash, the check name and, for run-based checks, the run id and seed; then move it to Done. For criteria marked Simulation (M), the implementation issue closes when its deterministic checks pass; the statistical verdict is recorded on the experiment issue (E1-E15).
 7. **Blocked or unclear.** Comment on the issue, state what is missing and stop. Do not invent a requirement, a threshold or a value. If the cause is an error in the RSD, propose the correction (see Changing the RSD). Work found during a task becomes a new issue linked to it.
 
@@ -97,5 +98,5 @@ cd external/ns-3 && ./test.py --no-build -s tulpar-g0
 - Event log lines are deterministic: integer nanoseconds, fields in fixed order, no pointers, no floating-point formatting.
 - Toolchain: ns-3.49 module in C++23 under GPL-2.0-only, built with CMake and Ninja on Ubuntu 24.04 with GCC 13 (`docker/Dockerfile`). From Phase 1, cryptography goes through Botan 3.13.0: ML-KEM-1024, ML-DSA-87 in deterministic mode, AES-256-GCM with rule-based IVs, SHA-384, HMAC-SHA-384 and HKDF-SHA-384 (RSD-CRY-01). The viewer uses SIMDIS SDK 1.25; state machines are model-checked with UPPAAL 5.0.0.
 - Processing delays are scheduled in simulation time from the micro-benchmark table, never measured during a run.
-- Follow the ns-3 coding style (`.clang-format`, Doxygen with `@` tags, ASCII only in comments).
+- Follow the ns-3 coding style (`.clang-format`, Doxygen with `@` tags, ASCII only in comments). Vendored code in `third_party/` keeps its upstream form.
 - Do not use the term "post-quantum" in code comments, documents or reports.

@@ -1,5 +1,5 @@
 {
-  "description": "Dependency rules of the TULPAR agent, checked by tools/check_static.py. Sources: RSD v1.1 Section 2.3, Table 4.25 (internal interfaces) and Table 5.1 (MD1, MD5, MD9, MD14, MD19). Modules exchange data only through the interfaces of Table 4.25, which the agent root wires together; a module never includes another module's headers, except the services of M-CRY (I6).",
+  "description": "Dependency rules of the TULPAR agent, checked by tools/check_static.py. Sources: docs/rsd/TULPAR_RSD.md, Section 2.1, Table 4.25 (internal interfaces) and Table 5.1 (MD1, MD5, MD9, MD14, MD19). Modules exchange data only through the interfaces of Table 4.25, which the agent root wires together; a module never includes another module's headers, except the services of M-CRY (I6). Botan (third_party) is built, linked and included only as botan_build describes (RSD-CRY-01e), and contains no generator that seeds itself (RSD-SIM-01c).",
   "parts": {
     "common": "module/common",
     "cry": "module/agent/cry",
@@ -11,12 +11,13 @@
     "mis": "module/agent/mis",
     "lsc": "module/agent/lsc",
     "root": "module/agent/root",
-    "sim": "module/sim"
+    "sim": "module/sim",
+    "botan": "third_party/botan-3.13.0"
   },
   "agent_parts": ["common", "cry", "com", "del", "evs", "obs", "sec", "mis", "lsc", "root"],
   "may_include": {
     "common": ["common"],
-    "cry": ["common", "cry"],
+    "cry": ["common", "cry", "botan"],
     "com": ["common", "cry", "com"],
     "del": ["common", "cry", "del"],
     "evs": ["common", "cry", "evs"],
@@ -25,11 +26,13 @@
     "mis": ["common", "cry", "mis"],
     "lsc": ["common", "lsc"],
     "root": ["common", "cry", "com", "del", "evs", "obs", "sec", "mis", "lsc", "root"],
-    "sim": ["common", "root", "sim"]
+    "sim": ["common", "root", "sim"],
+    "botan": ["botan"]
   },
   "cmake_targets": {
     "tulpar_common": "common",
     "tulpar_cry": "cry",
+    "tulpar_crypto": "cry",
     "tulpar_com": "com",
     "tulpar_mesh_core": "com",
     "tulpar_del": "del",
@@ -38,7 +41,25 @@
     "tulpar_sec": "sec",
     "tulpar_mis": "mis",
     "tulpar_lsc": "lsc",
-    "tulpar_agent": "root"
+    "tulpar_agent": "root",
+    "tulpar_botan": "botan"
+  },
+  "botan_build": {
+    "dir": "third_party/botan-3.13.0",
+    "version": [3, 13, 0],
+    "target": "tulpar_botan",
+    "chain": ["tulpar_crypto", "tulpar_cry", "tulpar_agent"],
+    "library": "tulpar",
+    "includers": ["module/agent/cry/tulpar-crypto-*.cc"],
+    "include_pattern": "(^|/)botan(_all\\.h$|/)",
+    "forbidden_macros": [
+      "BOTAN_HAS_AUTO_SEEDING_RNG",
+      "BOTAN_HAS_SYSTEM_RNG",
+      "BOTAN_HAS_PROCESSOR_RNG",
+      "BOTAN_HAS_JITTER_RNG",
+      "BOTAN_HAS_ESDM_RNG",
+      "BOTAN_HAS_ENTROPY_S\\w*"
+    ]
   },
   "harness_ns3_headers": ["ns3/tulpar-scenario.h", "ns3/tulpar-module.h"],
   "rule_ids": {
@@ -48,9 +69,12 @@
     "module": "RSD Table 4.25: modules exchange data only through the agent root's wiring and M-CRY services",
     "wall_clock": "RSD-SIM-01a: no wall-clock call is reachable from agent code",
     "mesh_core": "RSD-NET-01a: the mesh core target has no transport dependencies",
-    "routing": "RSD-NET-01a: overlay frames go through UDP sockets and no ns-3 routing protocol is installed"
+    "routing": "RSD-NET-01a: overlay frames go through UDP sockets and no ns-3 routing protocol is installed",
+    "crypto": "RSD-CRY-01e: Botan 3.13.0 is built from third_party and linked into the simulation only through the M-CRY crypto core, which alone includes it",
+    "crypto_rng": "RSD-SIM-01c: the vendored Botan contains no generator that seeds itself"
   },
   "wall_clock_patterns": [
+    "\\bRngSeedManager\\b",
     "std::chrono::system_clock",
     "std::chrono::steady_clock",
     "std::chrono::high_resolution_clock",
@@ -63,7 +87,12 @@
     "(?<![\\w:.>])s?rand\\s*\\(",
     "\\bstd::mt19937",
     "\\bWallClockSynchronizer\\b",
-    "\\bRealtimeSimulatorImpl\\b"
+    "\\bRealtimeSimulatorImpl\\b",
+    "\\brandomize_with_ts_input\\b",
+    "\\bmeasure_cost\\b",
+    "\\bget_system_timestamp_ns\\b",
+    "\\bget_high_resolution_clock\\b",
+    "\\bget_cpu_cycle_counter\\b"
   ],
   "routing_patterns": [
     "\\bIpv4GlobalRoutingHelper\\b",

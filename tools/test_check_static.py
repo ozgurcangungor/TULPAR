@@ -19,6 +19,14 @@ sys.path.insert(0, str(HERE))
 from check_static import Checker  # noqa: E402
 
 RULES = json.loads((HERE / 'deps_rules.json').read_text(encoding='utf-8'))
+BOTAN_HEADER = f"{RULES['botan_build']['dir']}/botan_all.h"
+
+
+def make_tree(dst):
+    """Copy what the checker reads: the module and the vendored Botan header."""
+    shutil.copytree(ROOT / 'module', dst / 'module')
+    (dst / BOTAN_HEADER).parent.mkdir(parents=True)
+    shutil.copy2(ROOT / BOTAN_HEADER, dst / BOTAN_HEADER)
 
 
 def run_checker(root):
@@ -26,6 +34,7 @@ def run_checker(root):
     c.check_sources()
     c.check_cmake()
     c.check_routing()
+    c.check_crypto()
     return {rule for rule, _, _ in c.violations}
 
 
@@ -98,6 +107,39 @@ CASES = [
     ('agent adds a static route (RSD-NET-01a)', 'routing',
      lambda r: append(r, 'module/agent/com/tulpar-com.cc',
                       '\nstatic void G(Ptr<Ipv4StaticRouting> s) { s->AddHostRouteTo(Ipv4Address(), 1); }\n')),
+    ('an agent module other than M-CRY includes Botan (RSD-CRY-01e)', 'module',
+     lambda r: append(r, 'module/agent/com/tulpar-com.cc', '\n#include "botan_all.h"\n')),
+    ('M-COM target links Botan (RSD-CRY-01e)', 'module',
+     lambda r: replace(r, 'module/CMakeLists.txt',
+                       'DEPS tulpar_common tulpar_cry tulpar_mesh_core',
+                       'DEPS tulpar_common tulpar_cry tulpar_botan tulpar_mesh_core')),
+    ('M-COM links Botan with target_link_libraries (RSD-CRY-01e)', 'crypto',
+     lambda r: append(r, 'module/CMakeLists.txt',
+                      '\ntarget_link_libraries(tulpar_com PRIVATE tulpar_botan)\n')),
+    ('LSC links M-CRY with target_link_libraries (MD19)', 'lsc',
+     lambda r: append(r, 'module/CMakeLists.txt',
+                      '\ntarget_link_libraries(tulpar_lsc PRIVATE tulpar_cry)\n')),
+    ('an agent module includes Botan in angle brackets (RSD-CRY-01e)', 'crypto',
+     lambda r: append(r, 'module/agent/com/tulpar-com.cc', '\n#include <botan_all.h>\n')),
+    ('the M-CRY module file includes a system Botan header (RSD-CRY-01e)', 'crypto',
+     lambda r: append(r, 'module/agent/cry/tulpar-cry.cc', '\n#include <botan/hash.h>\n')),
+    ('the build looks for a system Botan (RSD-CRY-01e)', 'crypto',
+     lambda r: append(r, 'module/CMakeLists.txt', '\nfind_package(Botan 3 REQUIRED)\n')),
+    ('the crypto core does not link Botan (RSD-CRY-01e)', 'crypto',
+     lambda r: replace(r, 'module/CMakeLists.txt',
+                       'target_link_libraries(tulpar_crypto PRIVATE tulpar_botan)\n', '')),
+    ('M-CRY does not link the crypto core (RSD-CRY-01e)', 'crypto',
+     lambda r: replace(r, 'module/CMakeLists.txt',
+                       'DEPS tulpar_common tulpar_crypto', 'DEPS tulpar_common')),
+    ('the vendored Botan is not version 3.13.0 (RSD-CRY-01e)', 'crypto',
+     lambda r: replace(r, BOTAN_HEADER,
+                       '#define BOTAN_VERSION_MINOR 13', '#define BOTAN_VERSION_MINOR 12')),
+    ('the vendored Botan has a self-seeding generator (RSD-SIM-01c)', 'crypto_rng',
+     lambda r: append(r, BOTAN_HEADER, '\n#define BOTAN_HAS_SYSTEM_RNG 20141202\n')),
+    ('the crypto core reads the clock through Botan (RSD-SIM-01a)', 'wall_clock',
+     lambda r: append(r, 'module/agent/cry/tulpar-crypto-random.cc',
+                      '\nstatic void H(Botan::RandomNumberGenerator& r, std::span<std::uint8_t> o)\n'
+                      '{\n    r.randomize_with_ts_input(o);\n}\n')),
     ('LSC declares a member that disables it (RSD-SAF-01b)', 'lsc_disable',
      lambda r: replace(r, 'module/agent/lsc/tulpar-lsc.h', '    void Start() override;\n',
                        '    void Start() override;\n    void Disable();\n')),
@@ -105,6 +147,15 @@ CASES = [
      lambda r: append(r, 'module/agent/mis/tulpar-mis.cc', '\nstatic void H() { RequestLscBypass(); }\n')),
     ('security holds a handle to the LSC class (RSD-SAF-01b)', 'lsc_disable',
      lambda r: append(r, 'module/agent/sec/tulpar-sec.h', '\nclass LscModule;\n')),
+    ('agent includes the ground-truth header through a double slash (MD9)', 'harness',
+     lambda r: append(r, 'module/agent/obs/tulpar-obs.cc',
+                      '\n#include "../..//sim/tulpar-ground-truth.h"\n')),
+    ('agent reads the run seed from RngSeedManager (RSD-SIM-01c)', 'wall_clock',
+     lambda r: append(r, 'module/agent/evs/tulpar-evs.cc',
+                      '\nstatic auto s = ns3::RngSeedManager::GetSeed();\n')),
+    ('M-EVS includes Botan through a double slash (RSD-CRY-01e)', 'crypto',
+     lambda r: append(r, 'module/agent/evs/tulpar-evs.cc',
+                      '\n#include "../../..//third_party/botan-3.13.0/botan_all.h"\n')),
 ]
 
 
@@ -112,13 +163,13 @@ def main():
     failures = 0
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp) / 'clean'
-        shutil.copytree(ROOT / 'module', base / 'module')
+        make_tree(base)
         found = run_checker(base)
         print(('PASS' if not found else 'FAIL') + f' clean tree has no violation {sorted(found)}')
         failures += bool(found)
         for i, (title, rule, plant) in enumerate(CASES, 1):
             case = Path(tmp) / f'case{i}'
-            shutil.copytree(ROOT / 'module', case / 'module')
+            make_tree(case)
             plant(case)
             found = run_checker(case)
             ok = rule in found
