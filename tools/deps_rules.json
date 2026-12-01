@@ -71,7 +71,20 @@
     "mesh_core": "RSD-NET-01a: the mesh core target has no transport dependencies",
     "routing": "RSD-NET-01a: overlay frames go through UDP sockets and no ns-3 routing protocol is installed",
     "crypto": "RSD-CRY-01e: Botan 3.13.0 is built from third_party and linked into the simulation only through the M-CRY crypto core, which alone includes it",
-    "crypto_rng": "RSD-SIM-01c: the vendored Botan contains no generator that seeds itself"
+    "crypto_rng": "RSD-SIM-01c: the vendored Botan contains no generator that seeds itself",
+    "bridge": "RSD-SIM-03c / RSD-SIM-03d: the bridge has no project dependencies",
+    "viewer": "RSD-SIM-03a: the viewer includes no agent or simulator interfaces"
+  },
+  "bridge": {
+    "description": "RSD-SIM-03c and RSD-SIM-03d: the bridge message schema carries display events and allow-listed test requests only, and has no reference to agent classes. Every bridge source includes only standard-library headers: an angle-bracket include without a path that names no project header.",
+    "dir": "module/examples/simdis-i01/bridge"
+  },
+  "viewer": {
+    "description": "RSD-SIM-03a: the viewer derives no state from simulation interfaces. A viewer source outside the bridge includes no ns-3 header, no project header and no file under project_root outside its own tree.",
+    "dir": "module/examples/simdis-i01",
+    "exclude_dirs": ["module/examples/simdis-i01/bridge"],
+    "project_root": "module",
+    "forbidden_path_parts": ["ns3"]
   },
   "wall_clock_patterns": [
     "\\bRngSeedManager\\b",
