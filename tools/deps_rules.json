@@ -74,6 +74,7 @@
     "crypto_rng": "RSD-SIM-01c: the vendored Botan contains no generator that seeds itself"
   },
   "wall_clock_patterns": [
+    "\\bRngSeedManager\\b",
     "std::chrono::system_clock",
     "std::chrono::steady_clock",
     "std::chrono::high_resolution_clock",
