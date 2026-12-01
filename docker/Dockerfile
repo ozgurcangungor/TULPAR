@@ -21,17 +21,7 @@ RUN git clone --depth 1 --branch ns-3.49 https://github.com/nsnam/ns-3-dev-git.g
  && test -n "$smoke" && "$smoke" \
  && rm -rf /tmp/ns3-smoke /tmp/ns3-smoke-out
 
-# https://botan.randombit.net/releases/sha256sums.txt
-RUN curl -fsSL https://botan.randombit.net/releases/Botan-3.13.0.tar.xz -o /tmp/botan.tar.xz \
- && echo '12f5a8358890bbee82edfe9d2e7769b0a610b6dd0e0698aea13d20a675d84620  /tmp/botan.tar.xz' | sha256sum -c - \
- && tar -xJf /tmp/botan.tar.xz -C /tmp \
- && cd /tmp/Botan-3.13.0 \
- && python3 configure.py \
- && make -j "$BUILD_JOBS" \
- && make install \
- && ldconfig \
- && botan version | grep -F '3.13.0' \
- && rm -rf /tmp/botan.tar.xz /tmp/Botan-3.13.0
-
+# Botan 3.13.0 is vendored with the crypto target (docs/design/crypto.md, Section 5.1);
+# the image installs no system Botan.
 RUN python3 -c 'import pandas, scipy, statsmodels'
 WORKDIR /work
