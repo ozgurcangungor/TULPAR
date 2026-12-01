@@ -1,0 +1,16 @@
+# SIMDIS integration gate I-00 (TULPAR-127); built on Windows by scripts/i00_windows.ps1.
+cmake_minimum_required(VERSION 3.28)
+project(SimdisEmptyViewer LANGUAGES CXX)
+find_package(simVis CONFIG REQUIRED)
+add_executable(simdis_empty_viewer main.cpp)
+target_compile_features(simdis_empty_viewer PRIVATE cxx_std_20)
+target_compile_definitions(simdis_empty_viewer PRIVATE _USE_MATH_DEFINES)
+target_link_libraries(simdis_empty_viewer PRIVATE VSI::simVis)
+
+find_package(simUtil CONFIG REQUIRED)
+set(SIMDIS_SDK_SOURCE_DIR "" CACHE PATH "Path to the SIMDIS SDK source checkout")
+if(SIMDIS_SDK_SOURCE_DIR)
+    add_executable(simdis_basic_viewer "${SIMDIS_SDK_SOURCE_DIR}/Examples/BasicViewer/BasicViewer.cpp")
+    target_compile_definitions(simdis_basic_viewer PRIVATE _USE_MATH_DEFINES)
+    target_link_libraries(simdis_basic_viewer PRIVATE VSI::simVis VSI::simUtil)
+endif()
