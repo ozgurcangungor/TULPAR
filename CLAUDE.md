@@ -51,6 +51,7 @@ Every folder has one owner, following the Jira assignments. Work only on issues 
 - An interface change (RSD Table 4.25, a type in `module/common/`, a message format) is one pull request, approved by the owners of the producing and the consuming modules; the affected stubs change in the same pull request.
 - Relaxing a rule in `tools/deps_rules.json` is an RSD change (see Changing the RSD).
 - Approvals: none when a pull request touches only the author's folders; the owner for another person's folder or a shared file; both module owners for an interface; Özgür Can Güngör for `docs/rsd/`, `CLAUDE.md`, `docs/design/` and `tools/deps_rules.json`.
+- If an owner does not answer a review request within two days, Özgür Can Güngör may approve in their place (the two-day rule of the team's working guide); on GitHub he then merges past the code-owner check.
 - GitHub enforces these approvals: `.github/CODEOWNERS` mirrors this table, so a pull request asks the owners for review and cannot be merged before they approve. Change the table and `CODEOWNERS` in the same pull request.
 - Never push to `main`, merge a pull request or disable a CI check.
 
