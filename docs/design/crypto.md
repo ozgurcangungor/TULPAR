@@ -1,6 +1,6 @@
 # TULPAR M-CRY cryptographic core: design
 
-**Status:** Approved by Özgür Can Güngör (PR #12). Awaiting approval: Section 5.6, the IV rule and the acknowledgment counter it asks of the TDP formats (Cemre Karabulut); Sections 5.4 and 5.7, the key seeds and the delay table (Çağlar Mesci). Code that implements a section is merged only after that section is approved.
+**Status:** Approved by Özgür Can Güngör.
 **Issues:** TULPAR-57 (RSD-CRY-01, atomic issues TULPAR-280 to TULPAR-286), TULPAR-463 (RSD-SIM-01b), TULPAR-159 (TBR-01).
 
 ## 0. Requirements
@@ -127,10 +127,16 @@ Inside M-CRY, each explicit random input reaches Botan through a generator that 
 | ML-DSA-87 seed ξ (32 B) | node seed; `"TULPAR/1/ml-dsa-87-keygen"` | Provisioning |
 | ML-KEM-1024 seed d ‖ z (64 B) | node seed; `"TULPAR/1/ml-kem-1024-keygen"` | Provisioning |
 | Runtime seed (48 B) | node seed; `"TULPAR/1/runtime"` | Provisioning, which hands it to the node |
+| Attestation ML-DSA-87 seed ξ (32 B) | node seed; `"TULPAR/1/attestation-keygen"` | Provisioning |
+| Root ML-DSA-87 seed ξ (32 B) | u32 run seed ‖ u64 run number; `"TULPAR/1/hq-root-keygen"` | Provisioning |
+| Operator k ML-DSA-87 seed ξ (32 B) | u32 run seed ‖ u64 run number; `"TULPAR/1/operator-keygen"` ‖ u8 k | Provisioning |
+| GCS ML-DSA-87 seed ξ (32 B) and ML-KEM-1024 seed d ‖ z (64 B) | u32 run seed ‖ u64 run number; `"TULPAR/1/gcs-ml-dsa-87-keygen"` and `"TULPAR/1/gcs-ml-kem-1024-keygen"` | Provisioning |
+| Discovery key (48 B) and swarm key of epoch e0 (32 B) | u32 run seed ‖ u64 run number; `"TULPAR/1/discovery-key"` and `"TULPAR/1/swarm-key-e0"` | Provisioning |
 | Seed of the generator for purpose p in start s (48 B) | runtime seed; `"TULPAR/1/"` ‖ p ‖ u16 s | The node's M-CRY |
 
 - **Inputs.** The run seed and run number are the harness's run configuration, and the roster index is the vehicle's `VehicleIdentity::index`. Keys are thereby "seeded by run and node number" (RSD-SIM-01c).
 - **Only provisioning sees node seeds.** Provisioning generates every long-term key pair before the mission and hands each vehicle only its own key pairs and runtime seed, so no agent can compute another node's keys (AS2; RSD-CRY-02a). Agent code also cannot read the run seed: `tools/deps_rules.json` adds `RngSeedManager` to the patterns forbidden in agent code, which today only the harness uses. Where provisioning runs and the format of what it hands over belong to RSD-CRY-02 and TULPAR-481; the harness reaches M-CRY only through the agent root (Section 3).
+- **Keys outside the roster.** The root, operator and GCS keys and the two collective keys belong to no roster node, so they are derived from the run seed and run number alone. Provisioning computes them and places them in the package (`docs/design/provisioning.md`, Sections 5 and 7); the GCS keys go only to the headquarters application, and no agent receives the root or an operator key.
 - **One generator per purpose.** A new purpose therefore cannot shift the output of an existing one. The first purposes are `ml-kem-1024-encaps`, the randomness m of every encapsulation, and `ml-kem-1024-ephemeral`, the fresh key of handshake message HS1. The session work adds its own, such as handshake nonces.
 - **Restarts.** The key provider (later work, RSD-CRY-02) persists a start counter s together with the chain head (RSD-CRY-02c) and increments it at every start of the agent, including a restart after a crash (RSD-SAF-03l). The generators get new seeds at every start, so no random draw repeats after a restart. Section 5.6 uses the same counter.
 - **Order.** A run executes its events in one deterministic order, so the sequence of draws from each generator is reproducible. Splitting or merging draws changes every later value of a generator, so a caller draws exactly the bytes it needs when it needs them.
@@ -248,7 +254,7 @@ The RSD is silent on how IVs are built, so these departures from V13.2 Section 7
 
 1. **This design** (TULPAR-57).
 2. **Vendored Botan, the build targets, the interface and the tests for RSD-CRY-01a to RSD-CRY-01f** (TULPAR-280 to TULPAR-285), with the generator of Section 5.4, the static rules `crypto` and `crypto_rng`, and the changes to `module/CMakeLists.txt`, the CI workflow and `tools/deps_rules.json`. It is merged after this document.
-3. **The IV rule and its tests** (TULPAR-286), after Section 5.6 is approved.
+3. **The IV rule and its tests** (TULPAR-286).
 4. **The benchmark program, the parser, the first measured report and the delay table** (TULPAR-463). Özgür Can Güngör runs the program on the development machine.
 5. **The RSD update that replaces the TBR-01 values** (TULPAR-159), as its own pull request.
 

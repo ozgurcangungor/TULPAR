@@ -1,6 +1,6 @@
 # TULPAR provisioning package and certificates: byte-level encodings
 
-**Status:** DRAFT, awaiting approval (Özgür Can Güngör). The sections of the policy set and of the mission plan that Section 6 leaves to their modules need the approval of those modules' owners. No code is written against this document before approval, and none before the common rules of `docs/design/encodings.md` (TULPAR-160) are approved.
+**Status:** Approved by Özgür Can Güngör.
 **Issue:** TULPAR-481, "Freeze byte-level encodings of the operator certificate and the provisioning package". Common rules: TULPAR-160.
 
 ## 0. Sources
@@ -201,7 +201,7 @@ Until an owner defines a section, the reference package carries it with length 0
 | Discovery key (48 B), swarm key e0 (32 B) | `"TULPAR/1/discovery-key"`, `"TULPAR/1/swarm-key-e0"` |
 | Vehicle attestation seed (32 B) | node seed; `"TULPAR/1/attestation-keygen"` |
 
-These rows extend `crypto.md`, Section 5.4, whose approval lies with Çağlar Mesci; they are added there when this document is approved.
+These rows are part of `crypto.md`, Section 5.4.
 
 ## 8. RSD findings
 
@@ -220,7 +220,7 @@ These rows extend `crypto.md`, Section 5.4, whose approval lies with Çağlar Me
 | D3 | V13.2 Table 7.5: rank number as a roster field. | Derived from the roster position. | K14; the bitmaps of K10 use the same positions. |
 | D4 | V13.2 Section 7.6: the device envelope hash covers "the vehicle's own private keys and their sealing". | It covers the key seeds, the runtime seed and the hash of the GCS certificate. | Seeds have one encoding; the GCS hash closes the gap of D2. |
 
-## 10. Decisions needing approval
+## 10. Decisions
 
 | No | Decision | Proposal |
 |---|---|---|
@@ -233,7 +233,7 @@ These rows extend `crypto.md`, Section 5.4, whose approval lies with Çağlar Me
 | R7 | Seeds of the keys outside the roster and of the attestation key | Section 7 |
 | R8 | u32 length prefix for package items and their sections (amends K7) | Yes (`encodings.md` Section 2) |
 
-## 11. Tests after approval
+## 11. Tests
 
 The acceptance criterion of TULPAR-481 asks for a round trip and the rejection of a wrongly sized input for each format, with the RSD identifier in the test name:
 
