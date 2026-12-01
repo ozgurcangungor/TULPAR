@@ -1,0 +1,59 @@
+live connected 127.0.0.1:47100
+live tick=11 label=node-a x=955 y=450
+live tick=11 label=node-b x=35 y=780
+live_frame=11 rendered_frames=3
+live tick=12 label=node-a x=1030 y=475
+live tick=12 label=node-b x=0 y=820
+live_frame=12 rendered_frames=3
+live tick=13 label=node-a x=1105 y=500
+live tick=13 label=node-b x=-35 y=860
+live_frame=13 rendered_frames=3
+live tick=14 label=node-a x=1180 y=525
+live tick=14 label=node-b x=-70 y=900
+live_frame=14 rendered_frames=3
+live tick=15 label=node-a x=1255 y=550
+live tick=15 label=node-b x=-105 y=940
+live_frame=15 rendered_frames=3
+live tick=16 label=node-a x=1330 y=575
+live tick=16 label=node-b x=-140 y=980
+live_frame=16 rendered_frames=3
+live tick=17 label=node-a x=1405 y=600
+live tick=17 label=node-b x=-175 y=1020
+live_frame=17 rendered_frames=3
+live tick=18 label=node-a x=1480 y=625
+live tick=18 label=node-b x=-210 y=1060
+live_frame=18 rendered_frames=3
+live tick=19 label=node-a x=1555 y=650
+live tick=19 label=node-b x=-245 y=1100
+live_frame=19 rendered_frames=3
+live tick=20 label=node-a x=1630 y=675
+live tick=20 label=node-b x=-280 y=1140
+live_frame=20 rendered_frames=3
+live tick=21 label=node-a x=1705 y=700
+live tick=21 label=node-b x=-315 y=1180
+live_frame=21 rendered_frames=3
+live tick=22 label=node-a x=1780 y=725
+live tick=22 label=node-b x=-350 y=1220
+live_frame=22 rendered_frames=3
+live tick=23 label=node-a x=1855 y=750
+live tick=23 label=node-b x=-385 y=1260
+live_frame=23 rendered_frames=3
+live tick=24 label=node-a x=1930 y=775
+live tick=24 label=node-b x=-420 y=1300
+live_frame=24 rendered_frames=3
+live tick=25 label=node-a x=2005 y=800
+live tick=25 label=node-b x=-455 y=1340
+live_frame=25 rendered_frames=3
+live tick=26 label=node-a x=2080 y=825
+live tick=26 label=node-b x=-490 y=1380
+live_frame=26 rendered_frames=3
+live tick=27 label=node-a x=2155 y=850
+live tick=27 label=node-b x=-525 y=1420
+live_frame=27 rendered_frames=3
+live tick=28 label=node-a x=2230 y=875
+live tick=28 label=node-b x=-560 y=1460
+live_frame=28 rendered_frames=3
+live tick=29 label=node-a x=2305 y=900
+live tick=29 label=node-b x=-595 y=1500
+live_frame=29 rendered_frames=3
+live frames=19 end=closed rendered_frames=648

@@ -1,0 +1,17 @@
+live connected 127.0.0.1:47100
+live tick=0 label=node-a x=130 y=175
+live tick=0 label=node-b x=420 y=340
+live_frame=0 rendered_frames=3
+live tick=1 label=node-a x=205 y=200
+live tick=1 label=node-b x=385 y=380
+live_frame=1 rendered_frames=3
+live tick=2 label=node-a x=280 y=225
+live tick=2 label=node-b x=350 y=420
+live_frame=2 rendered_frames=3
+live tick=3 label=node-a x=355 y=250
+live tick=3 label=node-b x=315 y=460
+live_frame=3 rendered_frames=3
+live tick=4 label=node-a x=430 y=275
+live tick=4 label=node-b x=280 y=500
+live_frame=4 rendered_frames=3
+live frames=5 end=limit rendered_frames=160
