@@ -14,6 +14,7 @@
 #include "ns3/simulator.h"
 #include "ns3/tulpar-display-bridge.h"
 
+#include <chrono>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -21,6 +22,7 @@
 #include <locale>
 #include <memory>
 #include <sstream>
+#include <thread>
 
 using namespace ns3;
 
@@ -58,12 +60,23 @@ main(int argc, char* argv[])
     std::string requestPath;
     std::string ackPath;
     std::string bridgePath;
+    uint32_t ticks = 4;
+    bool realtime = false;
     CommandLine cmd(__FILE__);
     cmd.AddValue("positions", "Path for the I-01 position snapshots", path);
     cmd.AddValue("testRequest", "I-02 request from the viewer", requestPath);
     cmd.AddValue("ack", "Path for the I-02 acknowledgment", ackPath);
     cmd.AddValue("bridge", "Local socket for a live viewer (RSD-SIM-03f, I-04)", bridgePath);
+    cmd.AddValue("ticks", "Number of one-second display ticks", ticks);
+    cmd.AddValue("realtime",
+                 "Wait one second of host time after each tick (I-04 live viewer)",
+                 realtime);
     cmd.Parse(argc, argv);
+    if (ticks == 0)
+    {
+        std::cerr << "Specify at least one tick\n";
+        return 2;
+    }
 
     if (requestPath.empty() != ackPath.empty())
     {
@@ -127,9 +140,9 @@ main(int argc, char* argv[])
     {
         controller.SchedulePause(requestId, a);
     }
-    for (unsigned tick = 0; tick < 4; ++tick)
+    for (uint32_t tick = 0; tick < ticks; ++tick)
     {
-        Simulator::Schedule(Seconds(tick), [&nodes, &output, &bridge] {
+        Simulator::Schedule(Seconds(tick), [&nodes, &output, &bridge, realtime] {
             std::ostringstream frame;
             frame.imbue(std::locale::classic());
             frame << std::setprecision(std::numeric_limits<double>::max_digits10);
@@ -144,10 +157,22 @@ main(int argc, char* argv[])
             {
                 bridge->Publish(frame.str());
             }
+            if (realtime)
+            {
+                // Harness only: wait one second of host time after each tick so that a live viewer
+                // can be cut and restored (I-04). Simulated time and event order do not change.
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+            }
         });
     }
     Simulator::Run();
     Simulator::Destroy();
+    if (bridge)
+    {
+        std::cout << "bridge connections=" << bridge->GetConnections()
+                  << " disconnections=" << bridge->GetDisconnections()
+                  << " snapshots=" << bridge->GetSnapshots() << " ticks=" << ticks << '\n';
+    }
     Names::Clear();
     output.close();
     if (!output)
