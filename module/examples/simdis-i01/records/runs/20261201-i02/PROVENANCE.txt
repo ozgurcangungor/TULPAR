@@ -1,0 +1,12 @@
+I-02 (TULPAR-129, RSD-SIM-03d): test request from the SIMDIS viewer. Requests i02-a and i02-b, seed 11, run 1.
+Source: main 1b5bd9429652c4a90b4baba9206f9a9d62573707 for ns-3, the viewer and the checker; the two
+  round-trip scripts of this pull request.
+1. Windows: scripts/i02_windows.ps1 -RunDir <this run> -Request; the viewer (SIMDIS SDK 1.25 at
+   93ea92855556c101f5fe121a6f6219025612ac59, tulpar_viewer_prototype.exe SHA-256 91c4434a5015a2fd52eef1b539efd51a1cec3055dbd8450fd85407ccfa4a2e7b,
+   built by scripts/i01_windows.ps1 -Build) wrote i02-a.request.txt and i02-b.request.txt.
+2. ns-3 (docker image tulpar-g0-full:verified): scripts/i02_round_trip.sh <this run> applied each
+   request through the scenario controller: i02-a and i02-b APPLIED at 2000000000 ns; the request
+   outside the allow list exited with 2 and wrote no acknowledgment or positions.
+3. Windows: scripts/i02_windows.ps1 -RunDir <this run> -Playback replayed the resulting positions.
+Check: scripts/i02_check.py <this run> --verify-viewer -> summary.txt, PASS.
+Date: 1 December 2026.
