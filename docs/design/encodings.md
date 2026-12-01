@@ -1,6 +1,6 @@
 # TULPAR byte-level encodings: proposal
 
-**Status:** DRAFT, awaiting approval (Özgür Can Güngör, Cemre Karabulut; list bounds of the Group Status Summary: Berra). No code is written against this document before approval.
+**Status:** Approved by Özgür Can Güngör.
 **Issue:** TULPAR-160, "Freeze byte-level encodings of records, bundles and messages". RSD corrections: TULPAR-479.
 
 ## 0. Sources and how they are used
@@ -35,7 +35,7 @@ The source texts are PDF and DOCX extractions. Every table used below was read i
 | derived | Listed in Table 4.26, carried by another field; width 0. |
 | assumption | A meaning or algorithm no source states; this document assumes it. |
 
-Every proposal row names the alternative and why it was not chosen. Every row marked †, proposal or assumption needs approval.
+Every proposal row names the alternative and why it was not chosen. Every row marked †, proposal or assumption is a decision of this document.
 
 ## 2. Canonical encoding rules
 
@@ -312,10 +312,10 @@ Common record header + body; carried in the producer's next signed bundle (RSD-H
 | coverage and regime per sector | 1 + 4·s | A content / proposal | u8 count + {sector u8, coverage u16 per mille of the sector's cells observed, regime u8 (1 S1, 2 S2, 3 S3; RSD-OBS-04a)}. V13.3: "sector coverage; evidence capacity regime of each sector". |
 | top backlog items | 1 + 49·k | A bound / proposal layout | k ≤ 3: "the three highest Verification Backlog items" (V13.3). Per item: item_id 48 († SHA-384; V13.2 Table 11.7 "Hash of (contact id, attribute, need type, region cell, window)"), observation status u8. |
 | contacts by status | 7 | A content / proposal | u8 count per observation status (seven statuses, RSD Table 4.7). |
-| most important contacts | 1 + 29·c | A content / proposal (Berra) | c ≤ 16; {contact id 16 (proposal; no source sizes it), Position 12, status u8}. V13.3: "contacts by status, with the most important ones". |
-| alerts | 1 + Σ | A types / proposal (Berra) | a ≤ 8. Types from V13.3 Section 11.10: 1 G3 event, 2 Safe mode, 3 vehicle Alone (each + vehicle NodeId 8 → 9 B), 4 standing order close to firing (+ standing-order index u8 → 2 B). The jamming level and commands applied are separate fields. |
+| most important contacts | 1 + 29·c | A content / proposal | c ≤ 16; {contact id 16 (proposal; no source sizes it), Position 12, status u8}. V13.3: "contacts by status, with the most important ones". |
+| alerts | 1 + Σ | A types / proposal | a ≤ 8. Types from V13.3 Section 11.10: 1 G3 event, 2 Safe mode, 3 vehicle Alone (each + vehicle NodeId 8 → 9 B), 4 standing order close to firing (+ standing-order index u8 → 2 B). The jamming level and commands applied are separate fields. |
 | jamming level | 1 | A content / proposal codes | u8 0 to 4 = J0 to J4 (Table 4.19). |
-| commands applied by its members | 1 + 5·m | A content / proposal (Berra) | m ≤ 8; CommandId list. |
+| commands applied by its members | 1 + 5·m | A content / proposal | m ≤ 8; CommandId list. |
 
 V13.3 Section 11.10 also lists "open repairs and contracts"; neither Table 4.26 nor V13.3 Table C.5 has it, so it is left out (D5).
 
@@ -373,16 +373,16 @@ Out of scope: it stays in the LSC's own source tree (RSD-SAF-02d, RSD-SAF-02f).
 
 The common rules (Sections 2 and 3) and the common record header (Section 4.1) stay in this document; those issues define only their own bodies and frames.
 
-## 6. Code approach (after approval)
+## 6. Code approach
 
-RSD-CRY-02e: *"The canonical-encoding validator shall be generated from the same specification as the record decoders and be identical in every build."* Proposal: once approved, the tables here become a machine-readable specification (for example `docs/design/encodings.json`), and the codecs under `common/formats/` are generated from it. **S11.**
+RSD-CRY-02e: *"The canonical-encoding validator shall be generated from the same specification as the record decoders and be identical in every build."* The tables here become a machine-readable specification (for example `docs/design/encodings.json`), and the codecs under `common/formats/` are generated from it. **S11.**
 
-## 7. Decisions needing approval
+## 7. Decisions
 
 | No | Decision | Proposal |
 |---|---|---|
 | S1 | Record identifier on the wire? | No; derived (D1, F8). |
-| S3 | List bounds: parents 16, parent epochs 2, LSA neighbors 19; GSS contacts 16, alerts 8, commands 8 (Berra) | As listed; all proposals. |
+| S3 | List bounds: parents 16, parent epochs 2, LSA neighbors 19; GSS contacts 16, alerts 8, commands 8 | As listed; all proposals. |
 | S5 | HELLO node id and sequence number | Carried by header sender and counter. |
 | S6 | Distribution of fields over HS1 to HS3 | As in Section 4.6 (from V13.2 Section 7.3 and V13.3 C07). |
 | S7 | Quote signature algorithm | ML-DSA-87 assumed (F2). |

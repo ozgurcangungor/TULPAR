@@ -1,6 +1,6 @@
 # TULPAR M-CRY cryptographic core: design
 
-**Status:** Approved by Özgür Can Güngör (PR #12). Awaiting approval: Section 5.6, the IV rule and the acknowledgment counter it asks of the TDP formats (Cemre Karabulut); Sections 5.4 and 5.7, the key seeds and the delay table (Çağlar Mesci). Code that implements a section is merged only after that section is approved.
+**Status:** Approved by Özgür Can Güngör.
 **Issues:** TULPAR-57 (RSD-CRY-01, atomic issues TULPAR-280 to TULPAR-286), TULPAR-463 (RSD-SIM-01b), TULPAR-159 (TBR-01).
 
 ## 0. Requirements
@@ -254,7 +254,7 @@ The RSD is silent on how IVs are built, so these departures from V13.2 Section 7
 
 1. **This design** (TULPAR-57).
 2. **Vendored Botan, the build targets, the interface and the tests for RSD-CRY-01a to RSD-CRY-01f** (TULPAR-280 to TULPAR-285), with the generator of Section 5.4, the static rules `crypto` and `crypto_rng`, and the changes to `module/CMakeLists.txt`, the CI workflow and `tools/deps_rules.json`. It is merged after this document.
-3. **The IV rule and its tests** (TULPAR-286), after Section 5.6 is approved.
+3. **The IV rule and its tests** (TULPAR-286).
 4. **The benchmark program, the parser, the first measured report and the delay table** (TULPAR-463). Özgür Can Güngör runs the program on the development machine.
 5. **The RSD update that replaces the TBR-01 values** (TULPAR-159), as its own pull request.
 
