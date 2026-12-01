@@ -1,0 +1,11 @@
+{
+    "gate":  "I-00",
+    "runId":  "I00-20261201",
+    "sdkVersion":  "SIMDIS SDK 1.25",
+    "sdkCommit":  "93ea92855556c101f5fe121a6f6219025612ac59",
+    "exitCode":  0,
+    "stdout":  "realized=1 scene_drawables=0 rendered_frames=280",
+    "stderrBytes":  0,
+    "programSha256":  "CB290004C971921E1200C18468E22A8C46A4C96318F1C95FC5519BA0167A8062",
+    "sourceSha256":  "20E8A7344366209CE1E8429458C6050F4EFC6F258284EDA43A5EC8542D1F215B"
+}
