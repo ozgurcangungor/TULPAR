@@ -1,6 +1,6 @@
 # TULPAR byte-level encodings: proposal
 
-**Status:** DRAFT, awaiting approval (Özgür Can Güngör, Cemre Karabulut; list bounds of the Group Status Summary: Berra). No code is written against this document before approval.
+**Status:** Approved by Özgür Can Güngör.
 **Issue:** TULPAR-160, "Freeze byte-level encodings of records, bundles and messages". RSD corrections: TULPAR-479.
 
 ## 0. Sources and how they are used
@@ -35,7 +35,7 @@ The source texts are PDF and DOCX extractions. Every table used below was read i
 | derived | Listed in Table 4.26, carried by another field; width 0. |
 | assumption | A meaning or algorithm no source states; this document assumes it. |
 
-Every proposal row names the alternative and why it was not chosen. Every row marked †, proposal or assumption needs approval.
+Every proposal row names the alternative and why it was not chosen. Every row marked †, proposal or assumption is a decision of this document.
 
 ## 2. Canonical encoding rules
 
@@ -49,7 +49,7 @@ These rules apply to every record, bundle and frame. A signed record that violat
 | K4 | Quantization is `q = llround(x * scale)`, then saturated to the field's range. | `std::llround` gives the same result on every platform for IEEE-754 doubles. | `floor`: bias on negative coordinates. |
 | K5 | Lists are a count (u8, or u16 where needed) followed by the items. Every list type has a fixed maximum count; exceeding it is malformed. | RSD-CMC-01c: "Every ingress parser shall enforce fixed size limits on its input." | Sentinel terminator: the limit can only be checked at the end. |
 | K6 | Lists with set semantics (parents, parent epochs) are encoded in strictly ascending order with no duplicates. | The same set encodes to one byte string, so the identifier follows the content (RSD-EVD-02a). | Producer order: the same content would yield two identifiers. |
-| K7 | Variable-length byte strings carry a u16 length prefix; an embedded proof carries a u32 length prefix. | No record exceeds 65 535 bytes; an equivocation proof is about 10 kB (Section 4.9). | u32 everywhere: no case needs it. |
+| K7 | Variable-length byte strings carry a u16 length prefix; an embedded proof, an item of the provisioning package and a section of the policy set or mission plan carry a u32 length prefix. | No record exceeds 65 535 bytes; an equivocation proof is about 10 kB (Section 4.9); a mission plan may exceed 65 535 bytes (`provisioning.md`, Section 5). | u32 everywhere: no case needs it. |
 | K8 | Optional field: a 1-byte presence flag (0 or 1), followed by the value only if the flag is 1. Other flag values are malformed. Where the type determines presence (Section 4.11), no flag is sent. | One encoding. | "All zeros means absent": can collide with a valid value. |
 | K9 | Enumerations are u8; an undefined value is malformed. | Closed sets of the RSD and the architecture. | u16: no set comes near 256 values. |
 | K10 | Roster sets are bitmaps of ceil(N/8) bytes (N: roster size), bit i = roster position i, most significant bit first. Unused padding bits must be 0. | Fixed size for a mission, one encoding per set, no sorting rule. N ≤ 20 gives 3 bytes. Roster positions are fixed by the signed roster (AS3). | List of 8-byte certificate identifiers: up to 160 bytes and needs K6 checks. See D8 in Section 9. |
@@ -118,7 +118,7 @@ Fields are listed in the order of Table 4.26. "A" rows cite the architecture tab
 | previous-record hash (prev) | 48 | Hash48 | † | SHA-384; chain integrity (RSD-EVD-05a). | None. |
 | window | 4 | Window | proposal | Section 3. | None. |
 | epoch | 12 | EpochRef | proposal | Section 3. | None. |
-| type | 1 | u8 record type code | proposal | Closed set (V13.2 Table 8.2 plus later types); a new type is a schema change (RSD-CMC-02c). | u16: no need. |
+| type | 1 | u8 record type code | proposal | Closed set (V13.2 Table 8.2 plus later types); a new type is a schema change (RSD-CMC-02c). Codes 0xE0 to 0xEF are reserved for headquarters (`provisioning.md`, Table 1.1): the key provider refuses them, and such a type under a vehicle signature is a forbidden-type proof (RSD-CRY-02b, RSD-SEC-01d), not a malformed record. | u16: no need. |
 | uniqueness key (ukey) | 0 | derived from type and payload | derived / A | V13.2 Table 8.2 defines the semantic key per type from payload fields: LSA (origin, lsa_seq); CONTRACT (origin, contract_id); epoch announcement and revocation (producer, epoch_id) (see Section 3); proof: content-addressed. Other types have none. Every key is made of fields that are already in the record. | A separate 16 B key field (previous draft): repeats payload information. |
 | supersedes | 1 + 0/48 | optional RecordId (K8) | A meaning / proposal width | V13.2 Table 8.1: "Identifier of an earlier record of the same origin that this record updates, or none". | Always 48 B: empty in most records. |
 | parents | 1 + 48·n | u8 count + RecordId list, K6, n ≤ 16 | A meaning / proposal bound | V13.2 Table 8.1: "Identifiers of the records it rests on". | u16 count: no case needs it. **Bound 16: S3.** |
@@ -312,10 +312,10 @@ Common record header + body; carried in the producer's next signed bundle (RSD-H
 | coverage and regime per sector | 1 + 4·s | A content / proposal | u8 count + {sector u8, coverage u16 per mille of the sector's cells observed, regime u8 (1 S1, 2 S2, 3 S3; RSD-OBS-04a)}. V13.3: "sector coverage; evidence capacity regime of each sector". |
 | top backlog items | 1 + 49·k | A bound / proposal layout | k ≤ 3: "the three highest Verification Backlog items" (V13.3). Per item: item_id 48 († SHA-384; V13.2 Table 11.7 "Hash of (contact id, attribute, need type, region cell, window)"), observation status u8. |
 | contacts by status | 7 | A content / proposal | u8 count per observation status (seven statuses, RSD Table 4.7). |
-| most important contacts | 1 + 29·c | A content / proposal (Berra) | c ≤ 16; {contact id 16 (proposal; no source sizes it), Position 12, status u8}. V13.3: "contacts by status, with the most important ones". |
-| alerts | 1 + Σ | A types / proposal (Berra) | a ≤ 8. Types from V13.3 Section 11.10: 1 G3 event, 2 Safe mode, 3 vehicle Alone (each + vehicle NodeId 8 → 9 B), 4 standing order close to firing (+ standing-order index u8 → 2 B). The jamming level and commands applied are separate fields. |
+| most important contacts | 1 + 29·c | A content / proposal | c ≤ 16; {contact id 16 (proposal; no source sizes it), Position 12, status u8}. V13.3: "contacts by status, with the most important ones". |
+| alerts | 1 + Σ | A types / proposal | a ≤ 8. Types from V13.3 Section 11.10: 1 G3 event, 2 Safe mode, 3 vehicle Alone (each + vehicle NodeId 8 → 9 B), 4 standing order close to firing (+ standing-order index u8 → 2 B). The jamming level and commands applied are separate fields. |
 | jamming level | 1 | A content / proposal codes | u8 0 to 4 = J0 to J4 (Table 4.19). |
-| commands applied by its members | 1 + 5·m | A content / proposal (Berra) | m ≤ 8; CommandId list. |
+| commands applied by its members | 1 + 5·m | A content / proposal | m ≤ 8; CommandId list. |
 
 V13.3 Section 11.10 also lists "open repairs and contracts"; neither Table 4.26 nor V13.3 Table C.5 has it, so it is left out (D5).
 
@@ -342,14 +342,7 @@ Channel share by the method of Table 4.29 (airtime of 1.99 ms per 1 400 B, appli
 
 ### 4.14 GCS service certificate (RSD-HOT-05, RSD-HOT-06d; HL-44)
 
-| Field | Width | Marker | Rationale |
-|---|---|---|---|
-| role | 1 | proposal codes | u8: 1 vehicle, 2 operator, 3 gcs (HL-44: role "gcs"; V13.3 C19: role "operator"). |
-| mission id | 48 | † | RSD-HOT-02d. |
-| ML-KEM-1024 public key | 1568 | † | Table 2.1. |
-| ML-DSA-87 public key | 2592 | † | Table 2.1. |
-| validity | 8 | proposal | Two Window values, not before and not after. |
-| headquarters root signature | 4627 | † | ML-DSA-87. |
+Defined with the other certificates in `docs/design/provisioning.md`, Section 2 (TULPAR-481).
 
 ### 4.15 Backhaul hello (RSD-HOT-04, RSD-HOT-07; HL-38)
 
@@ -373,23 +366,23 @@ Out of scope: it stays in the LSC's own source tree (RSD-SAF-02d, RSD-SAF-02f).
 | GCS receipt | RSD-HOT-05f ("names the mission, the record identifier and the GCS window"); HL-44 | Not designed here; the record identifier it names is the BundleId (Section 3). |
 | Proof | V13.2 Table C.4; RSD-SEC-01d | Designed in Section 4.9 because the revocation record embeds it. |
 | Hop ACK, telemetry, TDP header, ACK frame, PERSISTED list | V13.2 Table C.3 | TULPAR-480 (owner-cemre). |
-| Operator certificate, provisioning package | V13.3 C19; V13.2 Table 7.5 | TULPAR-481 (owner-ozgur). |
+| Operator certificate, provisioning package | V13.3 C07, C19; V13.2 Table 7.5 | TULPAR-481 (owner-ozgur): `docs/design/provisioning.md`. |
 | Observation and finding record bodies | V13.2 Tables C.1, 8.2, 8.5 | TULPAR-482 (owner-berkan). |
 | Task, bid, repair lease, support and CONTRACT record bodies | V13.2 Table C.5 | TULPAR-483 (owner-berra). |
 | Link-measurement and corrupted-copy fact record bodies | V13.2 Table C.2 | TULPAR-484 (owner-cemre). |
 
 The common rules (Sections 2 and 3) and the common record header (Section 4.1) stay in this document; those issues define only their own bodies and frames.
 
-## 6. Code approach (after approval)
+## 6. Code approach
 
-RSD-CRY-02e: *"The canonical-encoding validator shall be generated from the same specification as the record decoders and be identical in every build."* Proposal: once approved, the tables here become a machine-readable specification (for example `docs/design/encodings.json`), and the codecs under `common/formats/` are generated from it. **S11.**
+RSD-CRY-02e: *"The canonical-encoding validator shall be generated from the same specification as the record decoders and be identical in every build."* The tables here become a machine-readable specification (for example `docs/design/encodings.json`), and the codecs under `common/formats/` are generated from it. **S11.**
 
-## 7. Decisions needing approval
+## 7. Decisions
 
 | No | Decision | Proposal |
 |---|---|---|
 | S1 | Record identifier on the wire? | No; derived (D1, F8). |
-| S3 | List bounds: parents 16, parent epochs 2, LSA neighbors 19; GSS contacts 16, alerts 8, commands 8 (Berra) | As listed; all proposals. |
+| S3 | List bounds: parents 16, parent epochs 2, LSA neighbors 19; GSS contacts 16, alerts 8, commands 8 | As listed; all proposals. |
 | S5 | HELLO node id and sequence number | Carried by header sender and counter. |
 | S6 | Distribution of fields over HS1 to HS3 | As in Section 4.6 (from V13.2 Section 7.3 and V13.3 C07). |
 | S7 | Quote signature algorithm | ML-DSA-87 assumed (F2). |
