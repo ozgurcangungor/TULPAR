@@ -1,0 +1,12 @@
+I-01 (TULPAR-128): two ns-3 nodes, bridge and SIMDIS viewer. Run id i01, seed 11, run 1.
+Source: main 1b5bd9429652c4a90b4baba9206f9a9d62573707 for ns-3, the viewer and the checker.
+ns-3 side: docker image tulpar-g0-full:verified (Ubuntu 24.04, GCC 13, ns-3.49), scripts/bootstrap.sh,
+  scripts/build.sh, tulpar-i01 --positions=ns3-positions.txt, scripts/i01_check.py --prepare.
+Windows side: SIMDIS SDK 1.25 at 93ea92855556c101f5fe121a6f6219025612ac59, viewer built by
+  scripts/i01_windows.ps1 -Build from module/examples/simdis-i01 (viewer.cpp SHA-256 929a95baa4798ec3ea0ff5fd7d6e6a62fce1650990c4aa7136652039e2c99895),
+  tulpar_viewer_prototype.exe SHA-256 91c4434a5015a2fd52eef1b539efd51a1cec3055dbd8450fd85407ccfa4a2e7b; playback by
+  scripts/i01_windows.ps1 -OutputDir <this run> -MockupDir <mockups/20261201>.
+Check: scripts/i01_check.py <this run> --mockup-dir <mockups/20261201> -> result.json, PASS.
+The watermarked synthetic fixture playback is in ../../mockups/20261201, apart from this run
+  (RSD-SIM-03g). Viewer output is display only, never verification evidence.
+Date: 1 December 2026.

@@ -1,0 +1,20 @@
+{
+  "gate": "I-01",
+  "requirement": "RSD-SIM-03",
+  "result": "PASS",
+  "run_id": "i01",
+  "seed": 11,
+  "run": 1,
+  "base_commit": "1b5bd9429652c4a90b4baba9206f9a9d62573707",
+  "positions_sha256": "88bfa0a68f04e88827f7114adf9ee05b913f456922ee03a28efdd274d5533895",
+  "ns3": {
+    "rows_matched": 8,
+    "frames_per_snapshot": {
+      "0": 19,
+      "1": 18,
+      "2": 18,
+      "3": 18
+    }
+  },
+  "duplicate_label": "PASS"
+}

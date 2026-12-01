@@ -1,0 +1,13 @@
+tick=0 label=node-a x=130 y=175
+tick=0 label=node-b x=420 y=340
+snapshot=0 rendered_frames=19
+tick=1 label=node-a x=205 y=200
+tick=1 label=node-b x=385 y=380
+snapshot=1 rendered_frames=18
+tick=2 label=node-a x=280 y=225
+tick=2 label=node-b x=350 y=420
+snapshot=2 rendered_frames=18
+tick=3 label=node-a x=355 y=250
+tick=3 label=node-b x=315 y=460
+snapshot=3 rendered_frames=18
+nodes=2 moved=2 snapshots=4 rendered_frames=73
