@@ -29,8 +29,8 @@ def make_tree(dst):
     shutil.copy2(ROOT / BOTAN_HEADER, dst / BOTAN_HEADER)
 
 
-def run_checker(root):
-    c = Checker(root, RULES)
+def run_checker(root, rules=None):
+    c = Checker(root, rules or RULES)
     c.check_sources()
     c.check_cmake()
     c.check_routing()
@@ -49,6 +49,8 @@ def replace(root, rel, old, new):
     assert old in content, (rel, old)
     path.write_text(content.replace(old, new, 1), encoding='utf-8')
 
+
+LSC_PUSH = '    m_modules.push_back(std::make_unique<LscModule>(m_self, *m_sink));\n'
 
 CASES = [
     ('viewer includes the agent state source (RSD-SIM-03a)', 'viewer',
@@ -143,8 +145,28 @@ CASES = [
     ('LSC declares a member that disables it (RSD-SAF-01b)', 'lsc_disable',
      lambda r: replace(r, 'module/agent/lsc/tulpar-lsc.h', '    void Start() override;\n',
                        '    void Start() override;\n    void Disable();\n')),
-    ('mission names an operation that disables the LSC (RSD-SAF-01b)', 'lsc_disable',
-     lambda r: append(r, 'module/agent/mis/tulpar-mis.cc', '\nstatic void H() { RequestLscBypass(); }\n')),
+    ('root hands mission a callback that stops the LSC (RSD-SAF-01b)', 'lsc_disable',
+     lambda r: replace(r, 'module/agent/root/tulpar-agent.cc', LSC_PUSH,
+                       '    auto lsc = std::make_unique<LscModule>(m_self, *m_sink);\n'
+                       '    LscModule* lscHandle = lsc.get();\n'
+                       '    std::function<void()> abort = [lscHandle]() { lscHandle->Stop(); };\n'
+                       '    m_modules.push_back(std::move(lsc));\n')),
+    ('root stops the LSC through the module list in a callback (RSD-SAF-01b)', 'lsc_disable',
+     lambda r: replace(r, 'module/agent/root/tulpar-agent.cc', LSC_PUSH,
+                       LSC_PUSH + '    AgentModule* last = m_modules.back().get();\n'
+                       '    std::function<void()> abort = [last]() { last->Stop(); };\n')),
+    ('root stops a module outside the agent stop (RSD-SAF-01b)', 'lsc_disable',
+     lambda r: append(r, 'module/agent/root/tulpar-agent.cc',
+                      '\nstatic void Halt(ns3::tulpar::AgentModule& m) { m.Stop(); }\n')),
+    ('root calls an LSC member not listed under I14, I17 or I22 (RSD-SAF-01b)', 'lsc_disable',
+     lambda r: replace(r, 'module/agent/root/tulpar-agent.cc', LSC_PUSH,
+                       '    auto lsc = std::make_unique<LscModule>(m_self, *m_sink);\n'
+                       '    lsc->Start();\n'
+                       '    m_modules.push_back(std::move(lsc));\n')),
+    ('mission holds a module handle (RSD-SAF-01b)', 'lsc_disable',
+     lambda r: append(r, 'module/agent/mis/tulpar-mis.h', '\nvoid Peer(ns3::tulpar::AgentModule* m);\n')),
+    ('mission stops the simulation (RSD-SAF-01b)', 'lsc_disable',
+     lambda r: append(r, 'module/agent/mis/tulpar-mis.cc', '\nstatic void H() { Simulator::Stop(); }\n')),
     ('security holds a handle to the LSC class (RSD-SAF-01b)', 'lsc_disable',
      lambda r: append(r, 'module/agent/sec/tulpar-sec.h', '\nclass LscModule;\n')),
     ('agent includes the ground-truth header through a double slash (MD9)', 'harness',
@@ -157,6 +179,17 @@ CASES = [
      lambda r: append(r, 'module/agent/evs/tulpar-evs.cc',
                       '\n#include "../../..//third_party/botan-3.13.0/botan_all.h"\n')),
 ]
+
+
+def plant_listed_interface(root):
+    """Wire a waypoint member that the rules list under I14 (TULPAR-488 defines the real one)."""
+    replace(root, 'module/agent/lsc/tulpar-lsc.h', '    void Start() override;\n',
+            '    void Start() override;\n    void ProposeWaypoint(int waypoint);\n')
+    replace(root, 'module/agent/root/tulpar-agent.cc', LSC_PUSH,
+            '    auto lsc = std::make_unique<LscModule>(m_self, *m_sink);\n'
+            '    LscModule* lscHandle = lsc.get();\n'
+            '    std::function<void(int)> waypoints = [lscHandle](int w) { lscHandle->ProposeWaypoint(w); };\n'
+            '    m_modules.push_back(std::move(lsc));\n')
 
 
 def main():
@@ -175,7 +208,17 @@ def main():
             ok = rule in found
             failures += not ok
             print(('PASS' if ok else 'FAIL') + f' {title}: expected [{rule}], got {sorted(found)}')
-    print(f'test_check_static: {len(CASES) + 1 - failures}/{len(CASES) + 1} passed')
+        case = Path(tmp) / 'listed'
+        make_tree(case)
+        plant_listed_interface(case)
+        rules = json.loads(json.dumps(RULES))
+        rules['lsc_reach']['interfaces']['I14'] = ['ProposeWaypoint']
+        found = run_checker(case, rules)
+        failures += bool(found)
+        print(('PASS' if not found else 'FAIL') + f' a member listed under I14 reaches the LSC (RSD-SAF-01b): '
+              f'expected no violation, got {sorted(found)}')
+    total = len(CASES) + 2
+    print(f'test_check_static: {total - failures}/{total} passed')
     return 1 if failures else 0
 
 
