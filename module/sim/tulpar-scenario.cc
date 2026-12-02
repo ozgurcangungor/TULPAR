@@ -106,10 +106,14 @@ RunScenario(const ScenarioConfig& config)
 
     WifiHelper wifi;
     wifi.SetStandard(WIFI_STANDARD_80211n);
+    // Every overlay frame is a MAC broadcast (RSD-NET-01b), so the non-unicast rate is the rate
+    // the overlay actually uses; both rates are HtMcs0 (RSD-NET-01c).
     wifi.SetRemoteStationManager("ns3::ConstantRateWifiManager",
                                  "DataMode",
                                  StringValue("HtMcs0"),
                                  "ControlMode",
+                                 StringValue("HtMcs0"),
+                                 "NonUnicastMode",
                                  StringValue("HtMcs0"));
     YansWifiChannelHelper channel = YansWifiChannelHelper::Default();
     YansWifiPhyHelper phy;
