@@ -68,6 +68,33 @@ class TulparSameSeedTestCase : public TestCase
 
 /**
  * @ingroup tulpar-tests
+ * RSD-NET-01c: every agent's Wi-Fi station sends unicast and non-unicast frames at HtMcs0.
+ */
+class TulparStationRatesTestCase : public TestCase
+{
+  public:
+    TulparStationRatesTestCase()
+        : TestCase("RSD-NET-01c every station has DataMode and NonUnicastMode HtMcs0")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        ScenarioConfig config;
+        config.durationS = 1;
+        const RunResult result = RunScenario(config);
+        NS_TEST_ASSERT_MSG_EQ(result.stationRates.size(), 2U, "expected one station per vehicle");
+        for (const auto& rates : result.stationRates)
+        {
+            NS_TEST_EXPECT_MSG_EQ(rates.dataMode, "HtMcs0", "DataMode is not HtMcs0");
+            NS_TEST_EXPECT_MSG_EQ(rates.nonUnicastMode, "HtMcs0", "NonUnicastMode is not HtMcs0");
+        }
+    }
+};
+
+/**
+ * @ingroup tulpar-tests
  * RSD-SIM-01c: changing either the seed or the run number selects another
  * random stream and changes the event log.
  */
@@ -372,6 +399,7 @@ class TulparG0TestSuite : public TestSuite
         AddTestCase(new TulparHiddenLabelTestCase, Duration::QUICK);
         AddTestCase(new TulparBridgeCutTestCase, Duration::QUICK);
         AddTestCase(new TulparBridgePathTestCase, Duration::QUICK);
+        AddTestCase(new TulparStationRatesTestCase, Duration::QUICK);
     }
 };
 
