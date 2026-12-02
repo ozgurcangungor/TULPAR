@@ -1,0 +1,12 @@
+I-04 (TULPAR-131, RSD-SIM-03f): bridge cut and restored with the live SIMDIS viewer. Seed 11, run 1, 30 ticks.
+Source: commit 9828ad9 (TULPAR-131 branch on main ec0c35f) for ns-3, the relay, the viewer and the checker.
+ns-3 side: docker image tulpar-g0-full:verified, scripts/build.sh, then
+  scripts/i04_simulator.sh <this run> 47100 30: tulpar-i01 --bridge --ticks=30 --realtime with
+  scripts/i04_relay.py publishing the bridge on TCP 47100, then the same run without bridge as the reference.
+Windows side: SIMDIS SDK 1.25 at 93ea92855556c101f5fe121a6f6219025612ac59, viewer built by
+  scripts/i01_windows.ps1 -Build (tulpar_viewer_prototype.exe SHA-256 378b3fdffcd87cdbb32ec5bdacc32eec28fac05756da7110089fc121af6e77f7), then
+  scripts/i04_windows.ps1 -RunDir <this run>: viewer-a takes 5 live frames and disconnects; after 6 s
+  viewer-b connects, receives the latest complete frame (the snapshot) and the live frames until ns-3 ends.
+Check: scripts/i04_check.py <this run> -> result.json, PASS.
+Viewer output is display only, never verification evidence.
+Date: 1 December 2026.
