@@ -11,6 +11,57 @@
 namespace ns3::tulpar
 {
 
+/** Checks that graph eligibility requires two current, independent confirmations. */
+class TulparConfirmedLinkTestCase : public TestCase
+{
+  public:
+    TulparConfirmedLinkTestCase()
+        : TestCase("RSD-NET-02b require fresh confirmed neighbors at both ends")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        using Time = MeshCore::LinkStateTime;
+        MeshCore mesh(0);
+        const MeshCore::LinkStateOrigin first{1, 0, 0, 0, 0, 0, 0, 42};
+        const MeshCore::LinkStateOrigin second{2, 0, 0, 0, 0, 0, 0, 42};
+
+        bool accepted = mesh.RecordVerifiedLinkState(first, 1, {{second, Time(20)}});
+        NS_TEST_ASSERT_MSG_EQ(accepted, true, "First advertisement was not accepted");
+        NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedLink(first, second, Time(1)),
+                              false,
+                              "A one-sided claim admitted a link");
+
+        accepted = mesh.RecordVerifiedLinkState(second, 1, {{first, Time(10)}});
+        NS_TEST_ASSERT_MSG_EQ(accepted, true, "Reverse advertisement was not accepted");
+        NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedLink(first, second, Time(9)),
+                              true,
+                              "Two fresh claims did not admit a link");
+        NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedLink(second, first, Time(9)),
+                              true,
+                              "An eligible link must be undirected");
+        NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedLink(first, second, Time(10)),
+                              false,
+                              "A stale reverse claim admitted a link");
+
+        accepted = mesh.RecordVerifiedLinkState(second, 2, {{first, Time(30)}});
+        NS_TEST_ASSERT_MSG_EQ(accepted, true, "Newer reverse claim was not accepted");
+        NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedLink(first, second, Time(11)),
+                              true,
+                              "Refreshing both current claims did not restore eligibility");
+
+        accepted = mesh.RecordVerifiedLinkState(second, 3, {});
+        NS_TEST_ASSERT_MSG_EQ(accepted, true, "A newer empty neighbor set was not accepted");
+        accepted = mesh.RecordVerifiedLinkState(second, 2, {{first, Time(30)}});
+        NS_TEST_EXPECT_MSG_EQ(accepted, false, "An older claim superseded the latest record");
+        NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedLink(first, second, Time(11)),
+                              false,
+                              "A removed neighbor still admitted a link");
+    }
+};
+
 /** Rejects replayed and out-of-order link-state advertisements per origin. */
 class TulparLinkStateSequenceTestCase : public TestCase
 {
@@ -55,6 +106,7 @@ class TulparComTestSuite : public TestSuite
     TulparComTestSuite()
         : TestSuite("tulpar-com", Type::UNIT)
     {
+        AddTestCase(new TulparConfirmedLinkTestCase, Duration::QUICK);
         AddTestCase(new TulparLinkStateSequenceTestCase, Duration::QUICK);
     }
 };
