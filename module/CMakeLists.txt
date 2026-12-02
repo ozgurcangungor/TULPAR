@@ -104,14 +104,16 @@ build_lib(
                     ${libinternet}
                     ${libmobility}
                     ${libwifi}
-  TEST_SOURCES test/tulpar-del-lifetime-test-suite.cc
-               test/tulpar-g0-test-suite.cc
+  TEST_SOURCES test/tulpar-g0-test-suite.cc
                test/tulpar-cry-test-suite.cc
+               test/tulpar-del-test-suite.cc
 )
 
 # The crypto and delivery suites call their respective modules directly. ns-3 links the test
 # library with the plain signature of target_link_libraries, which later calls must also use.
 if(TARGET tulpar-test)
+  target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-com-test-suite.cc)
+  target_link_libraries(tulpar-test tulpar_mesh_core)
   target_link_libraries(tulpar-test tulpar_crypto)
   target_link_libraries(tulpar-test tulpar_del)
 endif()
