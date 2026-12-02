@@ -128,7 +128,7 @@ class Checker:
 
     def check_bridge(self):
         """RSD-SIM-03c/d: bridge schema headers depend on the standard library only."""
-        bridge = self.root / 'module/examples/simdis-i01/bridge'
+        bridge = self.root / self.rules['bridge']['dir']
         for path in sorted(bridge.rglob('*')):
             if path.suffix not in SOURCE_SUFFIXES:
                 continue
@@ -141,11 +141,13 @@ class Checker:
                               f'bridge includes {name}')
 
     def check_viewer(self):
-        """Keep agent and simulator interfaces out of the display-only viewer."""
-        module = self.root / 'module'
-        viewer = module / 'examples/simdis-i01'
+        """RSD-SIM-03a: keep agent and simulator interfaces out of the display-only viewer."""
+        rule = self.rules['viewer']
+        module = (self.root / rule['project_root']).resolve()
+        viewer = (self.root / rule['dir']).resolve()
+        excluded = [(self.root / d).resolve() for d in rule['exclude_dirs']]
         for path in sorted(viewer.rglob('*')):
-            if path.suffix not in SOURCE_SUFFIXES or viewer / 'bridge' in path.parents:
+            if path.suffix not in SOURCE_SUFFIXES or any(d in path.resolve().parents for d in excluded):
                 continue
             code = strip_comments(path.read_text(encoding='utf-8'))
             for match in INCLUDE.finditer(code):
@@ -153,7 +155,8 @@ class Checker:
                 header = Path(name)
                 candidate = (path.parent / header).resolve()
                 outside_viewer = candidate.is_relative_to(module) and not candidate.is_relative_to(viewer)
-                if 'ns3' in header.parts or header.name in self.headers or outside_viewer:
+                if any(part in header.parts for part in rule['forbidden_path_parts']) \
+                        or header.name in self.headers or outside_viewer:
                     line = code.count('\n', 0, match.start()) + 1
                     self.fail('viewer', f'{path.relative_to(self.root)}:{line}',
                               f'RSD-SIM-03a: viewer includes {name}')
@@ -379,8 +382,6 @@ def main():
         return 1
     for rule, text in rule_ids.items():
         print(f'PASS [{rule}] {text}')
-    print('PASS [bridge] RSD-SIM-03c / RSD-SIM-03d: the bridge has no project dependencies')
-    print('PASS [viewer] RSD-SIM-03a: the viewer includes no agent or simulator interfaces')
     print('PASS [lsc_disable] RSD-SAF-01b: no interface from M-SEC or M-MIS can disable the LSC')
     return 0
 
