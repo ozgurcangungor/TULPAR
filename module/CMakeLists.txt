@@ -112,10 +112,11 @@ build_lib(
 # The crypto tests call the M-CRY crypto core directly (RSD-CRY-01). ns-3 links the test library
 # with the plain signature of target_link_libraries, which every later call must use as well.
 if(TARGET tulpar-test)
+  target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-com-test-suite.cc)
+  target_link_libraries(tulpar-test tulpar_mesh_core)
   target_link_libraries(tulpar-test tulpar_crypto)
 endif()
 
 # Linked privately: the agent targets stay inside libtulpar and out of the ns-3
-# export set. Outside the harness only the test library links an agent target: the
-# M-CRY crypto core, which has no ns-3 dependency.
+# export set. The test library links only the agent targets it exercises directly.
 target_link_libraries(tulpar PRIVATE tulpar_agent)

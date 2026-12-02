@@ -6,7 +6,9 @@
 #ifndef TULPAR_MESH_CORE_H
 #define TULPAR_MESH_CORE_H
 
+#include <array>
 #include <cstdint>
+#include <map>
 
 namespace ns3::tulpar
 {
@@ -18,7 +20,7 @@ struct MeshHello
     uint32_t sequence;
 };
 
-/** Transport-independent state for the existing overlay HELLO flow. */
+/** Transport-independent state of the mesh overlay. */
 class MeshCore
 {
   public:
@@ -27,9 +29,21 @@ class MeshCore
     bool AcceptsHello(const MeshHello& hello) const;
     uint32_t GetSentCount() const;
 
+    /** The origin is the eight-byte certificate identifier in a link-state record. */
+    using LinkStateOrigin = std::array<uint8_t, 8>;
+
+    /**
+     * Admit the sequence of a link-state advertisement after record validation (RSD-NET-02e).
+     * @param origin Verified advertisement origin, independent of the forwarding hop
+     * @param sequence Advertised link-state sequence number
+     * @return True for the first or a strictly newer sequence from this origin
+     */
+    bool AcceptLinkStateSequence(const LinkStateOrigin& origin, uint32_t sequence);
+
   private:
     uint16_t m_self;
     uint32_t m_nextSequence{0};
+    std::map<LinkStateOrigin, uint32_t> m_lastLinkStateSequence;
 };
 
 } // namespace ns3::tulpar
