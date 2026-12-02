@@ -63,6 +63,7 @@ tulpar_static_target(tulpar_mesh_core
 tulpar_static_target(tulpar_com
   SOURCES ${TULPAR_DIR}/agent/com/tulpar-com.cc
           ${TULPAR_DIR}/agent/com/tulpar-hello-header.cc
+          ${TULPAR_DIR}/agent/com/tulpar-hop-retry.cc
   INCLUDE ${TULPAR_DIR}/agent/com
   DEPS tulpar_common tulpar_cry tulpar_mesh_core ${libnetwork} ${libinternet}
 )
@@ -113,7 +114,7 @@ build_lib(
 # with the plain signature of target_link_libraries, which every later call must use as well.
 if(TARGET tulpar-test)
   target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-com-test-suite.cc)
-  target_link_libraries(tulpar-test tulpar_mesh_core)
+  target_link_libraries(tulpar-test tulpar_com)
   target_link_libraries(tulpar-test tulpar_crypto)
 endif()
 
