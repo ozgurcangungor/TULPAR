@@ -97,11 +97,20 @@ The architecture fixes the mechanisms: the agent and its modules, the record and
 | Element | Set by the mission configuration | Reference configuration |
 |---|---|---|
 | Vehicles | Number of UAVs and USVs and the sensor model each carries, up to 20 nodes in total | Twelve UAVs and seven USVs with EO-X, IR-Y and radar-Z profiles |
-| Groups | Group membership, with all three root classes in every group (RSD-ORG-01b) | Groups A, B and C (Fig. 1.1) |
+| Groups | Group membership, with all three root classes in every group (RSD-ORG-01b) | Groups A, B and C (reference fleet below) |
 | Command ship | Present or absent | Optional; the 20-node budgets include it |
-| Area and mission | Operating area and obstacles, sectors and mission length | The waters around Marmara Island; three sectors; 30 minutes |
+| Area and mission | Operating area and obstacles, sectors and mission length | The waters around Marmara Island; three sectors; 30 minutes (reference area below) |
 | Supervision | Designated gateways and backhaul profiles | USV-1, USV-3 and USV-6 |
 | Parameters | Thresholds, timers and weights | The initial values stated with the requirements |
+
+**Reference fleet.** Rank numbers are UAV-1 to UAV-12 = 1–12, USV-1 to USV-7 = 13–19 and the command ship = 20. Each vehicle's build follows its sensor profile (RSD-CMC-05b).
+
+- Group A, west and north-west of the island: UAV-1 and UAV-2 (EO-X), UAV-3 and UAV-4 (IR-Y), USV-1 and USV-2 (radar-Z).
+- Group B, north and north-east: UAV-5 and UAV-6 (EO-X), UAV-7 and UAV-8 (IR-Y), USV-3, USV-4 and USV-5 (radar-Z). Group B has a third USV because its sector holds the largest stretch of open water.
+- Group C, the south channel: UAV-9 and UAV-10 (EO-X), UAV-11 and UAV-12 (IR-Y), USV-6 and USV-7 (radar-Z).
+- Command ship, when present: west of the island, in no group and with no sensor counted in fusion.
+
+**Reference area.** Marmara Island measures about 17 km east to west and 10 km north to south. The operating area also contains the islands of Ekinlik, Avşa and Paşalimanı and the northern tip of the Kapıdağ Peninsula. The coastline comes from a public global land mask with 1 km resolution; in normal runs the simulator's channel geometry and the agents' shadow map are both derived from it (AS7), while the map-error runs of E10 change the agents' copy on purpose. The sector boundaries follow the group descriptions above.
 
 ## 1.5 Document conventions
 
@@ -491,7 +500,7 @@ All 308 atomic requirements are CORE baseline requirements. The 39 requirements 
 | ID | Requirement | Verification and acceptance |
 |---|---|---|
 | RSD-ORG-01 | @G Group composition (a–d). |  |
-| RSD-ORG-01a | The reference mission plan shall assign UAV-1 to UAV-12 and USV-1 to USV-7 to groups A, B and C as listed in Fig. 1.1. | **I.** The roster and mission plan of the reference configuration assign group A = {UAV-1 to UAV-4, USV-1, USV-2}, group B = {UAV-5 to UAV-8, USV-3 to USV-5} and group C = {UAV-9 to UAV-12, USV-6, USV-7}. Any other assignment fails. |
+| RSD-ORG-01a | The reference mission plan shall assign UAV-1 to UAV-12 and USV-1 to USV-7 to groups A, B and C as listed in Section 1.4 (reference fleet). | **I.** The roster and mission plan of the reference configuration assign group A = {UAV-1 to UAV-4, USV-1, USV-2}, group B = {UAV-5 to UAV-8, USV-3 to USV-5} and group C = {UAV-9 to UAV-12, USV-6, USV-7}. Any other assignment fails. |
 | RSD-ORG-01b | Each group of a mission plan shall include vehicles of all three root classes EO-X, IR-Y and radar-Z. | **I.** For each group, the sensor-profile fields of the roster list at least one vehicle with EO-X, one with IR-Y and one with radar-Z, and the three profiles have three different modalities. |
 | RSD-ORG-01c | The command ship shall belong to no group. | **I.** The command ship's roster entry has no group membership. |
 | RSD-ORG-01d | The command ship shall carry no sensor that is counted in fusion. | **I, T.** The command ship's roster entry has no sensor profile that fusion counts. Unit test: the observer and class counts of the evidence capacity regime exclude the command ship. |
