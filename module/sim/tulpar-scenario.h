@@ -70,6 +70,11 @@ struct RunResult
  * propagation model (AS8). The antenna height is the node's z coordinate: a node at z = 0 is
  * never heard, so a USV sits at 8 m and a UAV at its flight altitude.
  *
+ * At 2437 MHz the two-ray crossover distance 4 pi h1 h2 / lambda is 122.6 km for a UAV at 150 m
+ * and a USV at 8 m, so UAV links stay in the free-space region up to their range of about
+ * 32.6 km and the UAV altitude does not change it. USV-USV links (8 m and 8 m, crossover 6.5 km)
+ * fall off with the fourth power of distance and end at about 14.6 km.
+ *
  * @param nodes the agent nodes, each with a mobility model
  * @return one Wi-Fi device per node, in node order
  */

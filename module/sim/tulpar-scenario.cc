@@ -98,7 +98,8 @@ InstallAgentRadio(const NodeContainer& nodes)
     phy.Set("TxGain", DoubleValue(5.0));
     phy.Set("RxGain", DoubleValue(5.0));
     // The noise figure is a calibration: it places the UAV-USV range at the 32 km of the
-    // architecture; the ns-3 default of 7 dB gives 30.8 km.
+    // architecture; the ns-3 default of 7 dB gives 30.8 km. The range ends where the SNR falls
+    // below the 4 dB preamble-detection threshold (about -90.5 dBm), not at MinimumRssi.
     phy.Set("RxNoiseFigure", DoubleValue(6.5));
     phy.SetPreambleDetectionModel("ns3::ThresholdPreambleDetectionModel",
                                   "MinimumRssi",
