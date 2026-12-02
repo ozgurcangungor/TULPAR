@@ -104,17 +104,18 @@ build_lib(
                     ${libinternet}
                     ${libmobility}
                     ${libwifi}
-  TEST_SOURCES test/tulpar-g0-test-suite.cc
+  TEST_SOURCES test/tulpar-del-lifetime-test-suite.cc
+               test/tulpar-g0-test-suite.cc
                test/tulpar-cry-test-suite.cc
 )
 
-# The crypto tests call the M-CRY crypto core directly (RSD-CRY-01). ns-3 links the test library
-# with the plain signature of target_link_libraries, which every later call must use as well.
+# The crypto and delivery suites call their respective modules directly. ns-3 links the test
+# library with the plain signature of target_link_libraries, which later calls must also use.
 if(TARGET tulpar-test)
   target_link_libraries(tulpar-test tulpar_crypto)
+  target_link_libraries(tulpar-test tulpar_del)
 endif()
 
 # Linked privately: the agent targets stay inside libtulpar and out of the ns-3
-# export set. Outside the harness only the test library links an agent target: the
-# M-CRY crypto core, which has no ns-3 dependency.
+# export set. The test library links only the agent targets it exercises directly.
 target_link_libraries(tulpar PRIVATE tulpar_agent)
