@@ -39,7 +39,6 @@ LSC_DISABLE_MEMBER = re.compile(r'\b' + LSC_DISABLE_VERB + r'\w*\s*\(')
 LSC_DISABLE_CALL = re.compile(r'\b\w*' + LSC_DISABLE_VERB + r'\w*' + LSC_NAME + r'\w*|\b\w*' + LSC_NAME + r'\w*'
                               + LSC_DISABLE_VERB + r'\w*|\b(?:Lsc|LSC)_?(?:Off|Disabled?)\b')
 LSC_CLASS = re.compile(r'\bLscModule\b')
-DELIVERY_BOUNDARY = 'RSD-NET-03a: M-DEL has no direct dependency on M-EVS or M-SEC'
 
 
 def strip_comments(text):
@@ -365,7 +364,8 @@ def main():
     args = ap.parse_args()
     root = Path(args.root).resolve()
     rules = json.loads(Path(args.rules or root / 'tools' / 'deps_rules.json').read_text(encoding='utf-8'))
-    rule_ids = {**rules['rule_ids'], 'delivery_boundary': DELIVERY_BOUNDARY}
+    rule_ids = {**rules['rule_ids'],
+                'delivery_boundary': 'RSD-NET-03a: M-DEL has no direct dependency on M-EVS or M-SEC'}
     c = Checker(root, rules)
     n = c.check_sources()
     declared = c.check_cmake()
