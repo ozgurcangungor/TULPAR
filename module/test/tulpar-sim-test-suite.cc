@@ -84,7 +84,8 @@ CountBroadcasts(double txHeight, double rxHeight, double horizontalM, uint32_t b
 /**
  * @ingroup tulpar-tests
  * TULPAR-490 / AS8: the open-sea channel sets the range. A UAV at 150 m reaches a USV at 8 m
- * up to about 32.6 km; two USVs at 8 m reach each other up to about 14.6 km.
+ * up to about 32.6 km; two USVs at 8 m reach each other up to about 14.6 km. The points repeat
+ * the measurements of docs/design/channel.md Section 3.
  */
 class TulparSeaChannelRangeTestCase : public TestCase
 {
@@ -148,10 +149,7 @@ class TulparSimTestSuite : public TestSuite
         : TestSuite("tulpar-sim", Type::UNIT)
     {
         AddTestCase(
-            new TulparSeaChannelRangeTestCase("UAV-USV", kUavHeight, kUsvHeight, 32000, 33000),
-            Duration::QUICK);
-        AddTestCase(
-            new TulparSeaChannelRangeTestCase("UAV-USV", kUavHeight, kUsvHeight, 32500, 33500),
+            new TulparSeaChannelRangeTestCase("UAV-USV", kUavHeight, kUsvHeight, 32500, 33000),
             Duration::QUICK);
         AddTestCase(
             new TulparSeaChannelRangeTestCase("USV-USV", kUsvHeight, kUsvHeight, 14000, 15000),
