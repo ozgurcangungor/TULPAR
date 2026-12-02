@@ -107,6 +107,7 @@ build_lib(
   TEST_SOURCES test/tulpar-g0-test-suite.cc
                test/tulpar-cry-test-suite.cc
                test/tulpar-del-test-suite.cc
+               test/tulpar-sim-test-suite.cc
 )
 
 # The crypto tests call the M-CRY crypto core directly (RSD-CRY-01). ns-3 links the test library

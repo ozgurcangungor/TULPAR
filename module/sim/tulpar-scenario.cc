@@ -12,6 +12,7 @@
 #include "ns3/abort.h"
 #include "ns3/boolean.h"
 #include "ns3/constant-velocity-mobility-model.h"
+#include "ns3/double.h"
 #include "ns3/hash.h"
 #include "ns3/internet-stack-helper.h"
 #include "ns3/ipv4-address-helper.h"
@@ -66,6 +67,50 @@ ToCm(double meters)
 
 } // namespace
 
+NetDeviceContainer
+InstallAgentRadio(const NodeContainer& nodes)
+{
+    WifiHelper wifi;
+    wifi.SetStandard(WIFI_STANDARD_80211n);
+    // Every overlay frame is a MAC broadcast (RSD-NET-01b), so the non-unicast rate is the rate
+    // the overlay actually uses; both rates are HtMcs0 (RSD-NET-01c).
+    wifi.SetRemoteStationManager("ns3::ConstantRateWifiManager",
+                                 "DataMode",
+                                 StringValue("HtMcs0"),
+                                 "ControlMode",
+                                 StringValue("HtMcs0"),
+                                 "NonUnicastMode",
+                                 StringValue("HtMcs0"));
+
+    // Open-sea channel: two-ray ground reflection at the channel-6 center frequency. The helper
+    // starts empty, so no default log-distance loss is chained in.
+    YansWifiChannelHelper channel;
+    channel.SetPropagationDelay("ns3::ConstantSpeedPropagationDelayModel");
+    channel.AddPropagationLoss("ns3::TwoRayGroundPropagationLossModel",
+                               "Frequency",
+                               DoubleValue(2.437e9));
+
+    YansWifiPhyHelper phy;
+    phy.SetChannel(channel.Create());
+    phy.Set("ChannelSettings", StringValue("{6, 20, BAND_2_4GHZ, 0}"));
+    phy.Set("TxPowerStart", DoubleValue(30.0));
+    phy.Set("TxPowerEnd", DoubleValue(30.0));
+    phy.Set("TxGain", DoubleValue(5.0));
+    phy.Set("RxGain", DoubleValue(5.0));
+    // The noise figure is a calibration: it places the UAV-USV range at the 32 km of the
+    // architecture; the ns-3 default of 7 dB gives 30.8 km.
+    phy.Set("RxNoiseFigure", DoubleValue(6.5));
+    phy.SetPreambleDetectionModel("ns3::ThresholdPreambleDetectionModel",
+                                  "MinimumRssi",
+                                  DoubleValue(-95.0),
+                                  "Threshold",
+                                  DoubleValue(4.0));
+
+    WifiMacHelper mac;
+    mac.SetType("ns3::AdhocWifiMac");
+    return wifi.Install(phy, mac, nodes);
+}
+
 RunResult
 RunScenario(const ScenarioConfig& config)
 {
@@ -79,8 +124,8 @@ RunScenario(const ScenarioConfig& config)
     Names::Clear();
 
     const std::vector<VehicleSpec> fleet = {
-        {"UAV-1", "UAV", Vector(0.0, 0.0, 30.0), Vector(5.0, 0.0, 0.0)},
-        {"USV-1", "USV", Vector(0.0, 20.0, 0.0), Vector(0.0, 0.0, 0.0)},
+        {"UAV-1", "UAV", Vector(0.0, 0.0, 150.0), Vector(5.0, 0.0, 0.0)},
+        {"USV-1", "USV", Vector(0.0, 20.0, 8.0), Vector(0.0, 0.0, 0.0)},
     };
 
     GroundTruthStore truth;
@@ -106,23 +151,7 @@ RunScenario(const ScenarioConfig& config)
         model->SetVelocity(fleet[i].velocity);
     }
 
-    WifiHelper wifi;
-    wifi.SetStandard(WIFI_STANDARD_80211n);
-    // Every overlay frame is a MAC broadcast (RSD-NET-01b), so the non-unicast rate is the rate
-    // the overlay actually uses; both rates are HtMcs0 (RSD-NET-01c).
-    wifi.SetRemoteStationManager("ns3::ConstantRateWifiManager",
-                                 "DataMode",
-                                 StringValue("HtMcs0"),
-                                 "ControlMode",
-                                 StringValue("HtMcs0"),
-                                 "NonUnicastMode",
-                                 StringValue("HtMcs0"));
-    YansWifiChannelHelper channel = YansWifiChannelHelper::Default();
-    YansWifiPhyHelper phy;
-    phy.SetChannel(channel.Create());
-    WifiMacHelper mac;
-    mac.SetType("ns3::AdhocWifiMac");
-    NetDeviceContainer devices = wifi.Install(phy, mac, nodes);
+    NetDeviceContainer devices = InstallAgentRadio(nodes);
     std::vector<StationRates> stationRates;
     for (uint32_t i = 0; i < devices.GetN(); ++i)
     {
@@ -151,7 +180,7 @@ RunScenario(const ScenarioConfig& config)
 
     // Fixed stream numbers for every random variable of the run (RSD-SIM-01c).
     int64_t stream = 0;
-    stream += wifi.AssignStreams(devices, stream);
+    stream += WifiHelper().AssignStreams(devices, stream);
     stream += internet.AssignStreams(nodes, stream);
 
     EventLog log;
