@@ -26,6 +26,8 @@
 #include "ns3/string.h"
 #include "ns3/wifi-helper.h"
 #include "ns3/wifi-mac-helper.h"
+#include "ns3/wifi-net-device.h"
+#include "ns3/wifi-remote-station-manager.h"
 #include "ns3/yans-wifi-helper.h"
 
 #include <cmath>
@@ -121,6 +123,17 @@ RunScenario(const ScenarioConfig& config)
     WifiMacHelper mac;
     mac.SetType("ns3::AdhocWifiMac");
     NetDeviceContainer devices = wifi.Install(phy, mac, nodes);
+    std::vector<StationRates> stationRates;
+    for (uint32_t i = 0; i < devices.GetN(); ++i)
+    {
+        auto manager = DynamicCast<WifiNetDevice>(devices.Get(i))->GetRemoteStationManager();
+        WifiModeValue dataMode;
+        WifiModeValue nonUnicastMode;
+        manager->GetAttribute("DataMode", dataMode);
+        manager->GetAttribute("NonUnicastMode", nonUnicastMode);
+        stationRates.push_back(
+            {dataMode.Get().GetUniqueName(), nonUnicastMode.Get().GetUniqueName()});
+    }
 
     // Routing between vehicles belongs to the TULPAR overlay only (RSD-NET-01a). The IPv4 stack
     // gets static routing with no route added, which delivers to the node's own UDP sockets and
@@ -171,6 +184,7 @@ RunScenario(const ScenarioConfig& config)
     result.tx = log.Count("TX");
     result.rx = log.Count("RX");
     result.traceHash = Hash64(result.eventLog);
+    result.stationRates = stationRates;
     return result;
 }
 

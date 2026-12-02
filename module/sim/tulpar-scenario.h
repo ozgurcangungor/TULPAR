@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace ns3
 {
@@ -31,6 +32,16 @@ struct ScenarioConfig
 
 /**
  * @ingroup tulpar
+ * Rates read back from the remote station manager of one agent's Wi-Fi station.
+ */
+struct StationRates
+{
+    std::string dataMode;       ///< DataMode attribute (RSD-NET-01c)
+    std::string nonUnicastMode; ///< NonUnicastMode attribute (RSD-NET-01c)
+};
+
+/**
+ * @ingroup tulpar
  * Outputs of one run.
  */
 struct RunResult
@@ -41,6 +52,8 @@ struct RunResult
     uint64_t tx{0};             ///< number of beacons sent
     uint64_t rx{0};             ///< number of beacons received
     uint64_t traceHash{0};      ///< 64-bit hash of the agent event log
+    /// Rates of every agent Wi-Fi station, one entry per station
+    std::vector<StationRates> stationRates;
 };
 
 /**
