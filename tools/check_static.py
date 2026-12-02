@@ -6,6 +6,7 @@
 Checks, with the requirement each one serves:
   harness     MD9 / RSD-SIM-02a  no agent file includes a harness or ground-truth header
   module      RSD Table 4.25     a module includes only its own, common and M-CRY headers
+  delivery_boundary RSD-NET-03a no direct M-DEL dependency on M-EVS or M-SEC
   lsc         MD19               the LSC includes and links no other agent module
   wall_clock  RSD-SIM-01a        no wall-clock or unseeded random call in agent code
   cmake       all of the above   the static targets link only what the rules allow
@@ -81,6 +82,8 @@ class Checker:
             return 'lsc'
         if src_part == 'sec' and dst_part == 'mis':
             return 'sec_motion'
+        if src_part == 'del' and dst_part in ('evs', 'sec'):
+            return 'delivery_boundary'
         return 'module'
 
     def check_file(self, path, part):
@@ -361,6 +364,8 @@ def main():
     args = ap.parse_args()
     root = Path(args.root).resolve()
     rules = json.loads(Path(args.rules or root / 'tools' / 'deps_rules.json').read_text(encoding='utf-8'))
+    rule_ids = {**rules['rule_ids'],
+                'delivery_boundary': 'RSD-NET-03a: M-DEL has no direct dependency on M-EVS or M-SEC'}
     c = Checker(root, rules)
     n = c.check_sources()
     declared = c.check_cmake()
@@ -369,10 +374,10 @@ def main():
     print(f'check_static: {n} source files, {len(declared)} static targets')
     if c.violations:
         for rule, where, message in c.violations:
-            print(f'FAIL [{rule}] {rules["rule_ids"].get(rule, rule)} :: {where}: {message}')
+            print(f'FAIL [{rule}] {rule_ids.get(rule, rule)} :: {where}: {message}')
         print(f'check_static: {len(c.violations)} violation(s)')
         return 1
-    for rule, text in rules['rule_ids'].items():
+    for rule, text in rule_ids.items():
         print(f'PASS [{rule}] {text}')
     print('PASS [bridge] RSD-SIM-03c / RSD-SIM-03d: the bridge has no project dependencies')
     print('PASS [viewer] RSD-SIM-03a: the viewer includes no agent or simulator interfaces')
