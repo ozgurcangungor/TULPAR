@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: GPL-2.0-only
  */
 
+#include "ns3/constant-velocity-mobility-model.h"
+#include "ns3/names.h"
 #include "ns3/node-list.h"
 #include "ns3/simulator.h"
 #include "ns3/test.h"
@@ -14,6 +16,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 namespace ns3::tulpar
 {
@@ -78,6 +81,52 @@ class TulparOverlayBroadcastTestCase : public TestCase
     uint32_t m_nonBroadcastFrames{0};
 };
 
+/** Checks that the USV agent receives the UAV overlay at the open-sea acceptance distance. */
+class TulparSeaOverlayReceptionTestCase : public TestCase
+{
+  public:
+    TulparSeaOverlayReceptionTestCase()
+        : TestCase("RSD-NET-01b USV receives the UAV overlay at 32 km over open sea")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        // At time zero, the scenario has installed its radio but no agent has sent a beacon.
+        Simulator::ScheduleNow(&TulparSeaOverlayReceptionTestCase::PlaceVehicles, this);
+        const auto result = RunScenario(ScenarioConfig{.seed = 11, .run = 1});
+
+        // UAV-1 is at roster index 0. COM logs RX after decoding and accepting the UDP beacon.
+        const bool received =
+            result.eventLog.find(" veh=USV-1 mod=COM ev=RX from=0 ") != std::string::npos;
+        NS_TEST_EXPECT_MSG_EQ(received,
+                              true,
+                              "USV-1 received no overlay beacon from UAV-1 at 32 km");
+    }
+
+    void PlaceVehicles()
+    {
+        const auto uav = Names::Find<Node>("UAV-1");
+        const auto usv = Names::Find<Node>("USV-1");
+        NS_TEST_ASSERT_MSG_NE(uav, nullptr, "Missing UAV-1 in the scenario");
+        NS_TEST_ASSERT_MSG_NE(usv, nullptr, "Missing USV-1 in the scenario");
+        const auto uavMobility = uav->GetObject<ConstantVelocityMobilityModel>();
+        const auto usvMobility = usv->GetObject<ConstantVelocityMobilityModel>();
+        NS_TEST_ASSERT_MSG_NE(uavMobility,
+                              nullptr,
+                              "UAV-1 has no constant-velocity mobility model");
+        NS_TEST_ASSERT_MSG_NE(usvMobility,
+                              nullptr,
+                              "USV-1 has no constant-velocity mobility model");
+
+        uavMobility->SetPosition(Vector(0.0, 0.0, 150.0));
+        uavMobility->SetVelocity(Vector(0.0, 0.0, 0.0));
+        usvMobility->SetPosition(Vector(32000.0, 0.0, 8.0));
+        usvMobility->SetVelocity(Vector(0.0, 0.0, 0.0));
+    }
+};
+
 class TulparComPhyTestSuite : public TestSuite
 {
   public:
@@ -85,6 +134,7 @@ class TulparComPhyTestSuite : public TestSuite
         : TestSuite("tulpar-com-phy", Type::SYSTEM)
     {
         AddTestCase(new TulparOverlayBroadcastTestCase, Duration::QUICK);
+        AddTestCase(new TulparSeaOverlayReceptionTestCase, Duration::QUICK);
     }
 };
 
