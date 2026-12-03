@@ -92,11 +92,6 @@ class Checker:
             delim, name = m.group(1), m.group(2)
             line = code.count('\n', 0, m.start()) + 1
             where = f'{rel}:{line}'
-            if path.stem == 'tulpar-mesh-core' and not (
-                (delim == '<' and '/' not in name and name not in self.headers)
-                or name == 'tulpar-mesh-core.h'
-            ):
-                self.fail('mesh_core', where, f'mesh core includes {name}')
             normalized_name = posixpath.normpath(name)
             if normalized_name.startswith('ns3/'):
                 if is_agent and normalized_name in self.rules['harness_ns3_headers']:
@@ -157,8 +152,40 @@ class Checker:
                     self.fail('viewer', f'{path.relative_to(self.root)}:{line}',
                               f'RSD-SIM-03a: viewer includes {name}')
 
+    def check_mesh_core_sources(self):
+        """RSD-NET-01a: scan every source and private header of the mesh core target."""
+        cmake = self.root / 'module' / 'CMakeLists.txt'
+        target = static_targets(strip_cmake_comments(cmake.read_text(encoding='utf-8'))).get(
+            'tulpar_mesh_core')
+        if target is None:
+            return  # check_cmake reports the missing target.
+
+        def module_path(token):
+            token = token.replace('${TULPAR_DIR}', cmake.parent.as_posix())
+            return (cmake.parent / token).resolve()
+
+        members = {module_path(token) for token in target['SOURCES']}
+        include_dirs = [module_path(token) for token in target['INCLUDE']]
+        for path in sorted(members):
+            if not path.is_relative_to(self.root) or not path.is_file():
+                self.fail('mesh_core', 'module/CMakeLists.txt', f'cannot scan mesh core source {path}')
+                continue
+            code = strip_comments(path.read_text(encoding='utf-8', errors='replace'))
+            for match in INCLUDE.finditer(code):
+                delim, name = match.groups()
+                if delim == '<' and '/' not in name and name not in self.headers:
+                    continue
+                local = next((candidate for directory in [path.parent, *include_dirs]
+                              if (candidate := (directory / name).resolve()).is_file()), None)
+                if delim == '"' and local in members:
+                    continue
+                line = code.count('\n', 0, match.start()) + 1
+                self.fail('mesh_core', f'{path.relative_to(self.root)}:{line}',
+                          f'mesh core includes {name} outside its declared sources')
+
     def check_sources(self):
         self.check_lsc_disable()
+        self.check_mesh_core_sources()
         count = 0
         for part, base in self.parts.items():
             for path in sorted(base.rglob('*')):
@@ -450,16 +477,17 @@ def function_spans(code):
 
 def cmake_calls(text, func):
     """Yield (position, body) of every call of a CMake function, with balanced parentheses."""
+    call = re.compile(r'\b' + re.escape(func) + r'\s*\(', re.I)
     i = 0
     while True:
-        j = text.find(func + '(', i)
-        if j < 0:
+        match = call.search(text, i)
+        if match is None:
             return
-        k, depth = j + len(func) + 1, 1
+        k, depth = match.end(), 1
         while depth and k < len(text):
             depth += {'(': 1, ')': -1}.get(text[k], 0)
             k += 1
-        yield j, text[j + len(func) + 1:k - 1]
+        yield match.start(), text[match.end():k - 1]
         i = k
 
 
@@ -472,8 +500,8 @@ LINK_KEYWORDS = {'PRIVATE', 'PUBLIC', 'INTERFACE', 'LINK_PRIVATE', 'LINK_PUBLIC'
 
 def static_targets(text):
     """Return {name: {'SOURCES': [...], 'INCLUDE': [...], 'DEPS': [...]}} of every tulpar_static_target
-    call, with the targets of a foreach(m ...) loop expanded. The libraries of a later
-    target_link_libraries(<name> ...) call count as DEPS of that target."""
+    call, with the targets of a foreach(m ...) loop expanded. Later target_sources and
+    target_link_libraries calls extend SOURCES and DEPS, respectively."""
     declared = {}
     for pos, body in cmake_calls(text, 'tulpar_static_target'):
         tokens = body.split()
@@ -491,6 +519,10 @@ def static_targets(text):
             suffix = n.split('_', 1)[1] if '_' in n else n
             declared[n] = {key: [v.replace('${m}', suffix) for v in values]
                            for key, values in sections.items()}
+    for _, body in cmake_calls(text, 'target_sources'):
+        tokens = body.split()
+        if tokens and tokens[0] in declared:
+            declared[tokens[0]]['SOURCES'] += [t for t in tokens[1:] if t not in LINK_KEYWORDS]
     for _, body in cmake_calls(text, 'target_link_libraries'):
         tokens = body.split()
         if tokens and tokens[0] in declared:
@@ -505,8 +537,7 @@ def main():
     args = ap.parse_args()
     root = Path(args.root).resolve()
     rules = json.loads(Path(args.rules or root / 'tools' / 'deps_rules.json').read_text(encoding='utf-8'))
-    rule_ids = {**rules['rule_ids'],
-                'delivery_boundary': 'RSD-NET-03a: M-DEL has no direct dependency on M-EVS or M-SEC'}
+    rule_ids = rules['rule_ids']
     c = Checker(root, rules)
     n = c.check_sources()
     declared = c.check_cmake()
