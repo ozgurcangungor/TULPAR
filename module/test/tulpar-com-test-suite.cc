@@ -60,12 +60,14 @@ class TulparLinkStateSequenceTestCase : public TestCase
 class TulparHopRetryTimeoutTestCase : public TestCase
 {
   public:
+    /** Register the retry timing and failure test case. */
     TulparHopRetryTimeoutTestCase()
         : TestCase("RSD-NET-01e retry three times at 15 ms intervals then report hop failure")
     {
     }
 
   private:
+    /** Run a hop with every acknowledgment suppressed. */
     void DoRun() override
     {
         std::vector<Time> sends;
@@ -89,6 +91,7 @@ class TulparHopRetryTimeoutTestCase : public TestCase
         NS_TEST_EXPECT_MSG_EQ(failures.front(), MilliSeconds(65), "Wrong failure time");
     }
 
+    /** Reset simulator state after the test. */
     void DoTeardown() override
     {
         Simulator::Destroy();
@@ -99,12 +102,14 @@ class TulparHopRetryTimeoutTestCase : public TestCase
 class TulparHopRetryAckTestCase : public TestCase
 {
   public:
+    /** Register the acknowledgment cancellation test case. */
     TulparHopRetryAckTestCase()
         : TestCase("RSD-NET-01e acknowledgment cancels further attempts and hop failure")
     {
     }
 
   private:
+    /** Acknowledge the frame after one retry and check that sends cease. */
     void DoRun() override
     {
         unsigned int sends = 0;
@@ -119,15 +124,18 @@ class TulparHopRetryAckTestCase : public TestCase
         NS_TEST_EXPECT_MSG_EQ(failures, 0U, "Acknowledged hop reported as failed");
     }
 
+    /** Reset simulator state after the test. */
     void DoTeardown() override
     {
         Simulator::Destroy();
     }
 };
 
+/** Registers the M-COM unit tests. */
 class TulparComTestSuite : public TestSuite
 {
   public:
+    /** Register the suite and its test cases. */
     TulparComTestSuite()
         : TestSuite("tulpar-com", Type::UNIT)
     {

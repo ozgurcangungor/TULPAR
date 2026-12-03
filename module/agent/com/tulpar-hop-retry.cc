@@ -17,8 +17,11 @@ namespace ns3::tulpar
 
 namespace
 {
-constexpr unsigned int kMaxAttempts = 4; // The first send and up to three retransmissions.
-}
+/// The first send and up to three retransmissions (RSD-NET-01e).
+constexpr unsigned int kMaxAttempts = 4;
+/// Time in milliseconds to wait for an acknowledgment per attempt (RSD-NET-01e).
+constexpr unsigned int kHopAckTimeoutMs = 15;
+} // namespace
 
 HopRetry::HopRetry(std::function<void()> transmit, std::function<void()> onFailure)
     : m_transmit(std::move(transmit)),
@@ -50,7 +53,7 @@ HopRetry::SendAttempt()
 {
     ++m_attempts;
     // Arm the timeout before invoking the sender so an immediate acknowledgment can cancel it.
-    m_timeout = Simulator::Schedule(MilliSeconds(15), &HopRetry::OnTimeout, this);
+    m_timeout = Simulator::Schedule(MilliSeconds(kHopAckTimeoutMs), &HopRetry::OnTimeout, this);
     auto transmit = m_transmit;
     transmit();
 }

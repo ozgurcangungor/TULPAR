@@ -23,6 +23,7 @@ class HopRetry
      * @param onFailure Reports that all attempts on the selected hop timed out.
      */
     HopRetry(std::function<void()> transmit, std::function<void()> onFailure);
+    /** Cancel pending simulator work before destroying the retry state. */
     ~HopRetry();
 
     HopRetry(const HopRetry&) = delete;
@@ -35,7 +36,9 @@ class HopRetry
     void Acknowledge();
 
   private:
+    /** Arm the ACK timer and transmit one attempt on the selected hop. */
     void SendAttempt();
+    /** Retry the frame or report failure when the attempt limit is reached. */
     void OnTimeout();
 
     std::function<void()> m_transmit;
