@@ -22,12 +22,14 @@ namespace ns3::tulpar
 class TulparOverlayBroadcastTestCase : public TestCase
 {
   public:
+    /** Register the reference-run PHY broadcast case. */
     TulparOverlayBroadcastTestCase()
         : TestCase("RSD-NET-01b reference run transmits MAC data as broadcast")
     {
     }
 
   private:
+    /** Run the reference scenario and require exclusively broadcast data frames. */
     void DoRun() override
     {
         m_dataFrames = 0;
@@ -40,6 +42,7 @@ class TulparOverlayBroadcastTestCase : public TestCase
         NS_TEST_EXPECT_MSG_EQ(m_nonBroadcastFrames, 0U, "An agent sent non-broadcast MAC data");
     }
 
+    /** Attach the transmission observer to the scenario's Wi-Fi PHYs. */
     void ConnectTraces()
     {
         for (auto node = NodeList::Begin(); node != NodeList::End(); ++node)
@@ -58,6 +61,10 @@ class TulparOverlayBroadcastTestCase : public TestCase
         }
     }
 
+    /**
+     * Count data MPDUs and identify those with a non-broadcast receiver address.
+     * @param psdus PSDUs handed to the PHY for this transmission
+     */
     void ObserveTransmission(WifiConstPsduMap psdus, WifiTxVector, double)
     {
         for (const auto& [station, psdu] : psdus)
@@ -81,6 +88,7 @@ class TulparOverlayBroadcastTestCase : public TestCase
 class TulparComPhyTestSuite : public TestSuite
 {
   public:
+    /** Register the overlay PHY system tests. */
     TulparComPhyTestSuite()
         : TestSuite("tulpar-com-phy", Type::SYSTEM)
     {
@@ -89,5 +97,10 @@ class TulparComPhyTestSuite : public TestSuite
 };
 
 static TulparComPhyTestSuite g_tulparComPhyTestSuite;
+
+/**
+ * @class TulparComPhyTestSuite
+ * @brief Registers the M-COM PHY and radio integration tests.
+ */
 
 } // namespace ns3::tulpar
