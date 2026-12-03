@@ -92,12 +92,14 @@ class TulparOverlayBroadcastTestCase : public TestCase
 class TulparSeaOverlayReceptionTestCase : public TestCase
 {
   public:
+    /** Register the 32 km overlay reception case. */
     TulparSeaOverlayReceptionTestCase()
         : TestCase("RSD-NET-01b USV receives the UAV overlay at 32 km over open sea")
     {
     }
 
   private:
+    /** Run the scenario and verify an overlay receive event at the destination. */
     void DoRun() override
     {
         // At time zero, the scenario has installed its radio but no agent has sent a beacon.
@@ -112,6 +114,7 @@ class TulparSeaOverlayReceptionTestCase : public TestCase
                               "USV-1 received no overlay beacon from UAV-1 at 32 km");
     }
 
+    /** Position the stationary UAV and USV at the acceptance-test geometry. */
     void PlaceVehicles()
     {
         const auto uav = Names::Find<Node>("UAV-1");
