@@ -15,12 +15,14 @@ namespace ns3::tulpar
 class TulparConfirmedLinkTestCase : public TestCase
 {
   public:
+    /** Register the direct-link eligibility case. */
     TulparConfirmedLinkTestCase()
         : TestCase("RSD-NET-02b require fresh confirmed neighbors at both ends")
     {
     }
 
   private:
+    /** Exercise one-sided, reciprocal, expired and withdrawn advertisements. */
     void DoRun() override
     {
         using Time = MeshCore::LinkStateTime;
@@ -66,12 +68,14 @@ class TulparConfirmedLinkTestCase : public TestCase
 class TulparConfirmedPathTestCase : public TestCase
 {
   public:
+    /** Register the multi-hop reachability case. */
     TulparConfirmedPathTestCase()
         : TestCase("RSD-NET-02b mesh paths use only fresh reciprocal links")
     {
     }
 
   private:
+    /** Check relay reachability before and after the last hop expires. */
     void DoRun() override
     {
         using namespace std::chrono_literals;
@@ -127,12 +131,14 @@ class TulparConfirmedPathTestCase : public TestCase
 class TulparLinkStateSequenceTestCase : public TestCase
 {
   public:
+    /** Register the per-origin sequence admission case. */
     TulparLinkStateSequenceTestCase()
         : TestCase("RSD-NET-02e reject older and equal link-state sequences")
     {
     }
 
   private:
+    /** Compare the sequence gate against new, repeated and reordered advertisements. */
     void DoRun() override
     {
         MeshCore mesh(0);
@@ -150,6 +156,14 @@ class TulparLinkStateSequenceTestCase : public TestCase
         Check(mesh, second, 1, true, "Newer records are accepted independently");
     }
 
+    /**
+     * Check admission for one sequence observation.
+     * @param mesh Mesh core under test
+     * @param origin Origin of the observed sequence
+     * @param sequence Incoming sequence number
+     * @param expected Expected admission decision
+     * @param message Failure diagnostic
+     */
     void Check(MeshCore& mesh,
                const MeshCore::LinkStateOrigin& origin,
                uint32_t sequence,
@@ -161,9 +175,11 @@ class TulparLinkStateSequenceTestCase : public TestCase
     }
 };
 
+/** Registers the M-COM unit tests. */
 class TulparComTestSuite : public TestSuite
 {
   public:
+    /** Register the suite and its test cases. */
     TulparComTestSuite()
         : TestSuite("tulpar-com", Type::UNIT)
     {

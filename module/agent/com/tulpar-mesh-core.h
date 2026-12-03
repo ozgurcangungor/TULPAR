@@ -17,21 +17,30 @@ namespace ns3::tulpar
 /** HELLO fields shared by the mesh core and its transport adapter. */
 struct MeshHello
 {
-    uint16_t sender;
-    uint32_t sequence;
+    uint16_t sender;   ///< Sender rank in the scenario roster.
+    uint32_t sequence; ///< Sender-local beacon sequence.
 };
 
 /** Transport-independent state of the mesh overlay. */
 class MeshCore
 {
   public:
+    /** Construct the overlay state for a local roster index. @param self Local roster index */
     explicit MeshCore(uint16_t self);
+    /** @return The next local HELLO with a newly allocated sequence. */
     MeshHello MakeHello();
+    /**
+     * Filter an incoming skeleton HELLO by sender.
+     * @param hello Decoded HELLO
+     * @return True if the HELLO came from a different roster index
+     */
     bool AcceptsHello(const MeshHello& hello) const;
+    /** @return The number of HELLO sequences allocated by this core. */
     uint32_t GetSentCount() const;
 
     /** The origin is the eight-byte certificate identifier in a link-state record. */
     using LinkStateOrigin = std::array<uint8_t, 8>;
+    /** Absolute simulation time for link-state expiry. */
     using LinkStateTime = std::chrono::nanoseconds;
 
     /** Each neighbor claim expires at its supplied simulation time. */
@@ -80,12 +89,20 @@ class MeshCore
                           LinkStateTime now) const;
 
   private:
+    /** Latest sequence and neighbor claims admitted for one advertisement origin. */
     struct LinkState
     {
         uint32_t sequence;
         LinkStateNeighbors neighbors;
     };
 
+    /**
+     * Look up one direction of a neighbor claim in the latest accepted record.
+     * @param origin Origin making the claim
+     * @param neighbor Neighbor named by the origin
+     * @param now Current simulation time
+     * @return True when the claim exists and has yet to expire
+     */
     bool HasFreshNeighbor(const LinkStateOrigin& origin,
                           const LinkStateOrigin& neighbor,
                           LinkStateTime now) const;
