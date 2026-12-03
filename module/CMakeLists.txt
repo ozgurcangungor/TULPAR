@@ -57,14 +57,21 @@ tulpar_static_target(tulpar_cry
 # RSD-NET-01a: the mesh core builds without its ns-3 UDP adapter.
 tulpar_static_target(tulpar_mesh_core
   SOURCES ${TULPAR_DIR}/agent/com/tulpar-mesh-core.cc
+          ${TULPAR_DIR}/agent/com/tulpar-mesh-core.h
   INCLUDE ${TULPAR_DIR}/agent/com
+)
+
+tulpar_static_target(tulpar_hop_retry
+  SOURCES ${TULPAR_DIR}/agent/com/tulpar-hop-retry.cc
+  INCLUDE ${TULPAR_DIR}/agent/com
+  DEPS ${libcore}
 )
 
 tulpar_static_target(tulpar_com
   SOURCES ${TULPAR_DIR}/agent/com/tulpar-com.cc
           ${TULPAR_DIR}/agent/com/tulpar-hello-header.cc
   INCLUDE ${TULPAR_DIR}/agent/com
-  DEPS tulpar_common tulpar_cry tulpar_mesh_core ${libnetwork} ${libinternet}
+  DEPS tulpar_common tulpar_cry tulpar_mesh_core ${libnetwork} ${libinternet} tulpar_hop_retry
 )
 
 foreach(m del evs obs sec mis)
@@ -113,7 +120,7 @@ build_lib(
 # library with the plain signature of target_link_libraries, which later calls must also use.
 if(TARGET tulpar-test)
   target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-com-test-suite.cc)
-  target_link_libraries(tulpar-test tulpar_mesh_core)
+  target_link_libraries(tulpar-test tulpar_mesh_core tulpar_hop_retry)
   target_link_libraries(tulpar-test tulpar_crypto)
   target_link_libraries(tulpar-test tulpar_del)
 endif()

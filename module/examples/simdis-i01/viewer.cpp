@@ -4,6 +4,7 @@
 
 #include "tulpar-i02-request.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <iomanip>
@@ -12,6 +13,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -176,8 +178,39 @@ int runViewer(const Snapshots& snapshots, bool ns3Run)
     return 0;
 }
 
+/// Visible area of the live view in bridge coordinates.
+struct LiveView
+{
+    double xMin;  ///< Left edge
+    double yMin;  ///< Bottom edge
+    double xMax;  ///< Right edge
+    double yMax;  ///< Top edge
+    double scale; ///< Bridge units per window pixel
+};
+
+/**
+ * Fit the 800 x 600 pixel live window to the box from low to high (TULPAR-491). The box is
+ * centred inside pixel margins of 40 (left, bottom), 160 (right, for the labels) and 90 (top,
+ * for the heading); one bridge unit is never drawn larger than one pixel.
+ *
+ * @param low lower corner of every position received
+ * @param high upper corner of every position received
+ * @return the visible area
+ */
+LiveView fitLiveView(const osg::Vec3d& low, const osg::Vec3d& high)
+{
+    const double width = high.x() - low.x();
+    const double height = high.y() - low.y();
+    const double scale = std::max({1.0, width / 600.0, height / 470.0});
+    const double xMin = low.x() - 40.0 * scale - (600.0 * scale - width) / 2.0;
+    const double yMin = low.y() - 40.0 * scale - (470.0 * scale - height) / 2.0;
+    return {xMin, yMin, xMin + 800.0 * scale, yMin + 600.0 * scale, scale};
+}
+
 // I-04 (TULPAR-131, RSD-SIM-03f): live frames from the display bridge over TCP (scripts/i04_relay.py).
 // A frame is the bridge's "tick label x y" rows of one tick; the viewer derives nothing from them.
+// The view grows to hold every position received so far, and markers, labels and the heading keep
+// their size on screen (TULPAR-491).
 int runLive(const std::string& host, const std::string& port, unsigned maxFrames)
 {
     WSADATA wsa;
@@ -218,8 +251,11 @@ int runLive(const std::string& host, const std::string& port, unsigned maxFrames
     camera->setClearColor(osg::Vec4(0.04f, 0.07f, 0.12f, 1.f));
     osg::ref_ptr<osg::Group> scene = new osg::Group;
     scene->getOrCreateStateSet()->setMode(GL_LIGHTING, osg::StateAttribute::OFF);
-    osg::ref_ptr<osg::Geode> heading = new osg::Geode;
-    heading->addDrawable(makeLabel("NS-3 I-04 LIVE BRIDGE", osg::Vec3(24, 560, 0)));
+    osg::ref_ptr<osg::PositionAttitudeTransform> heading = new osg::PositionAttitudeTransform;
+    heading->setPosition(osg::Vec3d(24, 560, 0));
+    auto* headingText = new osg::Geode;
+    headingText->addDrawable(makeLabel("NS-3 I-04 LIVE BRIDGE", osg::Vec3()));
+    heading->addChild(headingText);
     scene->addChild(heading.get());
     mainView->setSceneData(scene.get());
     auto* window = dynamic_cast<osgViewer::GraphicsWindow*>(camera->getGraphicsContext());
@@ -239,8 +275,22 @@ int runLive(const std::string& host, const std::string& port, unsigned maxFrames
     std::map<std::string, osg::ref_ptr<osgText::Text>> labels;
     std::string currentTick;
     std::vector<std::pair<std::string, osg::Vec3d>> current;
+    std::optional<std::pair<osg::Vec3d, osg::Vec3d>> bounds;
     unsigned applied = 0;
     auto apply = [&] {
+        for (const auto& [label, position] : current)
+        {
+            if (!bounds)
+                bounds.emplace(position, position);
+            auto& [low, high] = *bounds;
+            low = osg::Vec3d(std::min(low.x(), position.x()), std::min(low.y(), position.y()), 0.0);
+            high = osg::Vec3d(std::max(high.x(), position.x()), std::max(high.y(), position.y()), 0.0);
+        }
+        const LiveView view = fitLiveView(bounds->first, bounds->second);
+        camera->setProjectionMatrixAsOrtho(view.xMin, view.xMax, view.yMin, view.yMax, 1, 100);
+        const osg::Vec3d pixel(view.scale, view.scale, 1.0);
+        heading->setPosition(osg::Vec3d(view.xMin + 24.0 * view.scale, view.yMax - 40.0 * view.scale, 0.0));
+        heading->setScale(pixel);
         for (const auto& [label, position] : current)
         {
             if (!markers.count(label))
@@ -259,6 +309,8 @@ int runLive(const std::string& host, const std::string& port, unsigned maxFrames
             }
             markers.at(label)->setPosition(position);
         }
+        for (auto& entry : markers)
+            entry.second->setScale(pixel);
         const unsigned previous = frames->count;
         for (unsigned frame = 0; frame < 3 && !composite->done(); ++frame)
             viewer->frame();
@@ -271,6 +323,8 @@ int runLive(const std::string& host, const std::string& port, unsigned maxFrames
                       << labels.at(label)->getText().createUTF8EncodedString() << " x=" << rendered.x()
                       << " y=" << rendered.y() << '\n';
         }
+        std::cout << "live_view=" << currentTick << " x_min=" << view.xMin << " y_min=" << view.yMin
+                  << " x_max=" << view.xMax << " y_max=" << view.yMax << '\n';
         std::cout << "live_frame=" << currentTick << " rendered_frames=" << frames->count - previous
                   << std::endl;
         ++applied;
