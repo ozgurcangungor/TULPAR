@@ -43,13 +43,6 @@ def append(root, rel, text):
     path.write_text(path.read_text(encoding='utf-8') + text, encoding='utf-8')
 
 
-def replace(root, rel, old, new):
-    path = Path(root) / rel
-    content = path.read_text(encoding='utf-8')
-    assert old in content, (rel, old)
-    path.write_text(content.replace(old, new, 1), encoding='utf-8')
-
-
 def add_mesh_core_source(root, filename, separate_call=False):
     """Add a transport-dependent file with an arbitrary name to the mesh core target."""
     (root / 'module/agent/com' / filename).write_text('#include <ns3/socket.h>\n', encoding='utf-8')
@@ -60,6 +53,13 @@ def add_mesh_core_source(root, filename, separate_call=False):
         source = 'SOURCES ${TULPAR_DIR}/agent/com/tulpar-mesh-core.cc'
         replace(root, 'module/CMakeLists.txt', source,
                 source + f'\n          ${{TULPAR_DIR}}/agent/com/{filename}')
+
+
+def replace(root, rel, old, new):
+    path = Path(root) / rel
+    content = path.read_text(encoding='utf-8')
+    assert old in content, (rel, old)
+    path.write_text(content.replace(old, new, 1), encoding='utf-8')
 
 
 CASES = [
