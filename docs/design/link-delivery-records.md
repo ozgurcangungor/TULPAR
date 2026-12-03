@@ -17,7 +17,7 @@ The signed I2 report uses the common header's origin as the measuring node.
 | Field | Body bytes | Type, unit and accepted range | Source or proposal | Alternative |
 |---|---:|---|---|---|
 | Neighbor | 8 | Vehicle NodeId, distinct from the measuring node | Encodings §3 and Table C.2. | A roster index changes the common identity representation. |
-| Measurement window | 4 | Common Window, u32 index of the 10 s measurement window, no later than the envelope window | **Proposal.** RSD-NET-02a supplies the measurement period. Keep the measurement window distinct so delayed publication retains its observation interval. | Deriving it from the envelope prevents later publication of an earlier window. |
+| Measurement window | 4 | u32 index, 0–2^32−1, of a 10 s interval from mission start | **Proposal.** RSD-NET-02a supplies the period. Compare the end of the measurement interval with the start of the envelope window in mission time, after checked conversion. It must end by that start. The two window indices use their own durations. | Deriving it from the envelope prevents later publication of an earlier window. |
 | Frames sent and received | 16 | Four u32 frame counts ordered origin→neighbor TX, origin→neighbor RX, neighbor→origin TX, neighbor→origin RX. Each is 0–4,294,967,295. | **Proposal.** Table C.2 has both directions. Count distinct eligible transmissions in the same window and their successful receptions in that cohort. RX ≤ TX in each direction. Publish only known counts and reject overflow. | u16 can overflow at high frame rates. |
 | ETX pair | 4 | Two u16 Q8.8 Etx values in the same direction order. Encoded 256–65,535, equivalent to 1–255.99609375 transmissions. | Encodings §3 with saturation at the upper bound. **Proposal.** When there were no successful receptions in a direction, use the saturated value and retain the underlying counts. | A second ETX scale would diverge from LSA. |
 | Mean SNR of inbound frames | 1 or 3 | K8 presence flag u8, then u16 centidecibels with bias 32,768 when present. Decode (q−32,768)/100 dB, range −327.68 to +327.67 dB. | **Proposal.** Flag 0 means no sample and carries zero value bytes. Flag 1 carries the quantized mean in dB of the inbound samples. Round and saturate under K3–K4. | A reserved numeric sentinel would remove a valid code and depart from K8. |
@@ -40,7 +40,7 @@ The body is 75+8×n B. The path prefix before the receiving pointer identifies p
 
 ## First-hop receipt
 
-The first forwarder signs the receipt for the copy received from the source. For RSD-SEC-05b, the consumer binds the origin, source, flow, sequence and attempt to the expected route. It checks that the receipt origin is route[0] for that exact attempt before using the hash to clear the source.
+The first forwarder signs the receipt for the copy received from the source. A direct delivery has no forwarder. For RSD-SEC-05b, the consumer binds the origin, source, flow, sequence and attempt to the expected route. It checks that the receipt origin is route[0] for that exact attempt before using the hash to clear the source.
 
 | Field | Body bytes | Type, unit and accepted range | Source or proposal | Alternative |
 |---|---:|---|---|---|
