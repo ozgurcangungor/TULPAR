@@ -1,0 +1,74 @@
+live connected 127.0.0.1:47101
+live tick=12 label=node-a x=1030 y=475
+live tick=12 label=node-b x=0 y=820
+live_view=12 x_min=-68.666666666666657 y_min=175.41666666666674 x_max=1304.6666666666665 y_max=1205.4166666666667
+live_frame=12 rendered_frames=3
+live tick=13 label=node-a x=1105 y=500
+live tick=13 label=node-b x=-35 y=860
+live_view=13 x_min=-111 y_min=145 x_max=1409 y_max=1285
+live_frame=13 rendered_frames=3
+live tick=14 label=node-a x=1180 y=525
+live tick=14 label=node-b x=-70 y=900
+live_view=14 x_min=-153.33333333333334 y_min=114.58333333333326 x_max=1513.3333333333335 y_max=1364.5833333333333
+live_frame=14 rendered_frames=3
+live tick=15 label=node-a x=1255 y=550
+live tick=15 label=node-b x=-105 y=940
+live_view=15 x_min=-195.66666666666666 y_min=84.166666666666742 x_max=1617.6666666666665 y_max=1444.1666666666667
+live_frame=15 rendered_frames=3
+live tick=16 label=node-a x=1330 y=575
+live tick=16 label=node-b x=-140 y=980
+live_view=16 x_min=-238 y_min=53.75 x_max=1722.0000000000002 y_max=1523.75
+live_frame=16 rendered_frames=3
+live tick=17 label=node-a x=1405 y=600
+live tick=17 label=node-b x=-175 y=1020
+live_view=17 x_min=-280.33333333333331 y_min=23.333333333333314 x_max=1826.3333333333333 y_max=1603.3333333333333
+live_frame=17 rendered_frames=3
+live tick=18 label=node-a x=1480 y=625
+live tick=18 label=node-b x=-210 y=1060
+live_view=18 x_min=-322.6666666666668 y_min=-7.0833333333334281 x_max=1930.6666666666667 y_max=1682.9166666666667
+live_frame=18 rendered_frames=3
+live tick=19 label=node-a x=1555 y=650
+live tick=19 label=node-b x=-245 y=1100
+live_view=19 x_min=-365 y_min=-37.5 x_max=2035 y_max=1762.5
+live_frame=19 rendered_frames=3
+live tick=20 label=node-a x=1630 y=675
+live tick=20 label=node-b x=-280 y=1140
+live_view=20 x_min=-407.3333333333332 y_min=-67.916666666666572 x_max=2139.3333333333335 y_max=1842.0833333333333
+live_frame=20 rendered_frames=3
+live tick=21 label=node-a x=1705 y=700
+live tick=21 label=node-b x=-315 y=1180
+live_view=21 x_min=-449.66666666666663 y_min=-98.333333333333258 x_max=2243.666666666667 y_max=1921.6666666666667
+live_frame=21 rendered_frames=3
+live tick=22 label=node-a x=1780 y=725
+live tick=22 label=node-b x=-350 y=1220
+live_view=22 x_min=-492 y_min=-128.75 x_max=2348 y_max=2001.25
+live_frame=22 rendered_frames=3
+live tick=23 label=node-a x=1855 y=750
+live tick=23 label=node-b x=-385 y=1260
+live_view=23 x_min=-534.33333333333337 y_min=-159.16666666666674 x_max=2452.333333333333 y_max=2080.833333333333
+live_frame=23 rendered_frames=3
+live tick=24 label=node-a x=1930 y=775
+live tick=24 label=node-b x=-420 y=1300
+live_view=24 x_min=-576.66666666666663 y_min=-189.58333333333326 x_max=2556.6666666666665 y_max=2160.416666666667
+live_frame=24 rendered_frames=3
+live tick=25 label=node-a x=2005 y=800
+live tick=25 label=node-b x=-455 y=1340
+live_view=25 x_min=-619 y_min=-219.99999999999989 x_max=2660.9999999999995 y_max=2240
+live_frame=25 rendered_frames=3
+live tick=26 label=node-a x=2080 y=825
+live tick=26 label=node-b x=-490 y=1380
+live_view=26 x_min=-661.33333333333326 y_min=-250.41666666666657 x_max=2765.333333333333 y_max=2319.5833333333335
+live_frame=26 rendered_frames=3
+live tick=27 label=node-a x=2155 y=850
+live tick=27 label=node-b x=-525 y=1420
+live_view=27 x_min=-703.66666666666674 y_min=-280.83333333333343 x_max=2869.666666666667 y_max=2399.1666666666665
+live_frame=27 rendered_frames=3
+live tick=28 label=node-a x=2230 y=875
+live tick=28 label=node-b x=-560 y=1460
+live_view=28 x_min=-746 y_min=-311.25 x_max=2974.0000000000005 y_max=2478.75
+live_frame=28 rendered_frames=3
+live tick=29 label=node-a x=2305 y=900
+live tick=29 label=node-b x=-595 y=1500
+live_view=29 x_min=-788.33333333333326 y_min=-341.66666666666657 x_max=3078.333333333333 y_max=2558.3333333333335
+live_frame=29 rendered_frames=3
+live frames=18 end=closed rendered_frames=634
