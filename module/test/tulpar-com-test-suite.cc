@@ -62,6 +62,67 @@ class TulparConfirmedLinkTestCase : public TestCase
     }
 };
 
+/** Checks reachability through a relay while both hops have fresh reciprocal claims. */
+class TulparConfirmedPathTestCase : public TestCase
+{
+  public:
+    TulparConfirmedPathTestCase()
+        : TestCase("RSD-NET-02b mesh paths use only fresh reciprocal links")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        using namespace std::chrono_literals;
+        MeshCore mesh(0);
+        const MeshCore::LinkStateOrigin source{1};
+        const MeshCore::LinkStateOrigin relay{2};
+        const MeshCore::LinkStateOrigin destination{3};
+
+        NS_TEST_ASSERT_MSG_EQ(mesh.RecordVerifiedLinkState(source, 1, {{relay, 30ns}}),
+                              true,
+                              "Source advertisement was rejected");
+        NS_TEST_ASSERT_MSG_EQ(
+            mesh.RecordVerifiedLinkState(relay, 1, {{source, 30ns}, {destination, 30ns}}),
+            true,
+            "Relay advertisement was rejected");
+        NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedPath(source, destination, 1ns),
+                              false,
+                              "A destination with no advertisement was reachable");
+
+        NS_TEST_ASSERT_MSG_EQ(mesh.RecordVerifiedLinkState(destination, 1, {}),
+                              true,
+                              "Empty destination advertisement was rejected");
+        NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedPath(source, destination, 1ns),
+                              false,
+                              "A one-sided final hop admitted a path");
+
+        NS_TEST_ASSERT_MSG_EQ(mesh.RecordVerifiedLinkState(destination, 2, {{relay, 10ns}}),
+                              true,
+                              "Destination confirmation was rejected");
+        NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedLink(source, destination, 9ns),
+                              false,
+                              "The indirect path created a direct edge");
+        NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedPath(source, destination, 9ns),
+                              true,
+                              "Two confirmed hops did not admit a path");
+        NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedPath(destination, source, 9ns),
+                              true,
+                              "A confirmed path was available in only one direction");
+        NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedPath(source, destination, 10ns),
+                              false,
+                              "The path survived expiry of the final hop");
+
+        NS_TEST_ASSERT_MSG_EQ(mesh.RecordVerifiedLinkState(destination, 3, {{relay, 30ns}}),
+                              true,
+                              "Refreshed destination confirmation was rejected");
+        NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedPath(source, destination, 11ns),
+                              true,
+                              "The refreshed link did not restore the path");
+    }
+};
+
 /** Rejects replayed and out-of-order link-state advertisements per origin. */
 class TulparLinkStateSequenceTestCase : public TestCase
 {
@@ -107,6 +168,7 @@ class TulparComTestSuite : public TestSuite
         : TestSuite("tulpar-com", Type::UNIT)
     {
         AddTestCase(new TulparConfirmedLinkTestCase, Duration::QUICK);
+        AddTestCase(new TulparConfirmedPathTestCase, Duration::QUICK);
         AddTestCase(new TulparLinkStateSequenceTestCase, Duration::QUICK);
     }
 };

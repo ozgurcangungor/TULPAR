@@ -68,6 +68,17 @@ class MeshCore
                           const LinkStateOrigin& second,
                           LinkStateTime now) const;
 
+    /**
+     * Check mesh reachability using only edges admitted to the Network Graph (RSD-NET-02b).
+     * @param source Source certificate identifier
+     * @param destination Destination certificate identifier
+     * @param now Current simulation time
+     * @return True if one or more confirmed links connect the distinct endpoints
+     */
+    bool HasConfirmedPath(const LinkStateOrigin& source,
+                          const LinkStateOrigin& destination,
+                          LinkStateTime now) const;
+
   private:
     struct LinkState
     {

@@ -5,6 +5,8 @@
  */
 #include "tulpar-mesh-core.h"
 
+#include <deque>
+#include <set>
 #include <utility>
 
 namespace ns3::tulpar
@@ -70,6 +72,41 @@ MeshCore::HasConfirmedLink(const LinkStateOrigin& first,
 {
     return first != second && HasFreshNeighbor(first, second, now) &&
            HasFreshNeighbor(second, first, now);
+}
+
+bool
+MeshCore::HasConfirmedPath(const LinkStateOrigin& source,
+                           const LinkStateOrigin& destination,
+                           LinkStateTime now) const
+{
+    if (source == destination || !m_linkState.contains(source) ||
+        !m_linkState.contains(destination))
+    {
+        return false;
+    }
+
+    std::deque<LinkStateOrigin> pending{source};
+    std::set<LinkStateOrigin> visited{source};
+    while (!pending.empty())
+    {
+        const auto current = pending.front();
+        pending.pop_front();
+        for (const auto& claim : m_linkState.at(current).neighbors)
+        {
+            const auto& neighbor = claim.first;
+            if (visited.contains(neighbor) || !HasConfirmedLink(current, neighbor, now))
+            {
+                continue;
+            }
+            if (neighbor == destination)
+            {
+                return true;
+            }
+            visited.insert(neighbor);
+            pending.push_back(neighbor);
+        }
+    }
+    return false;
 }
 
 bool
