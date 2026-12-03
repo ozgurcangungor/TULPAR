@@ -1,0 +1,22 @@
+live connected 127.0.0.1:47101
+live tick=0 label=node-a x=130 y=175
+live tick=0 label=node-b x=420 y=340
+live_view=0 x_min=-65 y_min=-17.5 x_max=735 y_max=582.5
+live_frame=0 rendered_frames=4
+live tick=1 label=node-a x=205 y=200
+live tick=1 label=node-b x=385 y=380
+live_view=1 x_min=-65 y_min=2.5 x_max=735 y_max=602.5
+live_frame=1 rendered_frames=3
+live tick=2 label=node-a x=280 y=225
+live tick=2 label=node-b x=350 y=420
+live_view=2 x_min=-65 y_min=22.5 x_max=735 y_max=622.5
+live_frame=2 rendered_frames=3
+live tick=3 label=node-a x=355 y=250
+live tick=3 label=node-b x=315 y=460
+live_view=3 x_min=-65 y_min=42.5 x_max=735 y_max=642.5
+live_frame=3 rendered_frames=3
+live tick=4 label=node-a x=430 y=275
+live tick=4 label=node-b x=280 y=500
+live_view=4 x_min=-60 y_min=62.5 x_max=740 y_max=662.5
+live_frame=4 rendered_frames=3
+live frames=5 end=limit rendered_frames=122
