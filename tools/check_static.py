@@ -6,6 +6,7 @@
 Checks, with the requirement each one serves:
   harness     MD9 / RSD-SIM-02a  no agent file includes a harness or ground-truth header
   module      RSD Table 4.25     a module includes only its own, common and M-CRY headers
+  delivery_boundary RSD-NET-03a no direct M-DEL dependency on M-EVS or M-SEC
   lsc         MD19               the LSC includes and links no other agent module
   wall_clock  RSD-SIM-01a        no wall-clock or unseeded random call in agent code
   cmake       all of the above   the static targets link only what the rules allow
@@ -77,6 +78,8 @@ class Checker:
             return 'lsc'
         if src_part == 'sec' and dst_part == 'mis':
             return 'sec_motion'
+        if src_part == 'del' and dst_part in ('evs', 'sec'):
+            return 'delivery_boundary'
         return 'module'
 
     def check_file(self, path, part):
@@ -121,7 +124,7 @@ class Checker:
 
     def check_bridge(self):
         """RSD-SIM-03c/d: bridge schema headers depend on the standard library only."""
-        bridge = self.root / 'module/examples/simdis-i01/bridge'
+        bridge = self.root / self.rules['bridge']['dir']
         for path in sorted(bridge.rglob('*')):
             if path.suffix not in SOURCE_SUFFIXES:
                 continue
@@ -134,11 +137,13 @@ class Checker:
                               f'bridge includes {name}')
 
     def check_viewer(self):
-        """Keep agent and simulator interfaces out of the display-only viewer."""
-        module = self.root / 'module'
-        viewer = module / 'examples/simdis-i01'
+        """RSD-SIM-03a: keep agent and simulator interfaces out of the display-only viewer."""
+        rule = self.rules['viewer']
+        module = (self.root / rule['project_root']).resolve()
+        viewer = (self.root / rule['dir']).resolve()
+        excluded = [(self.root / d).resolve() for d in rule['exclude_dirs']]
         for path in sorted(viewer.rglob('*')):
-            if path.suffix not in SOURCE_SUFFIXES or viewer / 'bridge' in path.parents:
+            if path.suffix not in SOURCE_SUFFIXES or any(d in path.resolve().parents for d in excluded):
                 continue
             code = strip_comments(path.read_text(encoding='utf-8'))
             for match in INCLUDE.finditer(code):
@@ -146,7 +151,8 @@ class Checker:
                 header = Path(name)
                 candidate = (path.parent / header).resolve()
                 outside_viewer = candidate.is_relative_to(module) and not candidate.is_relative_to(viewer)
-                if 'ns3' in header.parts or header.name in self.headers or outside_viewer:
+                if any(part in header.parts for part in rule['forbidden_path_parts']) \
+                        or header.name in self.headers or outside_viewer:
                     line = code.count('\n', 0, match.start()) + 1
                     self.fail('viewer', f'{path.relative_to(self.root)}:{line}',
                               f'RSD-SIM-03a: viewer includes {name}')
@@ -499,6 +505,8 @@ def main():
     args = ap.parse_args()
     root = Path(args.root).resolve()
     rules = json.loads(Path(args.rules or root / 'tools' / 'deps_rules.json').read_text(encoding='utf-8'))
+    rule_ids = {**rules['rule_ids'],
+                'delivery_boundary': 'RSD-NET-03a: M-DEL has no direct dependency on M-EVS or M-SEC'}
     c = Checker(root, rules)
     n = c.check_sources()
     declared = c.check_cmake()
@@ -507,13 +515,11 @@ def main():
     print(f'check_static: {n} source files, {len(declared)} static targets')
     if c.violations:
         for rule, where, message in c.violations:
-            print(f'FAIL [{rule}] {rules["rule_ids"].get(rule, rule)} :: {where}: {message}')
+            print(f'FAIL [{rule}] {rule_ids.get(rule, rule)} :: {where}: {message}')
         print(f'check_static: {len(c.violations)} violation(s)')
         return 1
-    for rule, text in rules['rule_ids'].items():
+    for rule, text in rule_ids.items():
         print(f'PASS [{rule}] {text}')
-    print('PASS [bridge] RSD-SIM-03c / RSD-SIM-03d: the bridge has no project dependencies')
-    print('PASS [viewer] RSD-SIM-03a: the viewer includes no agent or simulator interfaces')
     return 0
 
 

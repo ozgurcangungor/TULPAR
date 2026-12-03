@@ -72,7 +72,20 @@
     "routing": "RSD-NET-01a: overlay frames go through UDP sockets and no ns-3 routing protocol is installed",
     "crypto": "RSD-CRY-01e: Botan 3.13.0 is built from third_party and linked into the simulation only through the M-CRY crypto core, which alone includes it",
     "crypto_rng": "RSD-SIM-01c: the vendored Botan contains no generator that seeds itself",
+    "bridge": "RSD-SIM-03c / RSD-SIM-03d: the bridge has no project dependencies",
+    "viewer": "RSD-SIM-03a: the viewer includes no agent or simulator interfaces",
     "lsc_disable": "RSD-SAF-01b: other modules reach the LSC only through I14, I17 and I22 (RSD Table 4.25), so no interface from M-SEC or M-MIS can disable the LSC"
+  },
+  "bridge": {
+    "description": "RSD-SIM-03c and RSD-SIM-03d: the bridge message schema carries display events and allow-listed test requests only, and has no reference to agent classes. Every bridge source includes only standard-library headers: an angle-bracket include without a path that names no project header.",
+    "dir": "module/examples/simdis-i01/bridge"
+  },
+  "viewer": {
+    "description": "RSD-SIM-03a: the viewer derives no state from simulation interfaces. A viewer source outside the bridge includes no ns-3 header, no project header and no file under project_root outside its own tree.",
+    "dir": "module/examples/simdis-i01",
+    "exclude_dirs": ["module/examples/simdis-i01/bridge"],
+    "project_root": "module",
+    "forbidden_path_parts": ["ns3"]
   },
   "lsc_reach": {
     "description": "RSD-SAF-01b and RSD Table 4.25. The interfaces that touch M-LSC are I14 (M-MIS -> M-LSC, waypoint), I17 (M-LSC -> M-MIS, local reply) and I22 (M-MIS -> M-LSC, heartbeat). Only the agent root holds the LSC. The root calls on the LSC only the members listed under these interfaces and under code_members, and starts and stops it only together with every other module, through module_list inside lifecycle_functions. A member name is added under its interface when that interface type exists (TULPAR-488); adding a name relaxes this rule.",

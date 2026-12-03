@@ -1,3 +1,7 @@
+// Winsock before any header that may include windows.h.
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
 #include "tulpar-i02-request.h"
 
 #include <chrono>
@@ -13,6 +17,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <osg/Geode>
 #include <osg/PositionAttitudeTransform>
@@ -22,6 +27,7 @@
 #include <simCore/Common/Version.h>
 #include <simVis/View.h>
 #include <simVis/Viewer.h>
+
 
 using Positions = std::map<std::string, osg::Vec3d>;
 using Snapshots = std::map<unsigned, Positions>;
@@ -170,6 +176,153 @@ int runViewer(const Snapshots& snapshots, bool ns3Run)
     return 0;
 }
 
+// I-04 (TULPAR-131, RSD-SIM-03f): live frames from the display bridge over TCP (scripts/i04_relay.py).
+// A frame is the bridge's "tick label x y" rows of one tick; the viewer derives nothing from them.
+int runLive(const std::string& host, const std::string& port, unsigned maxFrames)
+{
+    WSADATA wsa;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0)
+        throw std::runtime_error("WSAStartup failed");
+    addrinfo hints{};
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    addrinfo* address = nullptr;
+    if (getaddrinfo(host.c_str(), port.c_str(), &hints, &address) != 0)
+        throw std::runtime_error("Cannot resolve " + host + ":" + port);
+    SOCKET link = INVALID_SOCKET;
+    for (int attempt = 0; attempt < 50 && link == INVALID_SOCKET; ++attempt)
+    {
+        link = socket(address->ai_family, address->ai_socktype, address->ai_protocol);
+        if (link != INVALID_SOCKET && connect(link, address->ai_addr, int(address->ai_addrlen)) != 0)
+        {
+            closesocket(link);
+            link = INVALID_SOCKET;
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        }
+    }
+    freeaddrinfo(address);
+    if (link == INVALID_SOCKET)
+        throw std::runtime_error("Cannot connect to the display bridge relay " + host + ":" + port);
+
+    simCore::checkVersionThrow();
+    osg::ref_ptr<simVis::Viewer> viewer =
+        new simVis::Viewer(simVis::Viewer::WINDOWED, 100, 100, 800, 600);
+    auto* composite = viewer->getViewer();
+    composite->setThreadingModel(osgViewer::ViewerBase::SingleThreaded);
+    auto* mainView = viewer->getMainView();
+    mainView->setCameraManipulator(nullptr);
+    auto* camera = mainView->getCamera();
+    camera->setProjectionMatrixAsOrtho(0, 800, 0, 600, 1, 100);
+    camera->setViewMatrixAsLookAt(osg::Vec3(0, 0, 50), osg::Vec3(0, 0, 0), osg::Vec3(0, 1, 0));
+    camera->setComputeNearFarMode(osg::CullSettings::DO_NOT_COMPUTE_NEAR_FAR);
+    camera->setClearColor(osg::Vec4(0.04f, 0.07f, 0.12f, 1.f));
+    osg::ref_ptr<osg::Group> scene = new osg::Group;
+    scene->getOrCreateStateSet()->setMode(GL_LIGHTING, osg::StateAttribute::OFF);
+    osg::ref_ptr<osg::Geode> heading = new osg::Geode;
+    heading->addDrawable(makeLabel("NS-3 I-04 LIVE BRIDGE", osg::Vec3(24, 560, 0)));
+    scene->addChild(heading.get());
+    mainView->setSceneData(scene.get());
+    auto* window = dynamic_cast<osgViewer::GraphicsWindow*>(camera->getGraphicsContext());
+    if (window == nullptr)
+        throw std::runtime_error("No native graphics window");
+    window->setWindowName("Tulpar I-04 - live display bridge");
+    osg::ref_ptr<FrameCounter> frames = new FrameCounter;
+    camera->setFinalDrawCallback(frames.get());
+    composite->realize();
+    if (!window->isRealized())
+        throw std::runtime_error("OpenGL window failed to initialize");
+
+    std::cout.imbue(std::locale::classic());
+    std::cout << std::setprecision(std::numeric_limits<double>::max_digits10);
+    std::cout << "live connected " << host << ':' << port << std::endl;
+    std::map<std::string, osg::ref_ptr<osg::PositionAttitudeTransform>> markers;
+    std::map<std::string, osg::ref_ptr<osgText::Text>> labels;
+    std::string currentTick;
+    std::vector<std::pair<std::string, osg::Vec3d>> current;
+    unsigned applied = 0;
+    auto apply = [&] {
+        for (const auto& [label, position] : current)
+        {
+            if (!markers.count(label))
+            {
+                auto* transform = new osg::PositionAttitudeTransform;
+                auto* geode = new osg::Geode;
+                auto* marker = new osg::ShapeDrawable(new osg::Sphere(osg::Vec3(), 9.f));
+                marker->setColor(osg::Vec4(0.1f, 0.75f, 0.85f, 1.f));
+                geode->addDrawable(marker);
+                auto* text = makeLabel(label, osg::Vec3(18, 0, 0));
+                geode->addDrawable(text);
+                transform->addChild(geode);
+                scene->addChild(transform);
+                markers.emplace(label, transform);
+                labels.emplace(label, text);
+            }
+            markers.at(label)->setPosition(position);
+        }
+        const unsigned previous = frames->count;
+        for (unsigned frame = 0; frame < 3 && !composite->done(); ++frame)
+            viewer->frame();
+        if (frames->count == previous)
+            throw std::runtime_error("Live frame did not render");
+        for (const auto& [label, position] : current)
+        {
+            const auto& rendered = markers.at(label)->getPosition();
+            std::cout << "live tick=" << currentTick << " label="
+                      << labels.at(label)->getText().createUTF8EncodedString() << " x=" << rendered.x()
+                      << " y=" << rendered.y() << '\n';
+        }
+        std::cout << "live_frame=" << currentTick << " rendered_frames=" << frames->count - previous
+                  << std::endl;
+        ++applied;
+        current.clear();
+    };
+
+    std::string buffer;
+    bool closed = false;
+    while (!closed && !(maxFrames > 0 && applied >= maxFrames) && !composite->done())
+    {
+        fd_set readable;
+        FD_ZERO(&readable);
+        FD_SET(link, &readable);
+        timeval wait{0, 16000};
+        if (select(0, &readable, nullptr, nullptr, &wait) > 0)
+        {
+            char data[4096];
+            const int received = recv(link, data, sizeof(data), 0);
+            if (received <= 0)
+                closed = true;
+            else
+                buffer.append(data, received);
+        }
+        for (auto end = buffer.find('\n'); end != std::string::npos; end = buffer.find('\n'))
+        {
+            std::istringstream row(buffer.substr(0, end));
+            buffer.erase(0, end + 1);
+            row.imbue(std::locale::classic());
+            std::string tick, label;
+            double x, y;
+            if (!(row >> tick >> label >> x >> y))
+                throw std::runtime_error("Invalid live row");
+            if (!current.empty() && tick != currentTick)
+            {
+                apply();
+                if (maxFrames > 0 && applied >= maxFrames)
+                    break;
+            }
+            currentTick = tick;
+            current.emplace_back(label, osg::Vec3d(x, y, 0.0));
+        }
+        viewer->frame();
+    }
+    if (closed && !current.empty())
+        apply();
+    closesocket(link);
+    WSACleanup();
+    std::cout << "live frames=" << applied << " end=" << (closed ? "closed" : "limit")
+              << " rendered_frames=" << frames->count << std::endl;
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
     if (argc == 4 && std::string_view(argv[1]) == "--request-pause")
@@ -186,11 +339,24 @@ int main(int argc, char** argv)
         }
     }
 
+    if (argc == 5 && std::string_view(argv[1]) == "--live")
+    {
+        try
+        {
+            return runLive(argv[2], argv[3], static_cast<unsigned>(std::stoul(argv[4])));
+        }
+        catch (const std::exception& error)
+        {
+            std::cerr << error.what() << '\n';
+            return 1;
+        }
+    }
     const bool ns3Run = argc == 3 && std::string(argv[1]) == "--ns3-run";
     if (argc != 2 && !ns3Run)
     {
         std::cerr << "Usage: tulpar_viewer_prototype [--ns3-run] POSITION_FILE\n"
-                     "       tulpar_viewer_prototype --request-pause REQUEST_FILE REQUEST_ID\n";
+                     "       tulpar_viewer_prototype --request-pause REQUEST_FILE REQUEST_ID\n"
+                     "       tulpar_viewer_prototype --live HOST PORT MAX_FRAMES\n";
         return 2;
     }
     try
