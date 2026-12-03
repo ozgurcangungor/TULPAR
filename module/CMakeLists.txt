@@ -57,6 +57,7 @@ tulpar_static_target(tulpar_cry
 # RSD-NET-01a: the mesh core builds without its ns-3 UDP adapter.
 tulpar_static_target(tulpar_mesh_core
   SOURCES ${TULPAR_DIR}/agent/com/tulpar-mesh-core.cc
+          ${TULPAR_DIR}/agent/com/tulpar-mesh-core.h
   INCLUDE ${TULPAR_DIR}/agent/com
 )
 

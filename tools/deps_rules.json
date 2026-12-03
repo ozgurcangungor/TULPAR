@@ -69,6 +69,7 @@
     "module": "RSD Table 4.25: modules exchange data only through the agent root's wiring and M-CRY services",
     "wall_clock": "RSD-SIM-01a: no wall-clock call is reachable from agent code",
     "mesh_core": "RSD-NET-01a: the mesh core target has no transport dependencies",
+    "delivery_boundary": "RSD-NET-03a: M-DEL has no direct dependency on M-EVS or M-SEC",
     "routing": "RSD-NET-01a: overlay frames go through UDP sockets and no ns-3 routing protocol is installed",
     "crypto": "RSD-CRY-01e: Botan 3.13.0 is built from third_party and linked into the simulation only through the M-CRY crypto core, which alone includes it",
     "crypto_rng": "RSD-SIM-01c: the vendored Botan contains no generator that seeds itself",
