@@ -43,6 +43,18 @@ def append(root, rel, text):
     path.write_text(path.read_text(encoding='utf-8') + text, encoding='utf-8')
 
 
+def add_mesh_core_source(root, filename, separate_call=False):
+    """Add a transport-dependent file with an arbitrary name to the mesh core target."""
+    (root / 'module/agent/com' / filename).write_text('#include <ns3/socket.h>\n', encoding='utf-8')
+    if separate_call:
+        append(root, 'module/CMakeLists.txt',
+               f'\ntarget_sources (tulpar_mesh_core PRIVATE ${{TULPAR_DIR}}/agent/com/{filename})\n')
+    else:
+        source = 'SOURCES ${TULPAR_DIR}/agent/com/tulpar-mesh-core.cc'
+        replace(root, 'module/CMakeLists.txt', source,
+                source + f'\n          ${{TULPAR_DIR}}/agent/com/{filename}')
+
+
 def replace(root, rel, old, new):
     path = Path(root) / rel
     content = path.read_text(encoding='utf-8')
@@ -77,8 +89,14 @@ CASES = [
      lambda r: append(r, 'module/agent/lsc/tulpar-lsc.cc', '\n#include "tulpar-cry.h"\n')),
     ('security includes mission (MD5)', 'sec_motion',
      lambda r: append(r, 'module/agent/sec/tulpar-sec.cc', '\n#include "tulpar-mis.h"\n')),
-    ('delivery includes the evidence store (Table 4.25, MD1)', 'module',
+    ('delivery includes the evidence store (RSD-NET-03a)', 'delivery_boundary',
      lambda r: append(r, 'module/agent/del/tulpar-del.cc', '\n#include "tulpar-evs.h"\n')),
+    ('delivery target links the evidence store (RSD-NET-03a)', 'delivery_boundary',
+     lambda r: append(r, 'module/CMakeLists.txt',
+                      '\ntarget_link_libraries(tulpar_del PRIVATE tulpar_evs)\n')),
+    ('delivery target links distributed security (RSD-NET-03a)', 'delivery_boundary',
+     lambda r: append(r, 'module/CMakeLists.txt',
+                      '\ntarget_link_libraries(tulpar_del PRIVATE tulpar_sec)\n')),
     ('agent reads the wall clock (RSD-SIM-01a)', 'wall_clock',
      lambda r: append(r, 'module/agent/com/tulpar-com.cc',
                       '\nstatic auto t0 = std::chrono::system_clock::now();\n')),
@@ -94,6 +112,10 @@ CASES = [
                        'INCLUDE ${TULPAR_DIR}/agent/cry\n  DEPS tulpar_common ${libtulpar}')),
     ('mesh core includes an ns-3 socket (RSD-NET-01a)', 'mesh_core',
      lambda r: append(r, 'module/agent/com/tulpar-mesh-core.cc', '\n#include "ns3/socket.h"\n')),
+    ('mesh core companion source includes a socket (RSD-NET-01a)', 'mesh_core',
+     lambda r: add_mesh_core_source(r, 'neighbor-cache.cc')),
+    ('mesh core header added with target_sources includes a socket (RSD-NET-01a)', 'mesh_core',
+     lambda r: add_mesh_core_source(r, 'route-cache.h', separate_call=True)),
     ('mesh core links its UDP adapter (RSD-NET-01a)', 'mesh_core',
      lambda r: replace(r, 'module/CMakeLists.txt',
                        'INCLUDE ${TULPAR_DIR}/agent/com\n)',

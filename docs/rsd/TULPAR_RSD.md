@@ -97,11 +97,20 @@ The architecture fixes the mechanisms: the agent and its modules, the record and
 | Element | Set by the mission configuration | Reference configuration |
 |---|---|---|
 | Vehicles | Number of UAVs and USVs and the sensor model each carries, up to 20 nodes in total | Twelve UAVs and seven USVs with EO-X, IR-Y and radar-Z profiles |
-| Groups | Group membership, with all three root classes in every group (RSD-ORG-01b) | Groups A, B and C (Fig. 1.1) |
+| Groups | Group membership, with all three root classes in every group (RSD-ORG-01b) | Groups A, B and C (reference fleet below) |
 | Command ship | Present or absent | Optional; the 20-node budgets include it |
-| Area and mission | Operating area and obstacles, sectors and mission length | The waters around Marmara Island; three sectors; 30 minutes |
+| Area and mission | Operating area and obstacles, sectors and mission length | The waters around Marmara Island; three sectors; 30 minutes (reference area below) |
 | Supervision | Designated gateways and backhaul profiles | USV-1, USV-3 and USV-6 |
 | Parameters | Thresholds, timers and weights | The initial values stated with the requirements |
+
+**Reference fleet.** Rank numbers are UAV-1 to UAV-12 = 1–12, USV-1 to USV-7 = 13–19 and the command ship = 20. Each vehicle's build follows its sensor profile (RSD-CMC-05b).
+
+- Group A, west and north-west of the island: UAV-1 and UAV-2 (EO-X), UAV-3 and UAV-4 (IR-Y), USV-1 and USV-2 (radar-Z).
+- Group B, north and north-east: UAV-5 and UAV-6 (EO-X), UAV-7 and UAV-8 (IR-Y), USV-3, USV-4 and USV-5 (radar-Z). Group B has a third USV because its sector holds the largest stretch of open water.
+- Group C, the south channel: UAV-9 and UAV-10 (EO-X), UAV-11 and UAV-12 (IR-Y), USV-6 and USV-7 (radar-Z).
+- Command ship, when present: west of the island, in no group and with no sensor counted in fusion.
+
+**Reference area.** Marmara Island measures about 17 km east to west and 10 km north to south. The operating area also contains the islands of Ekinlik, Avşa and Paşalimanı and the northern tip of the Kapıdağ Peninsula. The coastline comes from a public global land mask with 1 km resolution; in normal runs the simulator's channel geometry and the agents' shadow map are both derived from it (AS7), while the map-error runs of E10 change the agents' copy on purpose. The sector boundaries follow the group descriptions above.
 
 ## 1.5 Document conventions
 
@@ -281,7 +290,7 @@ Surveys describe the security problems of UAV networks and flying ad hoc network
 
 ## 2.3 Technical problems and constraints
 
-**Radio and channel.** In ns-3, a unicast frame's acknowledgment timeout has no propagation term. Unicast therefore fails beyond about 1.35 km, while the sea channel supports links of up to 32 km. Every overlay frame is consequently a MAC broadcast, and the overlay adds reliability where it is needed. One ML-DSA-87 signature (4627 bytes) does not fit the 2296-byte Wi-Fi MTU, so the overlay fragments messages itself. The radio's data rate, not its range, sets the evidence budget.
+**Radio and channel.** The sea channel is the two-ray ground model of ns-3 with the radio of the architecture: 2437 MHz, 30 dBm and 5 dBi antennas, with UAVs at 150 m and USV antennas at 8 m. A UAV reaches another UAV or a USV at up to about 32 km. Two USVs reach each other at up to about 15 km, because beyond about 6.5 km the signal between their low antennas falls with the fourth power of the distance. In ns-3, a unicast frame's acknowledgment timeout has no propagation term, and 802.11n in the 2.4 GHz band uses a 20 µs slot. Unicast therefore fails beyond about 3 km, while the sea channel supports links of up to 32 km. Every overlay frame is consequently a MAC broadcast, and the overlay adds reliability where it is needed. One ML-DSA-87 signature (4627 bytes) does not fit the 2296-byte Wi-Fi MTU, so the overlay fragments messages itself. The radio's data rate, not its range, sets the evidence budget.
 
 **Insider compromise.** A compromised vehicle behaves like an arbitrary (Byzantine) participant in the classical sense [57], within the limits below. It holds its valid keys through a signing oracle and controls its own software. It can:
 
@@ -491,7 +500,7 @@ All 308 atomic requirements are CORE baseline requirements. The 39 requirements 
 | ID | Requirement | Verification and acceptance |
 |---|---|---|
 | RSD-ORG-01 | @G Group composition (a–d). |  |
-| RSD-ORG-01a | The reference mission plan shall assign UAV-1 to UAV-12 and USV-1 to USV-7 to groups A, B and C as listed in Fig. 1.1. | **I.** The roster and mission plan of the reference configuration assign group A = {UAV-1 to UAV-4, USV-1, USV-2}, group B = {UAV-5 to UAV-8, USV-3 to USV-5} and group C = {UAV-9 to UAV-12, USV-6, USV-7}. Any other assignment fails. |
+| RSD-ORG-01a | The reference mission plan shall assign UAV-1 to UAV-12 and USV-1 to USV-7 to groups A, B and C as listed in Section 1.4 (reference fleet). | **I.** The roster and mission plan of the reference configuration assign group A = {UAV-1 to UAV-4, USV-1, USV-2}, group B = {UAV-5 to UAV-8, USV-3 to USV-5} and group C = {UAV-9 to UAV-12, USV-6, USV-7}. Any other assignment fails. |
 | RSD-ORG-01b | Each group of a mission plan shall include vehicles of all three root classes EO-X, IR-Y and radar-Z. | **I.** For each group, the sensor-profile fields of the roster list at least one vehicle with EO-X, one with IR-Y and one with radar-Z, and the three profiles have three different modalities. |
 | RSD-ORG-01c | The command ship shall belong to no group. | **I.** The command ship's roster entry has no group membership. |
 | RSD-ORG-01d | The command ship shall carry no sensor that is counted in fusion. | **I, T.** The command ship's roster entry has no sensor profile that fusion counts. Unit test: the observer and class counts of the evidence capacity regime exclude the command ship. |
@@ -719,7 +728,7 @@ The limitations of this section are LIM-01, LIM-02, LIM-13, LIM-15, LIM-17, LIM-
 |---|---|---|
 | RSD-NET-01 | @G Broadcast overlay over UDP (a–f). |  |
 | RSD-NET-01a | The mesh shall be implemented as an application-layer overlay over UDP, with its core (neighborhood, link-state processing, Network Graph, path computation and connectivity analysis) independent of the socket layer. | **S.** The agent sends every overlay frame through UDP sockets, and no ns-3 routing protocol is installed in TULPAR runs; the mesh core library builds without the socket adapter. |
-| RSD-NET-01b | Every overlay frame, including hop-addressed frames, shall be transmitted as a MAC broadcast. | **T.** PHY trace of a reference run: no unicast MAC data frame originates from an agent. Integration test with two nodes 32 km apart in open sea under the sea channel model: overlay frames are received. |
+| RSD-NET-01b | Every overlay frame, including hop-addressed frames, shall be transmitted as a MAC broadcast. | **T.** PHY trace of a reference run: no unicast MAC data frame originates from an agent. Integration test with a UAV at 150 m and a USV 32 km apart horizontally in open sea under the sea channel model: overlay frames are received. |
 | RSD-NET-01c | The data rate and the non-unicast rate of every agent's Wi-Fi station shall both be set to HtMcs0. | **I.** Station-manager configuration: DataMode = NonUnicastMode = HtMcs0. |
 | RSD-NET-01d | The receiving hop shall acknowledge each C1 and C2 frame with an overlay hop acknowledgment under the hop session. | **T.** Unit test: every received C1 and C2 frame produces one hop acknowledgment; telemetry, HELLO, digest and bundle frames produce none. |
 | RSD-NET-01e | A C1 or C2 frame whose hop acknowledgment has not arrived within 15 ms shall be retransmitted, up to three times per hop. | **T.** Unit test with suppressed acknowledgments: the frame is sent four times in total, 15 ms apart, and the hop is then declared failed. |
@@ -1472,7 +1481,7 @@ The requirements rest on the assumptions in Table 6.1. The design cannot prove t
 | AS5 | Loose clock synchronization at window level | Freshness, replay and geographic-leash checks give wrong results | Clock-skew runs (E12) |
 | AS6 | 802.11n ad hoc stands in for an S-band data link | Absolute delivery and delay do not represent a real radio | Relative comparisons only; slow-radio profile (E1) |
 | AS7 | Island shadow is binary line of sight, without diffraction | Observability and link expectations are wrong near the coast | Map-error runs (E10) |
-| AS8 | The maximum range comes from the propagation model; atmospheric ducting is excluded | The geographic leash records honest long links as impossible | Range-margin sweep (E8) |
+| AS8 | The maximum range comes from the propagation model and the receiver settings; the receiver noise figure of 6.5 dB is a calibration that gives links from a UAV the architecture's range of 32 km, not a measured value; atmospheric ducting is excluded | The geographic leash records honest long links as impossible | Range-margin sweep (E8) |
 | AS9 | The detection and false-alarm probabilities of the synthetic sensors equal what the agents believe | Status accuracy falls | Runs with deliberately wrong models (E5) |
 | AS10 | Root classes separate common causes correctly | Independence is over-counted | GNSS spoofing, fog, shared software fault (E9) |
 | AS11 | Association assigns two claims to the same contact correctly | False support or false contradiction | Close-contacts runs (E5) |
@@ -1603,13 +1612,13 @@ Table 6.5 lists the known limitations in condensed wording. This is the single p
 | LIM-05 | Colluding pair and wormhole | M16 records only; not attributed | E8 |
 | LIM-06 | Two colluders per scope (f = 2) | An honest vehicle can lose a scope temporarily, never be quarantined; the last-resort path limits the network damage | E7 |
 | LIM-07 | Collective-wide GNSS spoofing | Relative checks pass; authenticated GNSS is out of scope | E9 |
-| LIM-08 | The channel model is not a measured sea; evaporation ducting | Affects the M16 margin and repair predictions | E8, E10 |
+| LIM-08 | The channel model is a deterministic two-ray model, not a measured sea: no sea-surface roughness, fading or evaporation ducting | Affects the M16 margin and repair predictions | E8, E10 |
 | LIM-09 | Radio stand-in: 802.11n at 2.4 GHz for an S-band link | Relative results only | E1 |
 | LIM-10 | Binary shadow without diffraction | Wrong observability near the coast | E10 |
 | LIM-11 | Cryptographic processing times from a development machine | May not represent the vehicle processor | Micro-benchmark report |
 | LIM-12 | No forward secrecy for bundles encrypted to static keys | Old bundles are exposed if a key leaks | Future work |
 | LIM-13 | Evidence escape window | Bounded by contact opportunities | E3 |
-| LIM-14 | CSMA at long range | Propagation delay of up to about 12 slots at 32 km; carrier sense is late and collisions rise | E1 |
+| LIM-14 | CSMA at long range | Propagation delay of up to about 5 slots of 20 µs at 32 km; carrier sense is late and collisions rise | E1 |
 | LIM-15 | Merge storms after long partitions | Drain time of about 310 s after 600 s of partition in the worst case; proofs first | E4 |
 | LIM-16 | Dishonest bids within physical limits | Partly visible through M8 and M9 | E12 |
 | LIM-17 | Association errors | False support or false contradiction | E5 |

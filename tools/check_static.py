@@ -6,6 +6,7 @@
 Checks, with the requirement each one serves:
   harness     MD9 / RSD-SIM-02a  no agent file includes a harness or ground-truth header
   module      RSD Table 4.25     a module includes only its own, common and M-CRY headers
+  delivery_boundary RSD-NET-03a no direct M-DEL dependency on M-EVS or M-SEC
   lsc         MD19               the LSC includes and links no other agent module
   wall_clock  RSD-SIM-01a        no wall-clock or unseeded random call in agent code
   cmake       all of the above   the static targets link only what the rules allow
@@ -81,6 +82,8 @@ class Checker:
             return 'lsc'
         if src_part == 'sec' and dst_part == 'mis':
             return 'sec_motion'
+        if src_part == 'del' and dst_part in ('evs', 'sec'):
+            return 'delivery_boundary'
         return 'module'
 
     def check_file(self, path, part):
@@ -93,11 +96,6 @@ class Checker:
             delim, name = m.group(1), m.group(2)
             line = code.count('\n', 0, m.start()) + 1
             where = f'{rel}:{line}'
-            if path.stem == 'tulpar-mesh-core' and not (
-                (delim == '<' and '/' not in name and name not in self.headers)
-                or name == 'tulpar-mesh-core.h'
-            ):
-                self.fail('mesh_core', where, f'mesh core includes {name}')
             normalized_name = posixpath.normpath(name)
             if normalized_name.startswith('ns3/'):
                 if is_agent and normalized_name in self.rules['harness_ns3_headers']:
@@ -125,7 +123,7 @@ class Checker:
 
     def check_bridge(self):
         """RSD-SIM-03c/d: bridge schema headers depend on the standard library only."""
-        bridge = self.root / 'module/examples/simdis-i01/bridge'
+        bridge = self.root / self.rules['bridge']['dir']
         for path in sorted(bridge.rglob('*')):
             if path.suffix not in SOURCE_SUFFIXES:
                 continue
@@ -138,11 +136,13 @@ class Checker:
                               f'bridge includes {name}')
 
     def check_viewer(self):
-        """Keep agent and simulator interfaces out of the display-only viewer."""
-        module = self.root / 'module'
-        viewer = module / 'examples/simdis-i01'
+        """RSD-SIM-03a: keep agent and simulator interfaces out of the display-only viewer."""
+        rule = self.rules['viewer']
+        module = (self.root / rule['project_root']).resolve()
+        viewer = (self.root / rule['dir']).resolve()
+        excluded = [(self.root / d).resolve() for d in rule['exclude_dirs']]
         for path in sorted(viewer.rglob('*')):
-            if path.suffix not in SOURCE_SUFFIXES or viewer / 'bridge' in path.parents:
+            if path.suffix not in SOURCE_SUFFIXES or any(d in path.resolve().parents for d in excluded):
                 continue
             code = strip_comments(path.read_text(encoding='utf-8'))
             for match in INCLUDE.finditer(code):
@@ -150,13 +150,46 @@ class Checker:
                 header = Path(name)
                 candidate = (path.parent / header).resolve()
                 outside_viewer = candidate.is_relative_to(module) and not candidate.is_relative_to(viewer)
-                if 'ns3' in header.parts or header.name in self.headers or outside_viewer:
+                if any(part in header.parts for part in rule['forbidden_path_parts']) \
+                        or header.name in self.headers or outside_viewer:
                     line = code.count('\n', 0, match.start()) + 1
                     self.fail('viewer', f'{path.relative_to(self.root)}:{line}',
                               f'RSD-SIM-03a: viewer includes {name}')
 
+    def check_mesh_core_sources(self):
+        """RSD-NET-01a: scan every source and private header of the mesh core target."""
+        cmake = self.root / 'module' / 'CMakeLists.txt'
+        target = static_targets(strip_cmake_comments(cmake.read_text(encoding='utf-8'))).get(
+            'tulpar_mesh_core')
+        if target is None:
+            return  # check_cmake reports the missing target.
+
+        def module_path(token):
+            token = token.replace('${TULPAR_DIR}', cmake.parent.as_posix())
+            return (cmake.parent / token).resolve()
+
+        members = {module_path(token) for token in target['SOURCES']}
+        include_dirs = [module_path(token) for token in target['INCLUDE']]
+        for path in sorted(members):
+            if not path.is_relative_to(self.root) or not path.is_file():
+                self.fail('mesh_core', 'module/CMakeLists.txt', f'cannot scan mesh core source {path}')
+                continue
+            code = strip_comments(path.read_text(encoding='utf-8', errors='replace'))
+            for match in INCLUDE.finditer(code):
+                delim, name = match.groups()
+                if delim == '<' and '/' not in name and name not in self.headers:
+                    continue
+                local = next((candidate for directory in [path.parent, *include_dirs]
+                              if (candidate := (directory / name).resolve()).is_file()), None)
+                if delim == '"' and local in members:
+                    continue
+                line = code.count('\n', 0, match.start()) + 1
+                self.fail('mesh_core', f'{path.relative_to(self.root)}:{line}',
+                          f'mesh core includes {name} outside its declared sources')
+
     def check_sources(self):
         self.check_lsc_disable()
+        self.check_mesh_core_sources()
         count = 0
         for part, base in self.parts.items():
             for path in sorted(base.rglob('*')):
@@ -306,16 +339,17 @@ class Checker:
 
 def cmake_calls(text, func):
     """Yield (position, body) of every call of a CMake function, with balanced parentheses."""
+    call = re.compile(r'\b' + re.escape(func) + r'\s*\(', re.I)
     i = 0
     while True:
-        j = text.find(func + '(', i)
-        if j < 0:
+        match = call.search(text, i)
+        if match is None:
             return
-        k, depth = j + len(func) + 1, 1
+        k, depth = match.end(), 1
         while depth and k < len(text):
             depth += {'(': 1, ')': -1}.get(text[k], 0)
             k += 1
-        yield j, text[j + len(func) + 1:k - 1]
+        yield match.start(), text[match.end():k - 1]
         i = k
 
 
@@ -328,8 +362,8 @@ LINK_KEYWORDS = {'PRIVATE', 'PUBLIC', 'INTERFACE', 'LINK_PRIVATE', 'LINK_PUBLIC'
 
 def static_targets(text):
     """Return {name: {'SOURCES': [...], 'INCLUDE': [...], 'DEPS': [...]}} of every tulpar_static_target
-    call, with the targets of a foreach(m ...) loop expanded. The libraries of a later
-    target_link_libraries(<name> ...) call count as DEPS of that target."""
+    call, with the targets of a foreach(m ...) loop expanded. Later target_sources and
+    target_link_libraries calls extend SOURCES and DEPS, respectively."""
     declared = {}
     for pos, body in cmake_calls(text, 'tulpar_static_target'):
         tokens = body.split()
@@ -347,6 +381,10 @@ def static_targets(text):
             suffix = n.split('_', 1)[1] if '_' in n else n
             declared[n] = {key: [v.replace('${m}', suffix) for v in values]
                            for key, values in sections.items()}
+    for _, body in cmake_calls(text, 'target_sources'):
+        tokens = body.split()
+        if tokens and tokens[0] in declared:
+            declared[tokens[0]]['SOURCES'] += [t for t in tokens[1:] if t not in LINK_KEYWORDS]
     for _, body in cmake_calls(text, 'target_link_libraries'):
         tokens = body.split()
         if tokens and tokens[0] in declared:
@@ -361,6 +399,7 @@ def main():
     args = ap.parse_args()
     root = Path(args.root).resolve()
     rules = json.loads(Path(args.rules or root / 'tools' / 'deps_rules.json').read_text(encoding='utf-8'))
+    rule_ids = rules['rule_ids']
     c = Checker(root, rules)
     n = c.check_sources()
     declared = c.check_cmake()
@@ -369,13 +408,11 @@ def main():
     print(f'check_static: {n} source files, {len(declared)} static targets')
     if c.violations:
         for rule, where, message in c.violations:
-            print(f'FAIL [{rule}] {rules["rule_ids"].get(rule, rule)} :: {where}: {message}')
+            print(f'FAIL [{rule}] {rule_ids.get(rule, rule)} :: {where}: {message}')
         print(f'check_static: {len(c.violations)} violation(s)')
         return 1
-    for rule, text in rules['rule_ids'].items():
+    for rule, text in rule_ids.items():
         print(f'PASS [{rule}] {text}')
-    print('PASS [bridge] RSD-SIM-03c / RSD-SIM-03d: the bridge has no project dependencies')
-    print('PASS [viewer] RSD-SIM-03a: the viewer includes no agent or simulator interfaces')
     print('PASS [lsc_disable] RSD-SAF-01b: no interface from M-SEC or M-MIS can disable the LSC')
     return 0
 

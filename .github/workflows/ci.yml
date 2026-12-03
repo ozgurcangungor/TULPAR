@@ -53,7 +53,7 @@ jobs:
           ./test.py --no-build -s tulpar-cry | tee /tmp/tulpar-cry.txt
           grep -q "1 of 1 tests passed (1 passed, 0 skipped, 0 failed, 0 crashed" /tmp/tulpar-cry.txt
           ./ns3 run --no-build "test-runner --test-name=tulpar-cry --verbose"
-      - name: Bundle queue priority (RSD-NET-05f)
+      - name: Delivery test suite tulpar-del (RSD-NET-05c, RSD-NET-05f)
         working-directory: external/ns-3
         run: ./ns3 run --no-build "test-runner --test-name=tulpar-del --verbose"
       - name: Simulation harness test suite tulpar-sim (TULPAR-490, AS8)
