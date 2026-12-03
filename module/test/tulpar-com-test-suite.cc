@@ -175,7 +175,6 @@ class TulparLinkStateSequenceTestCase : public TestCase
     }
 };
 
-/** Registers the M-COM unit tests. */
 class TulparComTestSuite : public TestSuite
 {
   public:

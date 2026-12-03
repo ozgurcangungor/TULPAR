@@ -25,7 +25,10 @@ struct MeshHello
 class MeshCore
 {
   public:
-    /** Construct the overlay state for a local roster index. @param self Local roster index */
+    /**
+     * Construct the overlay state for a local roster index.
+     * @param self Local roster index
+     */
     explicit MeshCore(uint16_t self);
     /** @return The next local HELLO with a newly allocated sequence. */
     MeshHello MakeHello();
