@@ -8,6 +8,8 @@
 #include "ns3/abort.h"
 #include "ns3/simulator.h"
 
+#include <utility>
+
 namespace ns3
 {
 namespace tulpar
@@ -20,7 +22,8 @@ DeliveryLifetime::DeliveryLifetime(State pendingState,
       m_deadline(Simulator::Now() + remaining),
       m_notifyUndeliverable(std::move(notifyUndeliverable))
 {
-    NS_ABORT_MSG_UNLESS(pendingState == State::Retrying || pendingState == State::Bundled,
+    NS_ABORT_MSG_UNLESS(pendingState == State::Queued || pendingState == State::Retrying ||
+                            pendingState == State::Bundled,
                         "A delivery lifetime starts in a pending state");
     NS_ABORT_MSG_IF(remaining.IsStrictlyNegative(), "Remaining delivery lifetime is negative");
     NS_ABORT_MSG_UNLESS(m_notifyUndeliverable, "Delivery lifetime requires a notification");
@@ -30,6 +33,40 @@ DeliveryLifetime::DeliveryLifetime(State pendingState,
 DeliveryLifetime::~DeliveryLifetime()
 {
     m_expiry.Cancel();
+}
+
+bool
+DeliveryLifetime::HoldBundleIfDestinationAbsent(bool destinationInGraph, QueuedBundle&& bundle)
+{
+    if (m_state != State::Queued || destinationInGraph ||
+        (bundle.kind != BundleKind::C1 && bundle.kind != BundleKind::C2))
+    {
+        return false;
+    }
+    if (Simulator::Now() >= m_deadline)
+    {
+        Expire();
+        return false;
+    }
+    m_heldBundle.emplace(std::move(bundle));
+    m_state = State::Bundled;
+    return true;
+}
+
+std::optional<QueuedBundle>
+DeliveryLifetime::ReleaseBundleIfDestinationPresent(bool destinationInGraph)
+{
+    if (!destinationInGraph || m_state != State::Bundled || !m_heldBundle)
+    {
+        return std::nullopt;
+    }
+    if (Simulator::Now() >= m_deadline)
+    {
+        Expire();
+        return std::nullopt;
+    }
+    m_state = State::Queued;
+    return std::exchange(m_heldBundle, std::nullopt);
 }
 
 void
@@ -46,6 +83,7 @@ DeliveryLifetime::MarkDelivered()
     }
     m_state = State::Delivered;
     m_expiry.Cancel();
+    m_heldBundle.reset();
     m_notifyUndeliverable = {};
 }
 
@@ -60,6 +98,7 @@ DeliveryLifetime::Expire()
 {
     m_state = State::Undeliverable;
     m_expiry.Cancel();
+    m_heldBundle.reset();
     auto notify = std::move(m_notifyUndeliverable);
     notify();
 }
