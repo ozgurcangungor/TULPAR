@@ -10,15 +10,25 @@
 
 #include "ns3/test.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <set>
-#include <utility>
+#include <span>
 
 namespace ns3::tulpar
 {
+
+/** Test-only code bytes and distinct node IDs for the canonical header layout. */
+constexpr OverlayMessageHeader kFragmentTestHeader{
+    0xA1,
+    0xB2,
+    {0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17},
+    {0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27},
+    0x89ABCDEF01234567,
+};
 
 /** Check authenticated fragmentation of a bundle with a real ML-DSA-87 signature. */
 class TulparProtectedFragmentTestCase : public TestCase
@@ -31,12 +41,18 @@ class TulparProtectedFragmentTestCase : public TestCase
     }
 
   private:
-    /** Derive a test IV from the key use and a distinct synthetic counter for each frame. */
+    /** Encode the test sender's roster position, direction and full counter (crypto Section 5.6).
+     */
     static std::array<std::uint8_t, crypto::kAesGcmIvSize> TestIv(std::uint8_t use,
                                                                   std::uint64_t counter)
     {
-        std::array<std::uint8_t, crypto::kAesGcmIvSize> iv{use};
-        iv.back() = static_cast<std::uint8_t>(counter);
+        const std::uint8_t direction = use == 1 ? 1 : 0;
+        std::array<std::uint8_t, crypto::kAesGcmIvSize> iv{use, direction, 0x01, 0x23};
+        for (std::size_t byte = iv.size(); byte > 4; --byte)
+        {
+            iv[byte - 1] = static_cast<std::uint8_t>(counter);
+            counter >>= 8;
+        }
         return iv;
     }
 
@@ -44,47 +60,54 @@ class TulparProtectedFragmentTestCase : public TestCase
     void CheckProtection(const crypto::Bytes& bundle, std::uint8_t use)
     {
         const crypto::Bytes key(crypto::kAesGcmKeySize, 0x3A);
+        constexpr std::uint64_t firstCounter = 0x123456789ABCDEFE;
+        auto counter = firstCounter;
+        auto header = kFragmentTestHeader;
+        if (use == 4)
+        {
+            header.nextHop.fill(0xFF);
+        }
         const auto fragments = FragmentOverlayMessage(
+            header,
             bundle,
-            [&key, use](std::uint8_t index,
-                        std::uint8_t count,
-                        crypto::ByteView plaintext) -> std::optional<OverlayFragmentSeal> {
-                const std::array aad{index, count};
-                const std::uint64_t counter = index + 1;
-                auto sealed = crypto::Aes256GcmSeal(key, TestIv(use, counter), aad, plaintext);
-                if (!sealed)
-                {
-                    return std::nullopt;
-                }
-                return OverlayFragmentSeal{counter, std::move(*sealed)};
+            [&counter]() { return counter++; },
+            [&key, use](std::uint64_t value, crypto::ByteView aad, crypto::ByteView plaintext) {
+                return crypto::Aes256GcmSeal(key, TestIv(use, value), aad, plaintext);
             });
         NS_TEST_ASSERT_MSG_EQ(fragments.has_value(), true, "Fragment protection failed");
         const std::array<std::size_t, 4> expectedSizes{1400, 1400, 1400, 1300};
         NS_TEST_ASSERT_MSG_EQ(fragments->size(), expectedSizes.size(), "Wrong fragment count");
 
+        std::array<std::uint8_t, 36> expectedAad{
+            0xA1, 0xB2, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x20, 0x21,
+            0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC,
+            0xDE, 0xFE, 0x89, 0xAB, 0xCD, 0xEF, 0x01, 0x23, 0x45, 0x67, 0,    4,
+        };
+        if (use == 4)
+        {
+            std::fill_n(expectedAad.begin() + 10, 8, 0xFF);
+        }
         crypto::Bytes rebuilt;
         std::set<std::array<std::uint8_t, kOverlayFragmentTagBytes>> tags;
         for (std::size_t i = 0; i < fragments->size(); ++i)
         {
-            const auto& fragment = (*fragments)[i];
-            NS_TEST_EXPECT_MSG_EQ(static_cast<std::size_t>(fragment.index),
-                                  i,
-                                  "Unexpected fragment index");
-            NS_TEST_EXPECT_MSG_EQ(static_cast<std::size_t>(fragment.count),
-                                  expectedSizes.size(),
-                                  "Wrong count in fragment");
-            NS_TEST_EXPECT_MSG_EQ(fragment.counter, i + 1, "The frame counter was not preserved");
-            NS_TEST_EXPECT_MSG_EQ(fragment.ciphertext.size(),
-                                  expectedSizes[i],
-                                  "Wrong payload size");
-            NS_TEST_EXPECT_MSG_EQ(fragment.tag.size(), crypto::kAesGcmTagSize, "Wrong tag size");
-            tags.insert(fragment.tag);
+            const auto& datagram = (*fragments)[i];
+            NS_TEST_ASSERT_MSG_EQ(datagram.size(), 52 + expectedSizes[i], "Wrong datagram size");
+            expectedAad[24] = i < 2 ? 0xDE : 0xDF;
+            expectedAad[25] = static_cast<std::uint8_t>(0xFE + i);
+            expectedAad[34] = static_cast<std::uint8_t>(i);
+            const auto aad = crypto::ByteView(datagram).first(36);
+            NS_TEST_EXPECT_MSG_EQ(std::ranges::equal(aad, expectedAad),
+                                  true,
+                                  "Noncanonical authenticated header bytes");
 
-            auto sealed = fragment.ciphertext;
-            sealed.insert(sealed.end(), fragment.tag.begin(), fragment.tag.end());
-            const std::array aad{fragment.index, fragment.count};
+            std::array<std::uint8_t, kOverlayFragmentTagBytes> tag;
+            std::copy_n(datagram.begin() + 36, tag.size(), tag.begin());
+            tags.insert(tag);
+            crypto::Bytes sealed(datagram.begin() + 52, datagram.end());
+            sealed.insert(sealed.end(), tag.begin(), tag.end());
             const auto opened =
-                crypto::Aes256GcmOpen(key, TestIv(use, fragment.counter), aad, sealed);
+                crypto::Aes256GcmOpen(key, TestIv(use, firstCounter + i), aad, sealed);
             NS_TEST_ASSERT_MSG_EQ(opened.has_value(), true, "Fragment tag failed to verify");
             rebuilt.insert(rebuilt.end(), opened->begin(), opened->end());
         }
@@ -94,11 +117,20 @@ class TulparProtectedFragmentTestCase : public TestCase
                               "Fragment order changed the signed bundle");
 
         const auto& last = fragments->back();
-        auto substituted = last.ciphertext;
-        const auto& otherTag = fragments->front().tag;
-        substituted.insert(substituted.end(), otherTag.begin(), otherTag.end());
-        const std::array aad{last.index, last.count};
-        const auto opened = crypto::Aes256GcmOpen(key, TestIv(use, last.counter), aad, substituted);
+        const auto iv = TestIv(use, firstCounter + 3);
+        crypto::Bytes sealed(last.begin() + 52, last.end());
+        sealed.insert(sealed.end(), last.begin() + 36, last.begin() + 52);
+        std::array<std::uint8_t, 36> aad;
+        std::copy_n(last.begin(), aad.size(), aad.begin());
+        for (const std::size_t offset : {0, 1, 2, 10, 25, 26, 34, 35})
+        {
+            aad[offset] ^= 1;
+            const auto opened = crypto::Aes256GcmOpen(key, iv, aad, sealed);
+            NS_TEST_EXPECT_MSG_EQ(opened.has_value(), false, "A changed header field verified");
+            aad[offset] ^= 1;
+        }
+        std::copy_n(fragments->front().begin() + 36, 16, sealed.end() - 16);
+        const auto opened = crypto::Aes256GcmOpen(key, iv, aad, sealed);
         NS_TEST_EXPECT_MSG_EQ(opened.has_value(), false, "A tag verified for the wrong fragment");
     }
 
@@ -132,68 +164,87 @@ class TulparFragmentLimitsTestCase : public TestCase
     /** Count accepted fragments and check that a failed sealer returns no partial message. */
     void DoRun() override
     {
-        std::size_t calls = 0;
+        std::uint64_t next = 0;
+        const OverlayFragmentCounter nextCounter = [&next]() { return next++; };
+        std::size_t sealCalls = 0;
         const OverlayFragmentSealer sizingFixture =
-            [&calls](std::uint8_t, std::uint8_t, crypto::ByteView plaintext) {
-                ++calls;
-                return OverlayFragmentSeal{
-                    calls,
-                    crypto::Bytes(plaintext.size() + kOverlayFragmentTagBytes, 0)};
+            [&sealCalls](std::uint64_t, crypto::ByteView, crypto::ByteView plaintext) {
+                ++sealCalls;
+                return crypto::Bytes(plaintext.size() + kOverlayFragmentTagBytes, 0);
             };
         constexpr std::size_t maxMessage = 255 * 1400;
         for (const auto size : {std::size_t{0}, std::size_t{1400}, std::size_t{1401}, maxMessage})
         {
-            calls = 0;
-            const auto fragments = FragmentOverlayMessage(crypto::Bytes(size), sizingFixture);
+            next = 0;
+            sealCalls = 0;
+            const auto fragments = FragmentOverlayMessage(kFragmentTestHeader,
+                                                          crypto::Bytes(size),
+                                                          nextCounter,
+                                                          sizingFixture);
             NS_TEST_ASSERT_MSG_EQ(fragments.has_value(), true, "Rejected a valid message length");
             const auto count = size == 0 ? 1 : (size + 1399) / 1400;
             NS_TEST_EXPECT_MSG_EQ(fragments->size(), count, "Incorrect split at a size boundary");
-            NS_TEST_EXPECT_MSG_EQ(calls, count, "Every fragment needs one protection operation");
-            NS_TEST_EXPECT_MSG_EQ(static_cast<std::size_t>(fragments->back().count),
+            NS_TEST_EXPECT_MSG_EQ(sealCalls,
+                                  count,
+                                  "Every fragment needs one protection operation");
+            NS_TEST_EXPECT_MSG_EQ(static_cast<std::size_t>(fragments->back()[35]),
                                   count,
                                   "Encoded count was truncated");
-            NS_TEST_EXPECT_MSG_EQ(static_cast<std::size_t>(fragments->back().index),
+            NS_TEST_EXPECT_MSG_EQ(static_cast<std::size_t>(fragments->back()[34]),
                                   count - 1,
                                   "Wrong final index");
+            NS_TEST_EXPECT_MSG_EQ(fragments->back().size(),
+                                  52 + size - (count - 1) * 1400,
+                                  "Wrong last datagram size");
         }
 
-        calls = 0;
-        const auto oversized = FragmentOverlayMessage(crypto::Bytes(maxMessage + 1), sizingFixture);
+        next = 0;
+        sealCalls = 0;
+        const auto oversized = FragmentOverlayMessage(kFragmentTestHeader,
+                                                      crypto::Bytes(maxMessage + 1),
+                                                      nextCounter,
+                                                      sizingFixture);
         NS_TEST_EXPECT_MSG_EQ(oversized.has_value(), false, "Fragment count overflow was accepted");
-        NS_TEST_EXPECT_MSG_EQ(calls, 0U, "Oversized input reached the protection service");
+        NS_TEST_EXPECT_MSG_EQ(next, 0U, "Oversized input consumed a counter");
+        NS_TEST_EXPECT_MSG_EQ(sealCalls, 0U, "Oversized input reached the protection service");
 
         const auto failed = FragmentOverlayMessage(
+            kFragmentTestHeader,
             crypto::Bytes(1401),
-            [](std::uint8_t index,
-               std::uint8_t,
-               crypto::ByteView plaintext) -> std::optional<OverlayFragmentSeal> {
-                if (index != 0)
+            nextCounter,
+            [](std::uint64_t counter,
+               crypto::ByteView,
+               crypto::ByteView plaintext) -> std::optional<crypto::Bytes> {
+                if (counter != 0)
                 {
                     return std::nullopt;
                 }
-                return OverlayFragmentSeal{
-                    0,
-                    crypto::Bytes(plaintext.size() + kOverlayFragmentTagBytes, 0)};
+                return crypto::Bytes(plaintext.size() + kOverlayFragmentTagBytes, 0);
             });
         NS_TEST_EXPECT_MSG_EQ(failed.has_value(),
                               false,
                               "Protection failure returned a partial message");
 
-        const auto missingTag =
-            FragmentOverlayMessage(crypto::Bytes(1),
-                                   [](std::uint8_t, std::uint8_t, crypto::ByteView) {
-                                       return OverlayFragmentSeal{0, crypto::Bytes(1)};
-                                   });
+        const auto missingTag = FragmentOverlayMessage(
+            kFragmentTestHeader,
+            crypto::Bytes(1),
+            nextCounter,
+            [](std::uint64_t, crypto::ByteView, crypto::ByteView) { return crypto::Bytes(1); });
         NS_TEST_EXPECT_MSG_EQ(missingTag.has_value(), false, "An untagged fragment was accepted");
 
         const auto repeatedCounter = FragmentOverlayMessage(
+            kFragmentTestHeader,
             crypto::Bytes(1401),
-            [](std::uint8_t, std::uint8_t, crypto::ByteView plaintext) {
-                return OverlayFragmentSeal{
-                    1,
-                    crypto::Bytes(plaintext.size() + kOverlayFragmentTagBytes, 0)};
-            });
+            []() { return std::uint64_t{1}; },
+            sizingFixture);
         NS_TEST_EXPECT_MSG_EQ(repeatedCounter.has_value(), false, "A frame counter was reused");
+
+        const auto exhausted = FragmentOverlayMessage(
+            kFragmentTestHeader,
+            crypto::Bytes(1401),
+            []() -> std::optional<std::uint64_t> { return std::nullopt; },
+            sizingFixture);
+        NS_TEST_EXPECT_MSG_EQ(exhausted.has_value(), false, "An exhausted counter was accepted");
     }
 };
 

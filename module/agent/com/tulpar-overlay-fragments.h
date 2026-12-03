@@ -14,7 +14,6 @@
 #include <limits>
 #include <optional>
 #include <span>
-#include <utility>
 #include <vector>
 
 namespace ns3::tulpar
@@ -24,46 +23,60 @@ namespace ns3::tulpar
 inline constexpr std::size_t kOverlayFragmentPayloadBytes = 1400;
 /// Width of the hop or swarm-key authentication tag in the overlay header.
 inline constexpr std::size_t kOverlayFragmentTagBytes = 16;
+/// Width of the authenticated header prefix, excluding the tag (encodings.md, Section 4.4).
+inline constexpr std::size_t kOverlayFragmentAadBytes = 36;
+/// Total width of the overlay header, including the tag.
+inline constexpr std::size_t kOverlayFragmentHeaderBytes =
+    kOverlayFragmentAadBytes + kOverlayFragmentTagBytes;
 /// The overlay header carries the number of fragments as an unsigned byte.
 inline constexpr std::size_t kOverlayMaxFragments = std::numeric_limits<std::uint8_t>::max();
 
-/** One protected overlay fragment, ready for the transport adapter to frame. */
-struct OverlayFragment
+/** Header fields shared by all fragments of a protected overlay message. */
+struct OverlayMessageHeader
 {
-    std::uint8_t index;                                     ///< Zero-based index in the message.
-    std::uint8_t count;                                     ///< Number of fragments in the message.
-    std::uint64_t counter;                                  ///< Counter authenticated by the tag.
-    std::vector<std::uint8_t> ciphertext;                   ///< Protected message bytes.
-    std::array<std::uint8_t, kOverlayFragmentTagBytes> tag; ///< Tag for this fragment's header.
+    std::uint8_t suiteSchemaId;          ///< Version and suite byte selected by the sender.
+    std::uint8_t frameType;              ///< Protected frame type selected by the sender.
+    std::array<std::uint8_t, 8> sender;  ///< Sender's certificate identifier.
+    std::array<std::uint8_t, 8> nextHop; ///< Next-hop identifier, or all ones for broadcast.
+    std::uint64_t messageId;             ///< Sender-local message identifier.
 };
 
-/** Result of sealing one fragment under the selected key. */
-struct OverlayFragmentSeal
-{
-    std::uint64_t counter;                      ///< Fresh counter used in the frame header and IV.
-    std::vector<std::uint8_t> ciphertextAndTag; ///< AES-GCM ciphertext followed by its tag.
-};
+/// A serialized overlay header followed by its protected fragment payload.
+using OverlayDatagram = std::vector<std::uint8_t>;
 
 /**
- * Protect one fragment using the current session or swarm key.
- * The arguments are fragment index, fragment count and plaintext. The sealer authenticates the
- * header with those fields and allocates a fresh frame counter. The sealer returns that counter
- * and the output of the M-CRY AES-GCM service. An allocated counter remains spent if sealing
- * this message fails partway through.
+ * Allocate a fresh frame counter for the sender and key, or return no value on exhaustion.
+ * An allocated counter remains spent if building the message fails partway through.
  */
-using OverlayFragmentSealer = std::function<
-    std::optional<OverlayFragmentSeal>(std::uint8_t, std::uint8_t, std::span<const std::uint8_t>)>;
+using OverlayFragmentCounter = std::function<std::optional<std::uint64_t>()>;
 
 /**
- * Split and independently protect the fragments of one overlay message (RSD-NET-01f).
+ * Seal a fragment through M-CRY with the selected key, counter and encoded header prefix.
+ * The caller supplies the sealer for the same sender and key as the counter allocator. The
+ * arguments are the counter for IV construction, the exact authenticated header bytes, and the
+ * plaintext. The result contains the AES-GCM ciphertext followed by its tag.
+ */
+using OverlayFragmentSealer = std::function<std::optional<OverlayDatagram>(
+    std::uint64_t,
+    std::span<const std::uint8_t, kOverlayFragmentAadBytes>,
+    std::span<const std::uint8_t>)>;
+
+/**
+ * Split, protect and encode the fragments of one AES-GCM overlay message (RSD-NET-01f).
+ * @param header The common header fields, with the assigned suite and protected frame type.
  * @param message Message bytes. An empty message still produces a single tagged fragment.
- * @param seal Protection using the header and the key appropriate for this frame type.
- * @return Complete ordered fragment list, or no result if the count cannot fit or sealing fails.
+ * @param nextCounter Counter allocator for the frame's sender and protection key.
+ * @param seal M-CRY protection using that key and the encoded header prefix.
+ * @return Ordered datagrams ready for UDP, or no result on overflow or protection failure.
  */
-[[nodiscard]] inline std::optional<std::vector<OverlayFragment>>
-FragmentOverlayMessage(std::span<const std::uint8_t> message, const OverlayFragmentSealer& seal)
+[[nodiscard]] inline std::optional<std::vector<OverlayDatagram>>
+FragmentOverlayMessage(const OverlayMessageHeader& header,
+                       std::span<const std::uint8_t> message,
+                       const OverlayFragmentCounter& nextCounter,
+                       const OverlayFragmentSealer& seal)
 {
-    if (!seal || message.size() > kOverlayMaxFragments * kOverlayFragmentPayloadBytes)
+    if (!nextCounter || !seal ||
+        message.size() > kOverlayMaxFragments * kOverlayFragmentPayloadBytes)
     {
         return std::nullopt;
     }
@@ -72,30 +85,50 @@ FragmentOverlayMessage(std::span<const std::uint8_t> message, const OverlayFragm
                                              (message.size() + kOverlayFragmentPayloadBytes - 1) /
                                                  kOverlayFragmentPayloadBytes);
     const auto fragmentCount = static_cast<std::uint8_t>(count);
-    std::vector<OverlayFragment> fragments;
-    fragments.reserve(count);
+    std::vector<OverlayDatagram> datagrams;
+    datagrams.reserve(count);
+    std::optional<std::uint64_t> previousCounter;
     for (std::size_t i = 0; i < count; ++i)
     {
         const auto length = std::min(kOverlayFragmentPayloadBytes, message.size());
-        const auto index = static_cast<std::uint8_t>(i);
-        auto sealed = seal(index, fragmentCount, message.first(length));
-        if (!sealed || sealed->ciphertextAndTag.size() != length + kOverlayFragmentTagBytes ||
-            (!fragments.empty() && sealed->counter <= fragments.back().counter))
+        const auto counter = nextCounter();
+        if (!counter || (previousCounter && *counter <= *previousCounter))
+        {
+            return std::nullopt;
+        }
+        previousCounter = counter;
+
+        auto& datagram = datagrams.emplace_back(kOverlayFragmentHeaderBytes + length);
+        const auto writeUint64 = [&datagram](std::size_t offset, std::uint64_t value) {
+            for (std::size_t byte = sizeof(value); byte > 0; --byte)
+            {
+                datagram[offset + byte - 1] = static_cast<std::uint8_t>(value);
+                value >>= 8;
+            }
+        };
+        datagram[0] = header.suiteSchemaId;
+        datagram[1] = header.frameType;
+        std::copy(header.sender.begin(), header.sender.end(), datagram.begin() + 2);
+        std::copy(header.nextHop.begin(), header.nextHop.end(), datagram.begin() + 10);
+        writeUint64(18, *counter);
+        writeUint64(26, header.messageId);
+        datagram[34] = static_cast<std::uint8_t>(i);
+        datagram[35] = fragmentCount;
+
+        const auto aad = std::span<const std::uint8_t>(datagram).first<kOverlayFragmentAadBytes>();
+        const auto sealed = seal(*counter, aad, message.first(length));
+        if (!sealed || sealed->size() != length + kOverlayFragmentTagBytes)
         {
             return std::nullopt;
         }
 
-        OverlayFragment fragment{index,
-                                 fragmentCount,
-                                 sealed->counter,
-                                 std::move(sealed->ciphertextAndTag),
-                                 {}};
-        std::copy_n(fragment.ciphertext.data() + length, fragment.tag.size(), fragment.tag.begin());
-        fragment.ciphertext.resize(length);
-        fragments.push_back(std::move(fragment));
+        std::copy_n(sealed->end() - kOverlayFragmentTagBytes,
+                    kOverlayFragmentTagBytes,
+                    datagram.begin() + kOverlayFragmentAadBytes);
+        std::copy_n(sealed->begin(), length, datagram.begin() + kOverlayFragmentHeaderBytes);
         message = message.subspan(length);
     }
-    return fragments;
+    return datagrams;
 }
 
 } // namespace ns3::tulpar
