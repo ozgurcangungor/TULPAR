@@ -6,6 +6,7 @@
 
 #include "tulpar-bundle-queue.h"
 #include "tulpar-del.h"
+#include "tulpar-disconnected-bundle.h"
 
 #include "ns3/simulator.h"
 #include "ns3/test.h"
@@ -14,6 +15,121 @@
 
 namespace ns3::tulpar
 {
+
+/** Exercises the cryptographic acceptance checks for bundles to a disconnected destination. */
+class TulparDisconnectedBundleProtectionTestCase : public TestCase
+{
+  public:
+    /** Register the RSD-NET-05e acceptance test. */
+    TulparDisconnectedBundleProtectionTestCase()
+        : TestCase(
+              "RSD-NET-05e seal for a static destination with a fresh key and source signature")
+    {
+    }
+
+  private:
+    /**
+     * Make fixture header bytes independent of the DTN wire codec under review.
+     * @param destination Fixture destination
+     * @return Encoding callback binding the destination, encapsulation and length
+     */
+    static DisconnectedBundleHeader ForDestination(std::uint8_t destination)
+    {
+        return [destination](crypto::ByteView encapsulation,
+                             std::size_t length) -> std::optional<crypto::Bytes> {
+            if (length > 255)
+            {
+                return std::nullopt;
+            }
+            crypto::Bytes header{0xA5, destination};
+            header.insert(header.end(), encapsulation.begin(), encapsulation.end());
+            header.push_back(static_cast<std::uint8_t>(length));
+            return header;
+        };
+    }
+
+    /** Exercise two seals to one recipient, then check wrong keys and altered fields. */
+    void DoRun() override
+    {
+        const auto source =
+            crypto::MlDsa87KeyPair::FromSeed(crypto::Bytes(crypto::kMlDsaSeedSize, 1));
+        const auto otherSource =
+            crypto::MlDsa87KeyPair::FromSeed(crypto::Bytes(crypto::kMlDsaSeedSize, 2));
+        const auto recipient =
+            crypto::MlKem1024KeyPair::FromSeed(crypto::Bytes(crypto::kMlKemSeedSize, 3));
+        const auto otherRecipient =
+            crypto::MlKem1024KeyPair::FromSeed(crypto::Bytes(crypto::kMlKemSeedSize, 4));
+        auto random =
+            crypto::DeterministicRandom::FromSeed(crypto::Bytes(crypto::kRandomSeedSize, 5));
+        NS_TEST_ASSERT_MSG_EQ((source && otherSource && recipient && otherRecipient && random),
+                              true,
+                              "Could not construct the deterministic crypto fixture");
+
+        const crypto::Bytes message{1, 2, 3, 4};
+        const auto destinationKey = recipient->EncapsulationKey();
+        const auto sourceKey = source->PublicKey();
+        const auto encode = ForDestination(2);
+        const auto sign = [&source](crypto::ByteView bytes) { return source->Sign(bytes); };
+        const auto first = SealDisconnectedBundle(message, destinationKey, *random, encode, sign);
+        const auto second = SealDisconnectedBundle(message, destinationKey, *random, encode, sign);
+        NS_TEST_ASSERT_MSG_EQ((first && second), true, "Could not seal both bundles");
+        NS_TEST_EXPECT_MSG_EQ(first->encapsulation.size(),
+                              crypto::kMlKemCiphertextSize,
+                              "Wrong encapsulation size");
+        NS_TEST_EXPECT_MSG_EQ(first->sealedContent.size(),
+                              message.size() + crypto::kAesGcmTagSize,
+                              "Wrong ciphertext or tag size");
+        NS_TEST_EXPECT_MSG_EQ(first->signature.size(),
+                              crypto::kMlDsaSignatureSize,
+                              "Wrong source signature size");
+
+        const auto firstKey = recipient->Decapsulate(first->encapsulation);
+        const auto secondKey = recipient->Decapsulate(second->encapsulation);
+        NS_TEST_ASSERT_MSG_EQ((firstKey && secondKey), true, "Could not recover both bundle keys");
+        NS_TEST_EXPECT_MSG_EQ((*firstKey != *secondKey), true, "The two bundles reused a key");
+
+        unsigned decapsulationCalls = 0;
+        const auto decryptKey = [&recipient, &decapsulationCalls](crypto::ByteView ciphertext) {
+            ++decapsulationCalls;
+            return recipient->Decapsulate(ciphertext);
+        };
+        for (const auto* bundle : {&*first, &*second})
+        {
+            const auto opened = OpenDisconnectedBundle(*bundle, sourceKey, encode, decryptKey);
+            NS_TEST_ASSERT_MSG_EQ(opened.has_value(), true, "Valid recipient or signature failed");
+            NS_TEST_EXPECT_MSG_EQ((*opened == message), true, "Wrong plaintext");
+        }
+
+        const auto decryptWrongKey = [&otherRecipient](crypto::ByteView ciphertext) {
+            return otherRecipient->Decapsulate(ciphertext);
+        };
+        const auto wrongRecipient =
+            OpenDisconnectedBundle(*first, sourceKey, encode, decryptWrongKey);
+        NS_TEST_EXPECT_MSG_EQ(wrongRecipient.has_value(),
+                              false,
+                              "A different key opened the bundle");
+
+        const auto wrongSigner =
+            OpenDisconnectedBundle(*first, otherSource->PublicKey(), encode, decryptKey);
+        NS_TEST_EXPECT_MSG_EQ(wrongSigner.has_value(), false, "Accepted a different source key");
+
+        const auto changedDestination =
+            OpenDisconnectedBundle(*first, sourceKey, ForDestination(3), decryptKey);
+        NS_TEST_EXPECT_MSG_EQ(changedDestination.has_value(), false, "Accepted altered metadata");
+
+        auto changedBundle = *first;
+        changedBundle.sealedContent.front() ^= 1;
+        const auto changedContent =
+            OpenDisconnectedBundle(changedBundle, sourceKey, encode, decryptKey);
+        NS_TEST_EXPECT_MSG_EQ(changedContent.has_value(), false, "Accepted altered ciphertext");
+        changedBundle = *first;
+        changedBundle.signature.front() ^= 1;
+        const auto changedSignature =
+            OpenDisconnectedBundle(changedBundle, sourceKey, encode, decryptKey);
+        NS_TEST_EXPECT_MSG_EQ(changedSignature.has_value(), false, "Accepted an altered signature");
+        NS_TEST_EXPECT_MSG_EQ(decapsulationCalls, 2U, "Decapsulated an unauthenticated bundle");
+    }
+};
 
 /**
  * @ingroup tulpar-tests
@@ -136,6 +252,7 @@ class TulparDelTestSuite : public TestSuite
     TulparDelTestSuite()
         : TestSuite("tulpar-del", Type::UNIT)
     {
+        AddTestCase(new TulparDisconnectedBundleProtectionTestCase, Duration::QUICK);
         AddTestCase(new TulparBundleQueuePriorityTestCase, Duration::QUICK);
         AddTestCase(new TulparDeliveryExpiryTestCase(DeliveryLifetime::State::Retrying),
                     Duration::QUICK);
