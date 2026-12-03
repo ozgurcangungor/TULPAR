@@ -165,9 +165,11 @@ class TulparDisconnectedBundleTestCase : public TestCase
 
         Simulator::Schedule(MilliSeconds(4), [&] {
             const auto released = delivery.ReleaseBundleIfDestinationPresent(false);
-            NS_TEST_EXPECT_MSG_EQ(released.has_value(), false,
+            NS_TEST_EXPECT_MSG_EQ(released.has_value(),
+                                  false,
                                   "Released before destination appeared");
-            NS_TEST_EXPECT_MSG_EQ((delivery.GetState() == State::Bundled), true,
+            NS_TEST_EXPECT_MSG_EQ((delivery.GetState() == State::Bundled),
+                                  true,
                                   "Lost bundled state");
             NS_TEST_EXPECT_MSG_EQ(notices, 0U, "Reported expiry while the message was still live");
         });
@@ -216,7 +218,8 @@ class TulparDisconnectedBundleExpiryTestCase : public TestCase
         Simulator::Schedule(lifetime, [&] {
             const auto released = delivery->ReleaseBundleIfDestinationPresent(true);
             NS_TEST_EXPECT_MSG_EQ(released.has_value(), false, "Released at the expired deadline");
-            NS_TEST_EXPECT_MSG_EQ((delivery->GetState() == State::Undeliverable), true,
+            NS_TEST_EXPECT_MSG_EQ((delivery->GetState() == State::Undeliverable),
+                                  true,
                                   "The held delivery did not expire");
             NS_TEST_EXPECT_MSG_EQ(notices, 1U, "Missing application notice at expiry");
         });
