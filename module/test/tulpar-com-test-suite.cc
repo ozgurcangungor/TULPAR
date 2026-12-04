@@ -5,9 +5,12 @@
  */
 
 #include "tulpar-crypto.h"
+#include "tulpar-hop-retry.h"
 #include "tulpar-mesh-core.h"
 #include "tulpar-overlay-fragments.h"
 
+#include "ns3/nstime.h"
+#include "ns3/simulator.h"
 #include "ns3/test.h"
 
 #include <algorithm>
@@ -17,6 +20,7 @@
 #include <optional>
 #include <set>
 #include <span>
+#include <vector>
 
 namespace ns3::tulpar
 {
@@ -248,11 +252,6 @@ class TulparFragmentLimitsTestCase : public TestCase
     }
 };
 
-} // namespace ns3::tulpar
-
-namespace ns3::tulpar
-{
-
 /** Rejects replayed and out-of-order link-state advertisements per origin. */
 class TulparLinkStateSequenceTestCase : public TestCase
 {
@@ -291,15 +290,94 @@ class TulparLinkStateSequenceTestCase : public TestCase
     }
 };
 
+/** Checks retransmission spacing and failure when all acknowledgments are suppressed. */
+class TulparHopRetryTimeoutTestCase : public TestCase
+{
+  public:
+    /** Register the retry timing and failure test case. */
+    TulparHopRetryTimeoutTestCase()
+        : TestCase("RSD-NET-01e retry three times at 15 ms intervals then report hop failure")
+    {
+    }
+
+  private:
+    /** Run a hop with every acknowledgment suppressed. */
+    void DoRun() override
+    {
+        std::vector<Time> sends;
+        std::vector<Time> failures;
+        HopRetry retry([&] { sends.push_back(Simulator::Now()); },
+                       [&] { failures.push_back(Simulator::Now()); });
+
+        Simulator::Schedule(MilliSeconds(5), &HopRetry::Start, &retry);
+        Simulator::Run();
+
+        const std::array expected{MilliSeconds(5),
+                                  MilliSeconds(20),
+                                  MilliSeconds(35),
+                                  MilliSeconds(50)};
+        NS_TEST_ASSERT_MSG_EQ(sends.size(), expected.size(), "Wrong number of send attempts");
+        for (std::size_t i = 0; i < expected.size(); ++i)
+        {
+            NS_TEST_EXPECT_MSG_EQ(sends[i], expected[i], "Wrong send time");
+        }
+        NS_TEST_ASSERT_MSG_EQ(failures.size(), 1U, "Expected one failure notification");
+        NS_TEST_EXPECT_MSG_EQ(failures.front(), MilliSeconds(65), "Wrong failure time");
+    }
+
+    /** Reset simulator state after the test. */
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+};
+
+/** Checks that a valid acknowledgment cancels an armed retry after a retransmission. */
+class TulparHopRetryAckTestCase : public TestCase
+{
+  public:
+    /** Register the acknowledgment cancellation test case. */
+    TulparHopRetryAckTestCase()
+        : TestCase("RSD-NET-01e acknowledgment cancels further attempts and hop failure")
+    {
+    }
+
+  private:
+    /** Acknowledge the frame after one retry and check that sends cease. */
+    void DoRun() override
+    {
+        unsigned int sends = 0;
+        unsigned int failures = 0;
+        HopRetry retry([&] { ++sends; }, [&] { ++failures; });
+
+        retry.Start();
+        Simulator::Schedule(MilliSeconds(20), &HopRetry::Acknowledge, &retry);
+        Simulator::Run();
+
+        NS_TEST_EXPECT_MSG_EQ(sends, 2U, "Expected the first attempt and one retransmission");
+        NS_TEST_EXPECT_MSG_EQ(failures, 0U, "Acknowledged hop reported as failed");
+    }
+
+    /** Reset simulator state after the test. */
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+};
+
+/** Registers the M-COM unit tests. */
 class TulparComTestSuite : public TestSuite
 {
   public:
+    /** Register the suite and its test cases. */
     TulparComTestSuite()
         : TestSuite("tulpar-com", Type::UNIT)
     {
         AddTestCase(new TulparLinkStateSequenceTestCase, Duration::QUICK);
         AddTestCase(new TulparProtectedFragmentTestCase, Duration::QUICK);
         AddTestCase(new TulparFragmentLimitsTestCase, Duration::QUICK);
+        AddTestCase(new TulparHopRetryTimeoutTestCase, Duration::QUICK);
+        AddTestCase(new TulparHopRetryAckTestCase, Duration::QUICK);
     }
 };
 

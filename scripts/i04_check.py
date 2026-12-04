@@ -4,6 +4,7 @@
 """Check an I-04 run with the live SIMDIS viewer (TULPAR-131, RSD-SIM-03f).
 
 Pass condition of gate I-04: "ns-3 keeps running; viewer recovers with a snapshot".
+Every position a viewer shows must also lie inside the visible area it reports (TULPAR-491).
 RUN_DIR holds the outputs of scripts/i04_simulator.sh and scripts/i04_windows.ps1.
 """
 import argparse
@@ -33,6 +34,13 @@ def viewer_frames(directory, name):
     rendered = [(float(t), int(n)) for t, n in re.findall(r"^live_frame=(\S+) rendered_frames=(\d+)$", log, re.M)]
     require(len(rendered) == int(end.group(1)) and all(n > 0 for _, n in rendered),
             f"{name}: a live frame did not render")
+    views = {float(t): tuple(map(float, box)) for t, *box in
+             re.findall(r"^live_view=(\S+) x_min=(\S+) y_min=(\S+) x_max=(\S+) y_max=(\S+)$", log, re.M)}
+    require(sorted(views) == sorted(t for t, _ in rendered), f"{name}: a live frame has no visible area")
+    for t, label, x, y in applied:
+        x_min, y_min, x_max, y_max = views[t]
+        require(x_min < x < x_max and y_min < y < y_max,
+                f"{name}: {label} at tick {t:g} ({x:g}, {y:g}) is outside the visible area")
     return [t for t, _ in rendered], applied, end.group(2)
 
 
