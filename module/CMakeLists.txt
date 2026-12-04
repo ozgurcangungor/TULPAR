@@ -111,7 +111,8 @@ build_lib(
                     ${libinternet}
                     ${libmobility}
                     ${libwifi}
-  TEST_SOURCES test/tulpar-g0-test-suite.cc
+  TEST_SOURCES test/tulpar-com-phy-test-suite.cc
+               test/tulpar-g0-test-suite.cc
                test/tulpar-cry-test-suite.cc
                test/tulpar-del-test-suite.cc
                test/tulpar-sim-test-suite.cc
