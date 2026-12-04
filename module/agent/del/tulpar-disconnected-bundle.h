@@ -6,34 +6,23 @@
 #ifndef TULPAR_DISCONNECTED_BUNDLE_H
 #define TULPAR_DISCONNECTED_BUNDLE_H
 
-#include "tulpar-crypto.h"
+#include "tulpar-dtn-bundle-envelope.h"
 
+#include <algorithm>
 #include <array>
-#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
 #include <string_view>
-#include <utility>
 
 namespace ns3::tulpar
 {
 
-/** Cryptographic fields of a disconnected destination bundle (RSD-NET-05e). */
-struct DisconnectedBundleProtection
-{
-    crypto::Bytes encapsulation; ///< Encapsulation to the destination's static key.
-    crypto::Bytes sealedContent; ///< Ciphertext followed by its AES-GCM tag.
-    crypto::Bytes signature;     ///< Source ML-DSA-87 signature.
-};
-
 /**
- * Encode the clear bundle fields, including the encapsulation and ciphertext length.
- * The encoder binds the source, destination and other metadata and enforces the codec's
- * bounds. Return no bytes on malformed fields. The length excludes the GCM tag.
+ * Resolve a certified public key for its roster vehicle.
+ * Return an empty view for a missing key, otherwise borrow bytes valid during the operation.
  */
-using DisconnectedBundleHeader =
-    std::function<std::optional<crypto::Bytes>(crypto::ByteView, std::size_t)>;
+using DisconnectedBundleKeyLookup = std::function<crypto::ByteView(const DtnBundleNodeId&)>;
 
 /// Sign the complete bundle transcript with the source's M-CRY service.
 using DisconnectedBundleSigner = std::function<crypto::Bytes(crypto::ByteView)>;
@@ -54,20 +43,16 @@ inline constexpr std::string_view kDisconnectedBundleSignatureDomain = "TULPAR/1
 /**
  * Prefix a bundle transcript with its domain label.
  * @param domain Domain label
- * @param header Clear bundle fields encoded by the caller
- * @param sealedContent Optional ciphertext and tag included by the signature
+ * @param wire Canonical wire bytes covered by the operation
  * @return Bytes passed to M-CRY
  */
 inline crypto::Bytes
-MakeDisconnectedBundleTranscript(std::string_view domain,
-                                 crypto::ByteView header,
-                                 crypto::ByteView sealedContent = {})
+MakeDisconnectedBundleTranscript(std::string_view domain, crypto::ByteView wire)
 {
     crypto::Bytes bytes;
-    bytes.reserve(domain.size() + header.size() + sealedContent.size());
+    bytes.reserve(domain.size() + wire.size());
     bytes.insert(bytes.end(), domain.begin(), domain.end());
-    bytes.insert(bytes.end(), header.begin(), header.end());
-    bytes.insert(bytes.end(), sealedContent.begin(), sealedContent.end());
+    bytes.insert(bytes.end(), wire.begin(), wire.end());
     return bytes;
 }
 
@@ -75,25 +60,33 @@ MakeDisconnectedBundleTranscript(std::string_view domain,
 
 /**
  * Seal and sign one bundle for an unreachable destination.
+ * @param metadata Source, distinct destination, creation time, lifetime and class
+ * @param roster Verified mission roster defining the bitmap
  * @param plaintext Message content
- * @param recipientKey Destination's certified static ML-KEM-1024 public key
+ * @param findRecipientKey Lookup of the destination's certified static ML-KEM-1024 public key
  * @param encapsulationRandom M-CRY's continuing encapsulation stream for the current start
- * @param encodeHeader Encode the clear fields for the bundle being created
  * @param sign Sign with the source's M-CRY service
- * @return The complete cryptographic fields, or no result if protection fails
+ * @return Canonical wire bytes ready for DTN storage, or no result on invalid input or failure
  */
-[[nodiscard]] inline std::optional<DisconnectedBundleProtection>
-SealDisconnectedBundle(crypto::ByteView plaintext,
-                       crypto::ByteView recipientKey,
+[[nodiscard]] inline std::optional<crypto::Bytes>
+SealDisconnectedBundle(const DtnBundleMetadata& metadata,
+                       DtnBundleRoster roster,
+                       crypto::ByteView plaintext,
+                       const DisconnectedBundleKeyLookup& findRecipientKey,
                        crypto::DeterministicRandom& encapsulationRandom,
-                       const DisconnectedBundleHeader& encodeHeader,
                        const DisconnectedBundleSigner& sign)
 {
-    if (!encodeHeader || !sign || recipientKey.size() != crypto::kMlKemEncapsulationKeySize)
+    auto wire = detail::MakeDtnBundleHeader(metadata, roster, plaintext.size());
+    if (!wire || !findRecipientKey || !sign)
     {
         return std::nullopt;
     }
-    auto encapsulation =
+    const auto recipientKey = findRecipientKey(metadata.destination);
+    if (recipientKey.size() != crypto::kMlKemEncapsulationKeySize)
+    {
+        return std::nullopt;
+    }
+    const auto encapsulation =
         crypto::MlKem1024Encapsulate(recipientKey,
                                      encapsulationRandom.Draw(crypto::kMlKemRandomnessSize));
     if (!encapsulation)
@@ -101,79 +94,84 @@ SealDisconnectedBundle(crypto::ByteView plaintext,
         return std::nullopt;
     }
 
-    const auto header = encodeHeader(encapsulation->ciphertext, plaintext.size());
-    if (!header)
-    {
-        return std::nullopt;
-    }
+    const auto encapsulationOffset =
+        wire->size() - crypto::kMlKemCiphertextSize - detail::kDtnLengthBytes;
+    std::copy(encapsulation->ciphertext.begin(),
+              encapsulation->ciphertext.end(),
+              wire->begin() + encapsulationOffset);
     const auto aad =
-        detail::MakeDisconnectedBundleTranscript(detail::kDisconnectedBundleAadDomain, *header);
-    auto sealed = crypto::Aes256GcmSeal(encapsulation->sharedSecret,
-                                        detail::kDisconnectedBundleIv,
-                                        aad,
-                                        plaintext);
+        detail::MakeDisconnectedBundleTranscript(detail::kDisconnectedBundleAadDomain, *wire);
+    const auto sealed = crypto::Aes256GcmSeal(encapsulation->sharedSecret,
+                                              detail::kDisconnectedBundleIv,
+                                              aad,
+                                              plaintext);
     if (!sealed)
     {
         return std::nullopt;
     }
 
-    auto signature =
+    wire->reserve(wire->size() + sealed->size() + crypto::kMlDsaSignatureSize);
+    wire->insert(wire->end(), sealed->begin(), sealed->end());
+    const auto signature =
         sign(detail::MakeDisconnectedBundleTranscript(detail::kDisconnectedBundleSignatureDomain,
-                                                      *header,
-                                                      *sealed));
+                                                      *wire));
     if (signature.size() != crypto::kMlDsaSignatureSize)
     {
         return std::nullopt;
     }
-    return DisconnectedBundleProtection{std::move(encapsulation->ciphertext),
-                                        std::move(*sealed),
-                                        std::move(signature)};
+    wire->insert(wire->end(), signature.begin(), signature.end());
+    return wire;
 }
 
 /**
  * Verify the source signature before trying to open a disconnected destination bundle.
- * @param bundle Cryptographic fields of the received bundle
- * @param sourceKey Certified ML-DSA-87 public key of the encoded source
- * @param encodeHeader Encode the clear fields of the received bundle
+ * @param wire Received wire bytes
+ * @param roster Verified mission roster defining the bitmap
+ * @param localDestination Own vehicle identifier
+ * @param findSourceKey Lookup of the encoded source's certified ML-DSA-87 public key
  * @param decapsulate Use the local destination's static ML-KEM-1024 key through M-CRY
  * @return Plaintext only when both the source signature and the recipient tag verify
  */
 [[nodiscard]] inline std::optional<crypto::Bytes>
-OpenDisconnectedBundle(const DisconnectedBundleProtection& bundle,
-                       crypto::ByteView sourceKey,
-                       const DisconnectedBundleHeader& encodeHeader,
+OpenDisconnectedBundle(crypto::ByteView wire,
+                       DtnBundleRoster roster,
+                       const DtnBundleNodeId& localDestination,
+                       const DisconnectedBundleKeyLookup& findSourceKey,
                        const DisconnectedBundleDecapsulator& decapsulate)
 {
-    if (!encodeHeader || !decapsulate ||
-        bundle.encapsulation.size() != crypto::kMlKemCiphertextSize ||
-        bundle.sealedContent.size() < crypto::kAesGcmTagSize ||
-        bundle.signature.size() != crypto::kMlDsaSignatureSize)
+    if (!findSourceKey || !decapsulate)
     {
         return std::nullopt;
     }
-    const auto header =
-        encodeHeader(bundle.encapsulation, bundle.sealedContent.size() - crypto::kAesGcmTagSize);
-    if (!header || !crypto::MlDsa87Verify(sourceKey,
-                                          detail::MakeDisconnectedBundleTranscript(
-                                              detail::kDisconnectedBundleSignatureDomain,
-                                              *header,
-                                              bundle.sealedContent),
-                                          bundle.signature))
+    const auto envelope = DecodeDtnBundleEnvelope(wire, roster);
+    if (!envelope || envelope->metadata.destination != localDestination)
     {
         return std::nullopt;
     }
-
-    const auto sharedSecret = decapsulate(bundle.encapsulation);
+    const auto sourceKey = findSourceKey(envelope->metadata.source);
+    if (sourceKey.size() != crypto::kMlDsaPublicKeySize)
+    {
+        return std::nullopt;
+    }
+    const auto signedBytes = wire.first(wire.size() - envelope->signature.size());
+    const auto transcript =
+        detail::MakeDisconnectedBundleTranscript(detail::kDisconnectedBundleSignatureDomain,
+                                                 signedBytes);
+    if (!crypto::MlDsa87Verify(sourceKey, transcript, envelope->signature))
+    {
+        return std::nullopt;
+    }
+    const auto sharedSecret = decapsulate(envelope->encapsulation);
     if (!sharedSecret)
     {
         return std::nullopt;
     }
-    const auto aad =
-        detail::MakeDisconnectedBundleTranscript(detail::kDisconnectedBundleAadDomain, *header);
+    const auto aad = detail::MakeDisconnectedBundleTranscript(detail::kDisconnectedBundleAadDomain,
+                                                              envelope->header);
     return crypto::Aes256GcmOpen(*sharedSecret,
                                  detail::kDisconnectedBundleIv,
                                  aad,
-                                 bundle.sealedContent);
+                                 envelope->sealedContent);
 }
 
 } // namespace ns3::tulpar
