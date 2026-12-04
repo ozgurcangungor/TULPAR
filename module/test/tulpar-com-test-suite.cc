@@ -145,8 +145,10 @@ class TulparOneSidedLinkEvidenceTestCase : public TestCase
         bundleHeader[20] = sequence;
         std::copy(root.begin(), root.end(), bundleHeader.begin() + 21);
         constexpr std::string_view bundleDomain = "TULPAR/1/bundle";
-        crypto::Bytes signingInput(bundleDomain.begin(), bundleDomain.end());
-        signingInput.insert(signingInput.end(), bundleHeader.begin(), bundleHeader.end());
+        crypto::Bytes signingInput(bundleDomain.size() + bundleHeader.size());
+        const auto headerStart =
+            std::copy(bundleDomain.begin(), bundleDomain.end(), signingInput.begin());
+        std::copy(bundleHeader.begin(), bundleHeader.end(), headerStart);
         const auto signer =
             crypto::MlDsa87KeyPair::FromSeed(crypto::Bytes(crypto::kMlDsaSeedSize, 0x25));
         NS_TEST_ASSERT_MSG_EQ(signer.has_value(), true, "Could not create the fixture signer");
