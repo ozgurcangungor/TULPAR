@@ -7,23 +7,26 @@
 #define TULPAR_DEL_H
 
 #include "tulpar-agent-module.h"
+#include "tulpar-bundle-queue.h"
 
 #include "ns3/event-id.h"
 #include "ns3/nstime.h"
 
 #include <functional>
+#include <optional>
 
 namespace ns3
 {
 namespace tulpar
 {
 
-/** Tracks one pending delivery until completion or lifetime expiry (RSD-NET-05c). */
+/** Tracks and holds one pending delivery until completion or lifetime expiry. */
 class DeliveryLifetime
 {
   public:
     enum class State
     {
+        Queued,
         Retrying,
         Bundled,
         Delivered,
@@ -42,6 +45,21 @@ class DeliveryLifetime
     DeliveryLifetime(const DeliveryLifetime&) = delete;
     DeliveryLifetime& operator=(const DeliveryLifetime&) = delete;
 
+    /**
+     * Hold a queued C1 or C2 bundle at the source while its destination is absent (RSD-NET-05a).
+     * @param destinationInGraph Whether the destination is in the source's Network Graph
+     * @param bundle Prepared bundle, moved into storage only if the transition succeeds
+     * @return True if the delivery entered Bundled
+     */
+    bool HoldBundleIfDestinationAbsent(bool destinationInGraph, QueuedBundle&& bundle);
+
+    /**
+     * Return a held bundle to the caller for ordinary delivery when the destination appears.
+     * @param destinationInGraph Whether the destination is in the source's Network Graph
+     * @return The bundle if it was released before expiry, otherwise an empty result
+     */
+    std::optional<QueuedBundle> ReleaseBundleIfDestinationPresent(bool destinationInGraph);
+
     /** Mark delivery complete if the message has not yet expired. */
     void MarkDelivered();
 
@@ -53,6 +71,7 @@ class DeliveryLifetime
 
     State m_state;
     Time m_deadline;
+    std::optional<QueuedBundle> m_heldBundle;
     std::function<void()> m_notifyUndeliverable;
     EventId m_expiry;
 };
