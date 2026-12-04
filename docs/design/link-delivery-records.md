@@ -1,6 +1,8 @@
 # Link and delivery record bodies (TULPAR-484)
 
-These proposals cover V13.2 Appendix C, Table C.2. Apply [K1–K14](encodings.md#2-canonical-encoding-rules) and the [common record header](encodings.md#41-common-record-header-rsd-evd-02-rsd-evd-05-rsd-obs-03-v132-table-81). LSA and backhaul HELLO remain in encodings §§4.7 and 4.15. The tables give body wire order. Fields marked **Proposal** need approval before codec implementation.
+**Status:** Approved by Özgür Can Güngör.
+
+These tables cover V13.2 Appendix C, Table C.2. Apply [K1–K14](encodings.md#2-canonical-encoding-rules) and the [common record header](encodings.md#41-common-record-header-rsd-evd-02-rsd-evd-05-rsd-obs-03-v132-table-81). LSA and backhaul HELLO remain in encodings §§4.7 and 4.15. The tables give body wire order. Fields marked **Proposal** are decisions of this document.
 
 ## Common record type assignments
 
@@ -57,6 +59,6 @@ The source, first forwarder and corrupted-copy reporter use the same rule. Hash 
 
 A receipt can be carried in a signed evidence bundle. That bundle's 48 B **BundleId** remains the evidence content identifier of encodings §3 and HL-12. The 16 B **DTN bundle identity** in the delivery-format proposal names a source and creation time. Neither replaces the source/flow/sequence/attempt reference in these records.
 
-## Acceptance checks after format approval
+## Acceptance checks
 
 Each body needs a canonical byte vector, a round trip and malformed-input rejection. Cover delayed measurement windows, both count directions and overflow, no-sample and bounded SNR, an inconsistent sending hop or pointer, and a receipt signed by a different forwarder or for a different attempt. Check equal copy hashes across legitimate hop forwarding and different hashes when protected bytes change.
