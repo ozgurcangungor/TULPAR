@@ -16,9 +16,10 @@ Checks, with the requirement each one serves:
                                  through the M-CRY crypto core, the only code that includes it
   crypto_rng  RSD-SIM-01c        the vendored Botan has no generator that seeds itself
   viewer      RSD-SIM-03a        the viewer includes project code only from its own display tree
-  lsc_disable RSD-SAF-01b        no interface from M-SEC or M-MIS can disable the LSC: the LSC declares no
-                                 disabling member, and no agent code outside the LSC names the LSC class
-                                 or a call that disables, suspends or bypasses it
+  lsc_disable RSD-SAF-01b        other modules reach the LSC only through I14, I17 and I22 (RSD Table 4.25):
+                                 only the root holds the LSC; it calls only the LSC members listed for these
+                                 interfaces and stops the LSC only with the whole agent; no other module
+                                 holds a module handle or stops the simulation
 
 The cmake rule reads the DEPS of tulpar_static_target and every later target_link_libraries call.
 Exit status 0 when no rule is violated, 1 otherwise. Rules: tools/deps_rules.json.
@@ -33,12 +34,7 @@ from pathlib import Path
 
 INCLUDE = re.compile(r'^\s*#\s*include\s*([<"])([^>"]+)[>"]', re.M)
 SOURCE_SUFFIXES = {'.h', '.hpp', '.cc', '.cpp'}
-LSC_DISABLE_VERB = r'(?:Disable|Deactivate|Suspend|Pause|Bypass|Inhibit|Override|Mute|Kill|Shutdown|SwitchOff|TurnOff|SetEnabled|SetActive)'
-LSC_NAME = r'(?:Lsc|LSC|LocalSafety)'
-LSC_DISABLE_MEMBER = re.compile(r'\b' + LSC_DISABLE_VERB + r'\w*\s*\(')
-LSC_DISABLE_CALL = re.compile(r'\b\w*' + LSC_DISABLE_VERB + r'\w*' + LSC_NAME + r'\w*|\b\w*' + LSC_NAME + r'\w*'
-                              + LSC_DISABLE_VERB + r'\w*|\b(?:Lsc|LSC)_?(?:Off|Disabled?)\b')
-LSC_CLASS = re.compile(r'\bLscModule\b')
+IDENT = r'[A-Za-z_]\w*'
 
 
 def strip_comments(text):
@@ -96,11 +92,6 @@ class Checker:
             delim, name = m.group(1), m.group(2)
             line = code.count('\n', 0, m.start()) + 1
             where = f'{rel}:{line}'
-            if path.stem == 'tulpar-mesh-core' and not (
-                (delim == '<' and '/' not in name and name not in self.headers)
-                or name == 'tulpar-mesh-core.h'
-            ):
-                self.fail('mesh_core', where, f'mesh core includes {name}')
             normalized_name = posixpath.normpath(name)
             if normalized_name.startswith('ns3/'):
                 if is_agent and normalized_name in self.rules['harness_ns3_headers']:
@@ -161,8 +152,40 @@ class Checker:
                     self.fail('viewer', f'{path.relative_to(self.root)}:{line}',
                               f'RSD-SIM-03a: viewer includes {name}')
 
+    def check_mesh_core_sources(self):
+        """RSD-NET-01a: scan every source and private header of the mesh core target."""
+        cmake = self.root / 'module' / 'CMakeLists.txt'
+        target = static_targets(strip_cmake_comments(cmake.read_text(encoding='utf-8'))).get(
+            'tulpar_mesh_core')
+        if target is None:
+            return  # check_cmake reports the missing target.
+
+        def module_path(token):
+            token = token.replace('${TULPAR_DIR}', cmake.parent.as_posix())
+            return (cmake.parent / token).resolve()
+
+        members = {module_path(token) for token in target['SOURCES']}
+        include_dirs = [module_path(token) for token in target['INCLUDE']]
+        for path in sorted(members):
+            if not path.is_relative_to(self.root) or not path.is_file():
+                self.fail('mesh_core', 'module/CMakeLists.txt', f'cannot scan mesh core source {path}')
+                continue
+            code = strip_comments(path.read_text(encoding='utf-8', errors='replace'))
+            for match in INCLUDE.finditer(code):
+                delim, name = match.groups()
+                if delim == '<' and '/' not in name and name not in self.headers:
+                    continue
+                local = next((candidate for directory in [path.parent, *include_dirs]
+                              if (candidate := (directory / name).resolve()).is_file()), None)
+                if delim == '"' and local in members:
+                    continue
+                line = code.count('\n', 0, match.start()) + 1
+                self.fail('mesh_core', f'{path.relative_to(self.root)}:{line}',
+                          f'mesh core includes {name} outside its declared sources')
+
     def check_sources(self):
         self.check_lsc_disable()
+        self.check_mesh_core_sources()
         count = 0
         for part, base in self.parts.items():
             for path in sorted(base.rglob('*')):
@@ -284,44 +307,187 @@ class Checker:
                               f'{var} is installed without SetRoutingHelper(Ipv4StaticRoutingHelper()) first')
 
     def check_lsc_disable(self):
-        """RSD-SAF-01b: no interface from M-SEC or M-MIS can disable the LSC.
+        """RSD-SAF-01b: other modules reach the LSC only through I14, I17 and I22 (RSD Table 4.25).
 
-        The LSC offers no member that disables, suspends or bypasses it. Security, mission and
-        the shared interface types never name the LSC class, so they hold no handle to it, and no
-        agent code outside the LSC declares or calls an operation that disables the LSC. The agent
-        root creates the LSC and stops it only with the whole agent (StopApplication).
+        Rules in tools/deps_rules.json, section lsc_reach:
+          1. The LSC class declares in its public section only the members listed under I14, I17
+             and I22, code_members and lifecycle_members.
+          2. Only holder_parts (the agent root and the LSC itself) name the LSC class.
+          3. In the root, a handle to the LSC is used only to call the members listed under I14,
+             I17, I22 and code_members, to be captured by a lambda, to give a raw LSC pointer, or
+             to be moved into module_list.
+          4. In the root, module_list is used only inside lifecycle_functions, outside every lambda,
+             and only to add, iterate and clear the modules; a stop call appears only inside
+             stop_functions, outside every lambda.
+          5. No other agent module names the module base class except to derive from it, and none
+             stops the simulation or an application.
         """
-        def scan(part, pattern, what):
+        reach = self.rules['lsc_reach']
+        cls = reach['class']
+        interface_members = {m for names in reach['interfaces'].values() for m in names}
+        callable_members = interface_members | set(reach['code_members'])
+        public_members = callable_members | set(reach['lifecycle_members'])
+
+        def sources(part):
             for path in sorted(self.parts[part].rglob('*')):
-                if path.suffix not in SOURCE_SUFFIXES:
+                if path.suffix in SOURCE_SUFFIXES:
+                    code = strip_strings(strip_comments(path.read_text(encoding='utf-8', errors='replace')))
+                    yield path, code
+
+        def fail(path, code, pos, message):
+            self.fail('lsc_disable', f'{path.relative_to(self.root)}:{code.count(chr(10), 0, pos) + 1}',
+                      f'RSD-SAF-01b: {message}')
+
+        # 1. Public members of the LSC class.
+        for path, code in sources('lsc'):
+            for m in re.finditer(r'\b(?:class|struct)\s+' + cls + r'\b[^;{]*\{', code):
+                body_end = match_brace(code, m.end() - 1)
+                access = 'private' if code[m.start():m.start() + 5] == 'class' else 'public'
+                cuts = [(a.start(), a.end(), a.group(1))
+                        for a in re.finditer(r'\b(public|protected|private)\s*:', code[:body_end])
+                        if a.start() >= m.end()] + [(body_end, body_end, None)]
+                seg_start = m.end()
+                for cut_start, cut_end, next_access in cuts:
+                    if access == 'public':
+                        for d in re.finditer(r'(~?' + IDENT + r')\s*\(', code[seg_start:cut_start]):
+                            name = d.group(1)
+                            prefix = code[seg_start:seg_start + d.start()].rstrip()
+                            if name in (cls, '~' + cls) or name in public_members:
+                                continue
+                            if prefix.endswith(('::', '.', '->', '=', 'using', 'operator')):
+                                continue
+                            fail(path, code, seg_start + d.start(),
+                                 f'the LSC offers {name}(), which is not listed under I14, I17 or I22')
+                    access, seg_start = next_access, cut_end
+
+        # 2. Only the holders name the LSC class.
+        for part in self.parts:
+            if part in reach['holder_parts']:
+                continue
+            for path, code in sources(part):
+                for m in re.finditer(r'\b' + cls + r'\b', code):
+                    fail(path, code, m.start(), f'{part} names the LSC class {cls}')
+
+        # 5. Other modules hold no module handle and stop nothing.
+        base = reach['module_base']
+        for part in self.rules['agent_parts']:
+            if part in ('common', 'root'):
+                continue
+            for path, code in sources(part):
+                allowed = {t.start() + u.start() for p in reach['module_base_uses'] for u in re.finditer(p, code)
+                           for t in re.finditer(r'\b' + base + r'\b', u.group(0))}
+                for m in re.finditer(r'\b' + base + r'\b', code):
+                    if m.start() not in allowed:
+                        fail(path, code, m.start(), f'{part} holds a handle of type {base}')
+                for pattern in reach['module_stop_calls']:
+                    for m in re.finditer(pattern, code):
+                        fail(path, code, m.start(), f'{part} calls {m.group(0).rstrip("( ")!r}')
+
+        # 3 and 4. The root wiring.
+        module_list = reach['module_list']
+        stop_calls = re.compile(reach['root_stop_calls'], re.M)
+        for path, code in sources('root'):
+            lambdas = lambda_spans(code)
+            functions = function_spans(code)
+            heads = {start for _, start, _ in functions}
+
+            def inside(pos, names):
+                if any(a <= pos < b for a, b in lambdas):
+                    return False
+                return any(name in names and a <= pos < b for name, a, b in functions)
+
+            handles = set()
+            for m in re.finditer(r'\b' + cls + r'\b\s*>?\s*[*&]*\s*(?:const\s*)?[*&]*\s*(' + IDENT + r')\s*[=;({,)]',
+                                 code):
+                handles.add(m.group(1))
+            for m in re.finditer(r'\b(?:auto|const\s+auto)\s*[*&]*\s*(' + IDENT + r')\s*=\s*[^;]*\b' + cls + r'\b',
+                                 code):
+                handles.add(m.group(1))
+            for h in sorted(handles):
+                for m in re.finditer(r'(?<![\w.>:])' + h + r'\b', code):
+                    after = code[m.end():]
+                    before = code[:m.start()].rstrip()
+                    call = re.match(r'\s*(?:->|\.)\s*(' + IDENT + r')\s*\(', after)
+                    if call:
+                        if call.group(1) == 'get' and re.search(
+                                r'\b' + cls + r'\s*\*\s*' + IDENT + r'\s*=$', before):
+                            continue
+                        if call.group(1) not in callable_members:
+                            fail(path, code, m.start(), f'the root calls {h}->{call.group(1)}(), which is not '
+                                 'listed under I14, I17 or I22')
+                        continue
+                    if re.search(r'\b' + cls + r'\b\s*>?\s*[*&]*\s*(?:const\s*)?[*&]*$', before) or \
+                            re.search(r'\b(?:auto|const\s+auto)\s*[*&]*$', before):
+                        continue
+                    capture = before.rfind('[')
+                    if capture >= 0 and not re.search(r'[\]();{}]', before[capture:]) and re.match(r'\s*[\],=]', after):
+                        continue  # captured by a lambda, whose calls are checked above
+                    if re.search(r'\bstd::move\s*\($', before) and re.search(
+                            r'\b' + module_list + r'\s*\.\s*push_back\s*\(\s*std::move\s*\($', before):
+                        continue
+                    fail(path, code, m.start(), f'the LSC handle {h} leaves the root wiring')
+            for m in re.finditer(r'\b' + module_list + r'\b', code):
+                after = code[m.end():]
+                if path.suffix == '.h' and re.match(r'\s*;', after) and code[:m.start()].rstrip().endswith('>'):
                     continue
-                code = strip_strings(strip_comments(path.read_text(encoding='utf-8', errors='replace')))
-                for m in pattern.finditer(code):
-                    self.fail('lsc_disable', f'{path.relative_to(self.root)}:{code.count(chr(10), 0, m.start()) + 1}',
-                              f'RSD-SAF-01b: {what} {m.group(0).rstrip("( ")!r}')
-        for path in sorted(self.parts['lsc'].glob('*.h')):
-            code = strip_strings(strip_comments(path.read_text(encoding='utf-8', errors='replace')))
-            for m in LSC_DISABLE_MEMBER.finditer(code):
-                self.fail('lsc_disable', f'{path.relative_to(self.root)}:{code.count(chr(10), 0, m.start()) + 1}',
-                          f'RSD-SAF-01b: the LSC declares the disabling member {m.group(0).rstrip("( ")!r}')
-        for part in ('sec', 'mis', 'common'):
-            scan(part, LSC_CLASS, f'{part} names the LSC class')
-        for part in ('sec', 'mis', 'common', 'root'):
-            scan(part, LSC_DISABLE_CALL, f'{part} names an operation that disables the LSC')
+                if inside(m.start(), reach['lifecycle_functions']) and any(
+                        re.match(p, after) for p in reach['module_list_uses']):
+                    continue
+                fail(path, code, m.start(), f'the root uses {module_list} outside the module lifecycle')
+            for m in stop_calls.finditer(code):
+                name = re.search(IDENT + r'(?=\s*\($)', m.group(0)).group(0)
+                if any(h <= m.start() < h + 128 and not re.search(r'[{};]', code[h:m.end()]) for h in heads):
+                    continue  # the head of a function definition, not a call
+                if path.suffix == '.h' and re.match(r'\s*\)\s*(?:const\s*)?(?:override|final)?\s*;', code[m.end():]):
+                    continue
+                if inside(m.start(), reach['stop_functions']):
+                    continue
+                fail(path, code, m.start(), f'the root calls {name}() outside the agent stop')
+
+
+def match_brace(text, open_pos):
+    """Return the position just after the brace that closes the one at open_pos."""
+    depth = 0
+    for i in range(open_pos, len(text)):
+        depth += {'{': 1, '}': -1}.get(text[i], 0)
+        if depth == 0:
+            return i + 1
+    return len(text)
+
+
+def lambda_spans(code):
+    """Spans of the lambda bodies in code: [captures](parameters) specifiers { body }."""
+    spans = []
+    for m in re.finditer(r'\[[^\[\]]*\]\s*(?:\([^()]*(?:\([^()]*\)[^()]*)*\))?\s*(?:mutable\s*)?'
+                         r'(?:noexcept\s*)?(?:->\s*[\w:<>,\s*&]+?)?\s*\{', code):
+        spans.append((m.start(), match_brace(code, m.end() - 1)))
+    return spans
+
+
+def function_spans(code):
+    """(name, head start, body end) of every out-of-line or inline function definition."""
+    spans = []
+    for m in re.finditer(r'(?:\b\w+::)?(\w+)\s*\(([^;{}()]*(?:\([^;{}()]*\)[^;{}()]*)*)\)\s*'
+                         r'(?:const\s*)?(?:noexcept\s*)?(?:override\s*)?(?:final\s*)?(?::[^;{]*)?\{', code):
+        if m.group(1) in ('if', 'for', 'while', 'switch', 'catch'):
+            continue
+        spans.append((m.group(1), m.start(), match_brace(code, m.end() - 1)))
+    return spans
 
 
 def cmake_calls(text, func):
     """Yield (position, body) of every call of a CMake function, with balanced parentheses."""
+    call = re.compile(r'\b' + re.escape(func) + r'\s*\(', re.I)
     i = 0
     while True:
-        j = text.find(func + '(', i)
-        if j < 0:
+        match = call.search(text, i)
+        if match is None:
             return
-        k, depth = j + len(func) + 1, 1
+        k, depth = match.end(), 1
         while depth and k < len(text):
             depth += {'(': 1, ')': -1}.get(text[k], 0)
             k += 1
-        yield j, text[j + len(func) + 1:k - 1]
+        yield match.start(), text[match.end():k - 1]
         i = k
 
 
@@ -334,8 +500,8 @@ LINK_KEYWORDS = {'PRIVATE', 'PUBLIC', 'INTERFACE', 'LINK_PRIVATE', 'LINK_PUBLIC'
 
 def static_targets(text):
     """Return {name: {'SOURCES': [...], 'INCLUDE': [...], 'DEPS': [...]}} of every tulpar_static_target
-    call, with the targets of a foreach(m ...) loop expanded. The libraries of a later
-    target_link_libraries(<name> ...) call count as DEPS of that target."""
+    call, with the targets of a foreach(m ...) loop expanded. Later target_sources and
+    target_link_libraries calls extend SOURCES and DEPS, respectively."""
     declared = {}
     for pos, body in cmake_calls(text, 'tulpar_static_target'):
         tokens = body.split()
@@ -353,6 +519,10 @@ def static_targets(text):
             suffix = n.split('_', 1)[1] if '_' in n else n
             declared[n] = {key: [v.replace('${m}', suffix) for v in values]
                            for key, values in sections.items()}
+    for _, body in cmake_calls(text, 'target_sources'):
+        tokens = body.split()
+        if tokens and tokens[0] in declared:
+            declared[tokens[0]]['SOURCES'] += [t for t in tokens[1:] if t not in LINK_KEYWORDS]
     for _, body in cmake_calls(text, 'target_link_libraries'):
         tokens = body.split()
         if tokens and tokens[0] in declared:
@@ -367,8 +537,7 @@ def main():
     args = ap.parse_args()
     root = Path(args.root).resolve()
     rules = json.loads(Path(args.rules or root / 'tools' / 'deps_rules.json').read_text(encoding='utf-8'))
-    rule_ids = {**rules['rule_ids'],
-                'delivery_boundary': 'RSD-NET-03a: M-DEL has no direct dependency on M-EVS or M-SEC'}
+    rule_ids = rules['rule_ids']
     c = Checker(root, rules)
     n = c.check_sources()
     declared = c.check_cmake()
@@ -382,7 +551,6 @@ def main():
         return 1
     for rule, text in rule_ids.items():
         print(f'PASS [{rule}] {text}')
-    print('PASS [lsc_disable] RSD-SAF-01b: no interface from M-SEC or M-MIS can disable the LSC')
     return 0
 
 
