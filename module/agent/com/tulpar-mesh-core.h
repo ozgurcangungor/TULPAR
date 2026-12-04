@@ -9,7 +9,9 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <map>
+#include <span>
 
 namespace ns3::tulpar
 {
@@ -49,6 +51,9 @@ class MeshCore
     /** Each neighbor claim expires at its supplied simulation time. */
     using LinkStateNeighbors = std::map<LinkStateOrigin, LinkStateTime>;
 
+    /** Receive the original signed inclusion via I2. The sink retains its own copy. */
+    using LinkStateEvidenceSink = std::function<void(std::span<const uint8_t>)>;
+
     /**
      * Admit the sequence of a link-state advertisement after record validation (RSD-NET-02e).
      * A new sequence replaces any older claims. Use RecordVerifiedLinkState for complete records.
@@ -59,15 +64,21 @@ class MeshCore
     bool AcceptLinkStateSequence(const LinkStateOrigin& origin, uint32_t sequence);
 
     /**
-     * Replace an origin's neighbor claims with those from a validated advertisement.
+     * Hand off a validated advertisement as evidence and update the origin's graph claims.
+     * Every accepted advertisement reaches the evidence sink, including unilateral claims.
+     * The caller verifies and decodes the same signed inclusion before supplying its claims.
      * @param origin Verified advertisement origin
      * @param sequence Advertised link-state sequence number
      * @param neighbors Neighbor claims and the times at which they cease to be fresh
-     * @return True if the advertisement's sequence was accepted
+     * @param signedInclusion Original verified record and its proof of signing
+     * @param retainEvidence Write-only handoff to the I2 evidence receiver
+     * @return True if the record was passed to the sink and the graph claims were updated
      */
     bool RecordVerifiedLinkState(const LinkStateOrigin& origin,
                                  uint32_t sequence,
-                                 LinkStateNeighbors neighbors);
+                                 LinkStateNeighbors neighbors,
+                                 std::span<const uint8_t> signedInclusion,
+                                 const LinkStateEvidenceSink& retainEvidence);
 
     /**
      * Determine whether an undirected link is eligible for the Network Graph (RSD-NET-02b).
@@ -98,6 +109,14 @@ class MeshCore
         uint32_t sequence;
         LinkStateNeighbors neighbors;
     };
+
+    /**
+     * Test whether an advertisement advances the latest sequence for its origin.
+     * @param origin Advertisement origin
+     * @param sequence Advertisement sequence
+     * @return True for the first or a strictly newer sequence from this origin
+     */
+    bool IsNewLinkStateSequence(const LinkStateOrigin& origin, uint32_t sequence) const;
 
     /**
      * Look up one direction of a neighbor claim in the latest accepted record.

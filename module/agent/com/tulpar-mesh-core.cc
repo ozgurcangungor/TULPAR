@@ -38,31 +38,35 @@ MeshCore::GetSentCount() const
 bool
 MeshCore::AcceptLinkStateSequence(const LinkStateOrigin& origin, uint32_t sequence)
 {
-    auto [last, first] = m_linkState.try_emplace(origin, sequence, LinkStateNeighbors{});
-    if (first)
-    {
-        return true;
-    }
-    if (sequence <= last->second.sequence)
+    if (!IsNewLinkStateSequence(origin, sequence))
     {
         return false;
     }
-    last->second.sequence = sequence;
-    last->second.neighbors.clear();
+    m_linkState.insert_or_assign(origin, LinkState{sequence, {}});
     return true;
 }
 
 bool
 MeshCore::RecordVerifiedLinkState(const LinkStateOrigin& origin,
                                   uint32_t sequence,
-                                  LinkStateNeighbors neighbors)
+                                  LinkStateNeighbors neighbors,
+                                  std::span<const uint8_t> signedInclusion,
+                                  const LinkStateEvidenceSink& retainEvidence)
 {
-    if (!AcceptLinkStateSequence(origin, sequence))
+    if (signedInclusion.empty() || !retainEvidence || !IsNewLinkStateSequence(origin, sequence))
     {
         return false;
     }
-    m_linkState.at(origin).neighbors = std::move(neighbors);
+    retainEvidence(signedInclusion);
+    m_linkState.insert_or_assign(origin, LinkState{sequence, std::move(neighbors)});
     return true;
+}
+
+bool
+MeshCore::IsNewLinkStateSequence(const LinkStateOrigin& origin, uint32_t sequence) const
+{
+    const auto last = m_linkState.find(origin);
+    return last == m_linkState.end() || sequence > last->second.sequence;
 }
 
 bool

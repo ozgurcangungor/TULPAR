@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-2.0-only
  */
 
+#include "tulpar-crypto.h"
 #include "tulpar-hop-retry.h"
 #include "tulpar-mesh-core.h"
 
@@ -11,12 +12,42 @@
 #include "ns3/simulator.h"
 #include "ns3/test.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ns3::tulpar
 {
+
+namespace
+{
+
+/**
+ * Submit prevalidated graph fixtures without inspecting the evidence in graph-only tests.
+ * @param mesh Mesh under test
+ * @param origin Advertiser
+ * @param sequence Advertised sequence
+ * @param neighbors Advertised neighbors
+ * @return Whether the graph fixture was accepted
+ */
+bool
+RecordGraphFixture(MeshCore& mesh,
+                   const MeshCore::LinkStateOrigin& origin,
+                   uint32_t sequence,
+                   MeshCore::LinkStateNeighbors neighbors)
+{
+    constexpr std::array<uint8_t, 1> opaqueFixture{1};
+    return mesh.RecordVerifiedLinkState(origin,
+                                        sequence,
+                                        std::move(neighbors),
+                                        opaqueFixture,
+                                        [](crypto::ByteView) {});
+}
+
+} // namespace
 
 /** Checks that graph eligibility requires two current, independent confirmations. */
 class TulparConfirmedLinkTestCase : public TestCase
@@ -37,13 +68,13 @@ class TulparConfirmedLinkTestCase : public TestCase
         const MeshCore::LinkStateOrigin first{1, 0, 0, 0, 0, 0, 0, 42};
         const MeshCore::LinkStateOrigin second{2, 0, 0, 0, 0, 0, 0, 42};
 
-        bool accepted = mesh.RecordVerifiedLinkState(first, 1, {{second, Time(20)}});
+        bool accepted = RecordGraphFixture(mesh, first, 1, {{second, Time(20)}});
         NS_TEST_ASSERT_MSG_EQ(accepted, true, "First advertisement was not accepted");
         NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedLink(first, second, Time(1)),
                               false,
                               "A one-sided claim admitted a link");
 
-        accepted = mesh.RecordVerifiedLinkState(second, 1, {{first, Time(10)}});
+        accepted = RecordGraphFixture(mesh, second, 1, {{first, Time(10)}});
         NS_TEST_ASSERT_MSG_EQ(accepted, true, "Reverse advertisement was not accepted");
         NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedLink(first, second, Time(9)),
                               true,
@@ -55,19 +86,103 @@ class TulparConfirmedLinkTestCase : public TestCase
                               false,
                               "A stale reverse claim admitted a link");
 
-        accepted = mesh.RecordVerifiedLinkState(second, 2, {{first, Time(30)}});
+        accepted = RecordGraphFixture(mesh, second, 2, {{first, Time(30)}});
         NS_TEST_ASSERT_MSG_EQ(accepted, true, "Newer reverse claim was not accepted");
         NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedLink(first, second, Time(11)),
                               true,
                               "Refreshing both current claims did not restore eligibility");
 
-        accepted = mesh.RecordVerifiedLinkState(second, 3, {});
+        accepted = RecordGraphFixture(mesh, second, 3, {});
         NS_TEST_ASSERT_MSG_EQ(accepted, true, "A newer empty neighbor set was not accepted");
-        accepted = mesh.RecordVerifiedLinkState(second, 2, {{first, Time(30)}});
+        accepted = RecordGraphFixture(mesh, second, 2, {{first, Time(30)}});
         NS_TEST_EXPECT_MSG_EQ(accepted, false, "An older claim superseded the latest record");
         NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedLink(first, second, Time(11)),
                               false,
                               "A removed neighbor still admitted a link");
+    }
+};
+
+/** Checks that a signed unilateral claim reaches I2 without adding an edge. */
+class TulparOneSidedLinkEvidenceTestCase : public TestCase
+{
+  public:
+    /** Register the M-COM part of the MD2 evidence test. */
+    TulparOneSidedLinkEvidenceTestCase()
+        : TestCase("RSD-NET-02b MD2 retain signed one-sided link evidence for M15")
+    {
+    }
+
+  private:
+    /** Verify fixture signing, byte-for-byte evidence retention and graph exclusion. */
+    void DoRun() override
+    {
+        using namespace std::chrono_literals;
+        MeshCore mesh(0);
+        const MeshCore::LinkStateOrigin advertiser{1};
+        const MeshCore::LinkStateOrigin claimedNeighbor{2};
+        constexpr uint32_t sequence = 1;
+
+        // Single-record LSA fixture: encodings.md Sections 4.1, 4.2 and 4.7.
+        // The schema and type codes are test values, as the codec runs before this boundary.
+        crypto::Bytes record(165);
+        record[0] = 1;
+        std::copy(advertiser.begin(), advertiser.end(), record.begin() + 1);
+        record[12] = sequence;
+        record[77] = 0x42;
+        std::fill_n(record.begin() + 80, 3, 0xFF);
+        record[134] = sequence;
+        record[150] = 1;
+        std::copy(claimedNeighbor.begin(), claimedNeighbor.end(), record.begin() + 151);
+        record[159] = 1;
+        record[161] = 1;
+
+        crypto::Bytes leaf{0};
+        leaf.insert(leaf.end(), record.begin(), record.end());
+        const auto root = crypto::Sha384(leaf);
+        std::array<uint8_t, 69> bundleHeader{1};
+        std::copy(advertiser.begin(), advertiser.end(), bundleHeader.begin() + 1);
+        bundleHeader[16] = sequence;
+        bundleHeader[20] = sequence;
+        std::copy(root.begin(), root.end(), bundleHeader.begin() + 21);
+        constexpr std::string_view bundleDomain = "TULPAR/1/bundle";
+        crypto::Bytes signingInput(bundleDomain.begin(), bundleDomain.end());
+        signingInput.insert(signingInput.end(), bundleHeader.begin(), bundleHeader.end());
+        const auto signer =
+            crypto::MlDsa87KeyPair::FromSeed(crypto::Bytes(crypto::kMlDsaSeedSize, 0x25));
+        NS_TEST_ASSERT_MSG_EQ(signer.has_value(), true, "Could not create the fixture signer");
+        const auto signature = signer->Sign(signingInput);
+        const bool verified = crypto::MlDsa87Verify(signer->PublicKey(), signingInput, signature);
+        NS_TEST_ASSERT_MSG_EQ(verified, true, "The fixture bundle signature failed");
+        crypto::Bytes signedInclusion(bundleHeader.begin(), bundleHeader.end());
+        signedInclusion.insert(signedInclusion.end(), signature.begin(), signature.end());
+        signedInclusion.push_back(0);
+        signedInclusion.push_back(static_cast<uint8_t>(record.size()));
+        signedInclusion.insert(signedInclusion.end(), record.begin(), record.end());
+        signedInclusion.push_back(0); // A one-record bundle needs no sibling hashes.
+
+        std::vector<crypto::Bytes> retained;
+        const auto sink = [&retained](crypto::ByteView bytes) {
+            retained.emplace_back(bytes.begin(), bytes.end());
+        };
+        const MeshCore::LinkStateNeighbors claims{{claimedNeighbor, 10ns}};
+        bool accepted = mesh.RecordVerifiedLinkState(advertiser, sequence, claims, {}, sink);
+        NS_TEST_EXPECT_MSG_EQ(accepted, false, "An advertisement without evidence was admitted");
+        NS_TEST_EXPECT_MSG_EQ(retained.empty(), true, "The sink received an absent record");
+
+        accepted =
+            mesh.RecordVerifiedLinkState(advertiser, sequence, claims, signedInclusion, sink);
+        NS_TEST_ASSERT_MSG_EQ(accepted, true, "The signed unilateral claim was rejected");
+        NS_TEST_ASSERT_MSG_EQ(retained.size(), 1U, "The I2 receiver missed the signed claim");
+        NS_TEST_EXPECT_MSG_EQ((retained.front() == signedInclusion),
+                              true,
+                              "The signed inclusion changed at the I2 handoff");
+        NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedLink(advertiser, claimedNeighbor, 1ns),
+                              false,
+                              "Retained unilateral evidence admitted a graph edge");
+        accepted =
+            mesh.RecordVerifiedLinkState(advertiser, sequence, claims, signedInclusion, sink);
+        NS_TEST_EXPECT_MSG_EQ(accepted, false, "A replayed advertisement was admitted");
+        NS_TEST_EXPECT_MSG_EQ(retained.size(), 1U, "A replay reached the evidence sink");
     }
 };
 
@@ -91,25 +206,25 @@ class TulparConfirmedPathTestCase : public TestCase
         const MeshCore::LinkStateOrigin relay{2};
         const MeshCore::LinkStateOrigin destination{3};
 
-        NS_TEST_ASSERT_MSG_EQ(mesh.RecordVerifiedLinkState(source, 1, {{relay, 30ns}}),
+        NS_TEST_ASSERT_MSG_EQ(RecordGraphFixture(mesh, source, 1, {{relay, 30ns}}),
                               true,
                               "Source advertisement was rejected");
         NS_TEST_ASSERT_MSG_EQ(
-            mesh.RecordVerifiedLinkState(relay, 1, {{source, 30ns}, {destination, 30ns}}),
+            RecordGraphFixture(mesh, relay, 1, {{source, 30ns}, {destination, 30ns}}),
             true,
             "Relay advertisement was rejected");
         NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedPath(source, destination, 1ns),
                               false,
                               "A destination with no advertisement was reachable");
 
-        NS_TEST_ASSERT_MSG_EQ(mesh.RecordVerifiedLinkState(destination, 1, {}),
+        NS_TEST_ASSERT_MSG_EQ(RecordGraphFixture(mesh, destination, 1, {}),
                               true,
                               "Empty destination advertisement was rejected");
         NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedPath(source, destination, 1ns),
                               false,
                               "A one-sided final hop admitted a path");
 
-        NS_TEST_ASSERT_MSG_EQ(mesh.RecordVerifiedLinkState(destination, 2, {{relay, 10ns}}),
+        NS_TEST_ASSERT_MSG_EQ(RecordGraphFixture(mesh, destination, 2, {{relay, 10ns}}),
                               true,
                               "Destination confirmation was rejected");
         NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedLink(source, destination, 9ns),
@@ -125,7 +240,7 @@ class TulparConfirmedPathTestCase : public TestCase
                               false,
                               "The path survived expiry of the final hop");
 
-        NS_TEST_ASSERT_MSG_EQ(mesh.RecordVerifiedLinkState(destination, 3, {{relay, 30ns}}),
+        NS_TEST_ASSERT_MSG_EQ(RecordGraphFixture(mesh, destination, 3, {{relay, 30ns}}),
                               true,
                               "Refreshed destination confirmation was rejected");
         NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedPath(source, destination, 11ns),
@@ -266,6 +381,7 @@ class TulparComTestSuite : public TestSuite
         : TestSuite("tulpar-com", Type::UNIT)
     {
         AddTestCase(new TulparConfirmedLinkTestCase, Duration::QUICK);
+        AddTestCase(new TulparOneSidedLinkEvidenceTestCase, Duration::QUICK);
         AddTestCase(new TulparConfirmedPathTestCase, Duration::QUICK);
         AddTestCase(new TulparLinkStateSequenceTestCase, Duration::QUICK);
         AddTestCase(new TulparHopRetryTimeoutTestCase, Duration::QUICK);
