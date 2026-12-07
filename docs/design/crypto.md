@@ -132,6 +132,7 @@ Inside M-CRY, each explicit random input reaches Botan through a generator that 
 | Operator k ML-DSA-87 seed ξ (32 B) | u32 run seed ‖ u64 run number; `"TULPAR/1/operator-keygen"` ‖ u8 k | Provisioning |
 | GCS ML-DSA-87 seed ξ (32 B) and ML-KEM-1024 seed d ‖ z (64 B) | u32 run seed ‖ u64 run number; `"TULPAR/1/gcs-ml-dsa-87-keygen"` and `"TULPAR/1/gcs-ml-kem-1024-keygen"` | Provisioning |
 | Discovery key (48 B) and swarm key of epoch e0 (32 B) | u32 run seed ‖ u64 run number; `"TULPAR/1/discovery-key"` and `"TULPAR/1/swarm-key-e0"` | Provisioning |
+| Telemetry MAC key toward one receiver (48 B) | hop-session key of the sender's direction toward that receiver; `"TULPAR/1/telemetry-mac-key"` | The sender's and the receiver's M-COM, through M-CRY, when the hop session opens |
 | Seed of the generator for purpose p in start s (48 B) | runtime seed; `"TULPAR/1/"` ‖ p ‖ u16 s | The node's M-CRY |
 
 - **Inputs.** The run seed and run number are the harness's run configuration, and the roster index is the vehicle's `VehicleIdentity::index`. Keys are thereby "seeded by run and node number" (RSD-SIM-01c).
@@ -163,7 +164,7 @@ Every IV is 12 bytes, a 4-byte fixed field followed by an 8-byte value, as in V1
 - TDP keeps (flow, sequence, attempt) unique under one end-to-end key and refuses an attempt number above 65 535 or a sequence number above 2^40 − 1 instead of wrapping.
 - The acknowledgment frame (ARRIVED, ACCEPTED; V13.2 Table C.3) gains an 8-byte acknowledgment counter, in clear and covered by its end-to-end tag. The architecture defines no IV for this tag, and without a counter two acknowledgments with the same cumulative sequence would repeat an IV. The field belongs to the TDP formats of TULPAR-480 (Cemre Karabulut).
 
-**MACs.** Only AES-256-GCM takes an IV. HMAC-SHA-384 values, such as the HELLO tag (RSD-CRY-03a) and the key confirmations of the handshake, need none. The per-receiver telemetry MACs (V13.2 Table C.3) are taken to be HMAC-SHA-384, since RSD-CRY-01d assigns message authentication to it; a GMAC under a hop key would need a counter value of its own.
+**MACs.** Only AES-256-GCM takes an IV. HMAC-SHA-384 values, such as the HELLO tag (RSD-CRY-03a) and the key confirmations of the handshake, need none. The per-receiver telemetry MACs (V13.2 Table C.3) are taken to be HMAC-SHA-384, since RSD-CRY-01d assigns message authentication to it; a GMAC under a hop key would need a counter value of its own. Each is keyed with the telemetry MAC key toward its receiver (Section 5.4), never with the hop-session key itself, so that no key serves both AES-256-GCM and HMAC-SHA-384.
 
 **Result.** Every key has one sender, or separates its senders by roster position, and no sender repeats a value under a key. CLM-36 ("No AES-GCM IV repeats under one key") therefore holds by construction.
 
