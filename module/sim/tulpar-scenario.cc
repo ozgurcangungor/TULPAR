@@ -8,10 +8,12 @@
 #include "tulpar-agent.h"
 #include "tulpar-event-log.h"
 #include "tulpar-ground-truth.h"
+#include "tulpar-land-mask.h"
 
 #include "ns3/abort.h"
 #include "ns3/boolean.h"
 #include "ns3/constant-velocity-mobility-model.h"
+#include "ns3/double.h"
 #include "ns3/hash.h"
 #include "ns3/internet-stack-helper.h"
 #include "ns3/ipv4-address-helper.h"
@@ -21,6 +23,7 @@
 #include "ns3/mobility-helper.h"
 #include "ns3/names.h"
 #include "ns3/node-container.h"
+#include "ns3/pointer.h"
 #include "ns3/rng-seed-manager.h"
 #include "ns3/simulator.h"
 #include "ns3/string.h"
@@ -66,6 +69,83 @@ ToCm(double meters)
 
 } // namespace
 
+namespace
+{
+
+/**
+ * Install the agent radio, with the island shadow when a land mask is given.
+ * @param nodes the agent nodes, each with a mobility model
+ * @param landMask land mask of the operating area, or null for the open sea
+ * @return one Wi-Fi device per node, in node order
+ */
+NetDeviceContainer
+InstallRadio(const NodeContainer& nodes, const Ptr<LandMask>& landMask)
+{
+    WifiHelper wifi;
+    wifi.SetStandard(WIFI_STANDARD_80211n);
+    // Every overlay frame is a MAC broadcast (RSD-NET-01b), so the non-unicast rate is the rate
+    // the overlay actually uses; both rates are HtMcs0 (RSD-NET-01c).
+    wifi.SetRemoteStationManager("ns3::ConstantRateWifiManager",
+                                 "DataMode",
+                                 StringValue("HtMcs0"),
+                                 "ControlMode",
+                                 StringValue("HtMcs0"),
+                                 "NonUnicastMode",
+                                 StringValue("HtMcs0"));
+
+    // Open-sea channel: two-ray ground reflection at the channel-6 center frequency. The helper
+    // starts empty, so no default log-distance loss is chained in.
+    YansWifiChannelHelper channel;
+    channel.SetPropagationDelay("ns3::ConstantSpeedPropagationDelayModel");
+    channel.AddPropagationLoss("ns3::TwoRayGroundPropagationLossModel",
+                               "Frequency",
+                               DoubleValue(2.437e9));
+    // Island shadow (AS7): chained after the two-ray loss; the losses are deterministic, so the
+    // order does not change the result (docs/design/channel.md Section 2).
+    if (landMask)
+    {
+        channel.AddPropagationLoss("ns3::tulpar::IslandShadowLossModel",
+                                   "LandMask",
+                                   PointerValue(landMask));
+    }
+
+    YansWifiPhyHelper phy;
+    phy.SetChannel(channel.Create());
+    phy.Set("ChannelSettings", StringValue("{6, 20, BAND_2_4GHZ, 0}"));
+    phy.Set("TxPowerStart", DoubleValue(30.0));
+    phy.Set("TxPowerEnd", DoubleValue(30.0));
+    phy.Set("TxGain", DoubleValue(5.0));
+    phy.Set("RxGain", DoubleValue(5.0));
+    // The noise figure is a calibration: it places the UAV-USV range at the 32 km of the
+    // architecture; the ns-3 default of 7 dB gives 30.8 km. The range ends where the SNR falls
+    // below the 4 dB preamble-detection threshold (about -90.5 dBm), not at MinimumRssi.
+    phy.Set("RxNoiseFigure", DoubleValue(6.5));
+    phy.SetPreambleDetectionModel("ns3::ThresholdPreambleDetectionModel",
+                                  "MinimumRssi",
+                                  DoubleValue(-95.0),
+                                  "Threshold",
+                                  DoubleValue(4.0));
+
+    WifiMacHelper mac;
+    mac.SetType("ns3::AdhocWifiMac");
+    return wifi.Install(phy, mac, nodes);
+}
+
+} // namespace
+
+NetDeviceContainer
+InstallAgentRadio(const NodeContainer& nodes)
+{
+    return InstallRadio(nodes, Ptr<LandMask>());
+}
+
+NetDeviceContainer
+InstallAgentRadio(const NodeContainer& nodes, const Ptr<LandMask>& landMask)
+{
+    NS_ABORT_MSG_UNLESS(landMask, "InstallAgentRadio needs a land mask");
+    return InstallRadio(nodes, landMask);
+}
+
 RunResult
 RunScenario(const ScenarioConfig& config)
 {
@@ -79,8 +159,8 @@ RunScenario(const ScenarioConfig& config)
     Names::Clear();
 
     const std::vector<VehicleSpec> fleet = {
-        {"UAV-1", "UAV", Vector(0.0, 0.0, 30.0), Vector(5.0, 0.0, 0.0)},
-        {"USV-1", "USV", Vector(0.0, 20.0, 0.0), Vector(0.0, 0.0, 0.0)},
+        {"UAV-1", "UAV", Vector(0.0, 0.0, 150.0), Vector(5.0, 0.0, 0.0)},
+        {"USV-1", "USV", Vector(0.0, 20.0, 8.0), Vector(0.0, 0.0, 0.0)},
     };
 
     GroundTruthStore truth;
@@ -106,23 +186,7 @@ RunScenario(const ScenarioConfig& config)
         model->SetVelocity(fleet[i].velocity);
     }
 
-    WifiHelper wifi;
-    wifi.SetStandard(WIFI_STANDARD_80211n);
-    // Every overlay frame is a MAC broadcast (RSD-NET-01b), so the non-unicast rate is the rate
-    // the overlay actually uses; both rates are HtMcs0 (RSD-NET-01c).
-    wifi.SetRemoteStationManager("ns3::ConstantRateWifiManager",
-                                 "DataMode",
-                                 StringValue("HtMcs0"),
-                                 "ControlMode",
-                                 StringValue("HtMcs0"),
-                                 "NonUnicastMode",
-                                 StringValue("HtMcs0"));
-    YansWifiChannelHelper channel = YansWifiChannelHelper::Default();
-    YansWifiPhyHelper phy;
-    phy.SetChannel(channel.Create());
-    WifiMacHelper mac;
-    mac.SetType("ns3::AdhocWifiMac");
-    NetDeviceContainer devices = wifi.Install(phy, mac, nodes);
+    NetDeviceContainer devices = InstallAgentRadio(nodes);
     std::vector<StationRates> stationRates;
     for (uint32_t i = 0; i < devices.GetN(); ++i)
     {
@@ -151,7 +215,7 @@ RunScenario(const ScenarioConfig& config)
 
     // Fixed stream numbers for every random variable of the run (RSD-SIM-01c).
     int64_t stream = 0;
-    stream += wifi.AssignStreams(devices, stream);
+    stream += WifiHelper().AssignStreams(devices, stream);
     stream += internet.AssignStreams(nodes, stream);
 
     EventLog log;

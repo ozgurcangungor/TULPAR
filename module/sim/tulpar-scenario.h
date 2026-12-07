@@ -6,6 +6,10 @@
 #ifndef TULPAR_SCENARIO_H
 #define TULPAR_SCENARIO_H
 
+#include "ns3/net-device-container.h"
+#include "ns3/node-container.h"
+#include "ns3/ptr.h"
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -14,6 +18,8 @@ namespace ns3
 {
 namespace tulpar
 {
+
+class LandMask;
 
 /**
  * @ingroup tulpar
@@ -55,6 +61,41 @@ struct RunResult
     /// Rates of every agent Wi-Fi station, one entry per station
     std::vector<StationRates> stationRates;
 };
+
+/**
+ * @ingroup tulpar
+ * Install the agent radio and the open-sea channel on every node (TULPAR-490).
+ *
+ * 802.11n ad hoc on channel 6 (2437 MHz, 20 MHz) at HtMcs0 for data and non-unicast frames
+ * (RSD-NET-01c), 30 dBm transmit power, 5 dBi transmit and receive gain, 6.5 dB noise figure and
+ * a -95 dBm preamble-detection floor. All nodes share one channel with two-ray ground loss at
+ * 2437 MHz and constant-speed delay; no range cut-off is added, so the range comes from the
+ * propagation model (AS8). The antenna height is the node's z coordinate: a node at z = 0 is
+ * never heard, so a USV sits at 8 m and a UAV at its flight altitude.
+ *
+ * At 2437 MHz the two-ray crossover distance 4 pi h1 h2 / lambda is 122.6 km for a UAV at 150 m
+ * and a USV at 8 m, so UAV links stay in the free-space region up to their range of about
+ * 32.6 km and the UAV altitude does not change it. USV-USV links (8 m and 8 m, crossover 6.5 km)
+ * fall off with the fourth power of distance and end at about 14.6 km.
+ *
+ * @param nodes the agent nodes, each with a mobility model
+ * @return one Wi-Fi device per node, in node order
+ */
+NetDeviceContainer InstallAgentRadio(const NodeContainer& nodes);
+
+/**
+ * @ingroup tulpar
+ * Install the agent radio of InstallAgentRadio(const NodeContainer&) on a channel that the land
+ * blocks (AS7, TULPAR-156): the island shadow (IslandShadowLossModel, sim/tulpar-land-mask.h)
+ * is chained after the two-ray ground loss, so a link whose straight path between the two
+ * antennas meets a land cell of the mask is cut. Node positions are in the local frame of the
+ * mask.
+ *
+ * @param nodes the agent nodes, each with a mobility model
+ * @param landMask land mask of the operating area, for example ReferenceLandMask()
+ * @return one Wi-Fi device per node, in node order
+ */
+NetDeviceContainer InstallAgentRadio(const NodeContainer& nodes, const Ptr<LandMask>& landMask);
 
 /**
  * @ingroup tulpar

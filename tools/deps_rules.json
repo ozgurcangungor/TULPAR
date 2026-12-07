@@ -35,6 +35,7 @@
     "tulpar_crypto": "cry",
     "tulpar_com": "com",
     "tulpar_mesh_core": "com",
+    "tulpar_hop_retry": "com",
     "tulpar_del": "del",
     "tulpar_evs": "evs",
     "tulpar_obs": "obs",
@@ -69,11 +70,13 @@
     "module": "RSD Table 4.25: modules exchange data only through the agent root's wiring and M-CRY services",
     "wall_clock": "RSD-SIM-01a: no wall-clock call is reachable from agent code",
     "mesh_core": "RSD-NET-01a: the mesh core target has no transport dependencies",
+    "delivery_boundary": "RSD-NET-03a: M-DEL has no direct dependency on M-EVS or M-SEC",
     "routing": "RSD-NET-01a: overlay frames go through UDP sockets and no ns-3 routing protocol is installed",
     "crypto": "RSD-CRY-01e: Botan 3.13.0 is built from third_party and linked into the simulation only through the M-CRY crypto core, which alone includes it",
     "crypto_rng": "RSD-SIM-01c: the vendored Botan contains no generator that seeds itself",
     "bridge": "RSD-SIM-03c / RSD-SIM-03d: the bridge has no project dependencies",
-    "viewer": "RSD-SIM-03a: the viewer includes no agent or simulator interfaces"
+    "viewer": "RSD-SIM-03a: the viewer includes no agent or simulator interfaces",
+    "lsc_disable": "RSD-SAF-01b: other modules reach the LSC only through I14, I17 and I22 (RSD Table 4.25), so no interface from M-SEC or M-MIS can disable the LSC"
   },
   "bridge": {
     "description": "RSD-SIM-03c and RSD-SIM-03d: the bridge message schema carries display events and allow-listed test requests only, and has no reference to agent classes. Every bridge source includes only standard-library headers: an angle-bracket include without a path that names no project header.",
@@ -85,6 +88,22 @@
     "exclude_dirs": ["module/examples/simdis-i01/bridge"],
     "project_root": "module",
     "forbidden_path_parts": ["ns3"]
+  },
+  "lsc_reach": {
+    "description": "RSD-SAF-01b and RSD Table 4.25. The interfaces that touch M-LSC are I14 (M-MIS -> M-LSC, waypoint), I17 (M-LSC -> M-MIS, local reply) and I22 (M-MIS -> M-LSC, heartbeat). Only the agent root holds the LSC. The root calls on the LSC only the members listed under these interfaces and under code_members, and starts and stops it only together with every other module, through module_list inside lifecycle_functions. A name is added only for a member that implements I14, I17 or I22 of RSD Table 4.25, once that interface type exists (TULPAR-488), with the approval of the owner of this file.",
+    "class": "LscModule",
+    "holder_parts": ["root", "lsc"],
+    "interfaces": {"I14": [], "I17": [], "I22": []},
+    "code_members": ["Code"],
+    "lifecycle_members": ["Start", "Stop"],
+    "lifecycle_functions": ["StartApplication", "StopApplication", "DoDispose"],
+    "stop_functions": ["StopApplication", "DoDispose"],
+    "module_list": "m_modules",
+    "module_list_uses": ["^\\s*\\.\\s*push_back\\s*\\(", "^\\s*\\)", "^\\s*\\.\\s*r?begin\\s*\\(\\s*\\)", "^\\s*\\.\\s*r?end\\s*\\(\\s*\\)", "^\\s*\\.\\s*clear\\s*\\(\\s*\\)"],
+    "root_stop_calls": "(?:->|\\.|::)\\s*(?:Stop|StopApplication|DoDispose|Dispose|SetStopTime|Destroy)\\s*\\(|(?:^|[;{}(,=])\\s*(?:Stop|StopApplication|DoDispose|Dispose|SetStopTime)\\s*\\(",
+    "module_stop_calls": ["\\bSimulator\\s*::\\s*(?:Stop|Destroy)\\s*\\(", "\\bSetStopTime\\s*\\(", "\\bStopApplication\\s*\\(", "\\bDoDispose\\s*\\("],
+    "module_base": "AgentModule",
+    "module_base_uses": ["\\bpublic\\s+AgentModule\\b", "\\busing\\s+AgentModule\\s*::\\s*AgentModule\\b", "\\)\\s*:\\s*AgentModule\\s*\\("]
   },
   "wall_clock_patterns": [
     "\\bRngSeedManager\\b",
