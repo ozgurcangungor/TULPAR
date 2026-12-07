@@ -1,6 +1,8 @@
 # Network and delivery formats (TULPAR-480)
 
-These proposals cover the six formats in V13.2 Appendix C, Table C.3. Apply K1–K14 from [encodings.md](encodings.md#2-canonical-encoding-rules) and the IV rules in [crypto.md](crypto.md#56-aes-256-gcm-iv-rule-rsd-cry-01g). The tables give wire order. A field with zero body bytes is derived from its framing. Rows marked **Proposal** need approval before codec implementation.
+**Status:** Approved by Özgür Can Güngör.
+
+These tables cover the six formats in V13.2 Appendix C, Table C.3. Apply K1–K14 from [encodings.md](encodings.md#2-canonical-encoding-rules) and the IV rules in [crypto.md](crypto.md#56-aes-256-gcm-iv-rule-rsd-cry-01g). The tables give wire order. A field with zero body bytes is derived from its framing. Rows marked **Proposal** are decisions of this document.
 
 ## Hop acknowledgment
 
@@ -24,7 +26,7 @@ The body occupies 10–41 B. RSD-NET-01d limits hop ACKs to C1 and C2. RSD-NET-0
 | Own safety flags | 1 | u8 bitmap numbered from the low bit. Bit 0 = local Safe mode, bit 1 = low energy, bit 2 = degraded own position fix. Bits 3–7 are zero. | **Proposal.** Flags report states already obtained locally. Thresholds follow their owning modules. | Separate u8 per flag uses 3 B. |
 | MAC recipient set | B = ceil(N/8), 1–3 | K10 roster bitmap, 0–N−1 recipients, N in 1–20, sender bit and padding bits zero | **Proposal.** A set bit denotes one receiving hop-key neighbor. | Per-MAC NodeId adds 8 B for every recipient. |
 | Reserved padding | 130−B | 127–129 zero bytes | **Proposal.** The fixed telemetry portion is 150 B including the roster bitmap, per RSD Table 4.29. | A packed body would change the stated 150 B payload profile. |
-| Per-neighbor MAC | 8×n | First 8 B of HMAC-SHA-384 per set bit, increasing roster position | RSD Table 4.29 and crypto §5.6. **Proposal** for MAC input and association. | Explicit recipient IDs repeat the bitmap. |
+| Per-neighbor MAC | 8×n | First 8 B of HMAC-SHA-384 per set bit, increasing roster position | RSD Table 4.29 and crypto §5.6. Keyed with the telemetry MAC key toward the receiver (crypto §5.4). **Proposal** for MAC input and association. | Explicit recipient IDs repeat the bitmap. |
 | Per-sender counter | 0 | u64 from the overlay header | Encodings §4.4, K14 and crypto §5.6. | A second encrypted counter adds 8 B and an equality check. |
 | Swarm-key tag | 0 | 16-byte GcmTag from the overlay header | Encodings §4.4 and crypto §5.6. | A body tag duplicates overlay framing. |
 
@@ -84,6 +86,6 @@ A separate GCS service-key receipt controls release of copies retained for headq
 
 The evidence **BundleId** remains the 48 B SHA-384 content identifier of the signed evidence bundle header (encodings §3 and HL-12). GCS receipts and evidence references use that identifier. DTN storage and retry identify the sealed delivery by its 16 B source-and-time pair.
 
-## Acceptance checks after format approval
+## Acceptance checks
 
-Each codec needs canonical byte vectors, a round trip and rejection of invalid lengths, counts and trailing bytes. Include first and last bitmap bits, header-only derived fields, both velocity extrema, route pointer and expiry checks, an exhausted attempt or ACK counter, unsorted SACK ranges, a proof with a wrong message origin, and a DTN envelope with the wrong destination key or an altered signature. The layout proposals here specify these checks for implementation.
+Each codec needs canonical byte vectors, a round trip and rejection of invalid lengths, counts and trailing bytes. Include first and last bitmap bits, header-only derived fields, both velocity extrema, route pointer and expiry checks, an exhausted attempt or ACK counter, unsorted SACK ranges, a proof with a wrong message origin, and a DTN envelope with the wrong destination key or an altered signature. The layouts here specify these checks for implementation.

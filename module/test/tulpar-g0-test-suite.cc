@@ -26,6 +26,7 @@
 #include <sys/un.h>
 #include <system_error>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 using namespace ns3;
@@ -408,13 +409,14 @@ static TulparG0TestSuite g_tulparG0TestSuite; ///< static instance of the suite
 /**
  * @ingroup tulpar-tests
  * RSD-ORG-01a: the reference roster assigns UAV-1 to UAV-12 and USV-1 to USV-7 to
- * groups A, B and C as listed in Fig. 1.1, and any other assignment fails.
+ * groups A, B and C as listed in RSD Section 1.4, and any other assignment fails.
+ * The rank numbers follow the same list.
  */
 class TulparReferenceGroupsTestCase : public TestCase
 {
   public:
     TulparReferenceGroupsTestCase()
-        : TestCase("RSD-ORG-01a reference roster assigns groups as in Fig. 1.1")
+        : TestCase("RSD-ORG-01a reference roster assigns groups and ranks as in Section 1.4")
     {
     }
 
@@ -427,7 +429,13 @@ class TulparReferenceGroupsTestCase : public TestCase
             NS_TEST_ASSERT_MSG_EQ((CheckReferenceGroups(config) == CheckResult::PASS),
                                   true,
                                   "the reference roster does not match RSD-ORG-01a");
+            NS_TEST_ASSERT_MSG_EQ((CheckReferenceRanks(config) == CheckResult::PASS),
+                                  true,
+                                  "the rank numbers do not match RSD Section 1.4");
         }
+        NS_TEST_ASSERT_MSG_EQ(ReferenceMissionConfig(true).roster.back().rank,
+                              20U,
+                              "the command ship has rank 20");
         MissionConfig config = ReferenceMissionConfig(false);
         NS_TEST_ASSERT_MSG_EQ(config.roster.size(),
                               std::size_t{19},
@@ -457,6 +465,15 @@ class TulparReferenceGroupsTestCase : public TestCase
         NS_TEST_ASSERT_MSG_EQ((CheckReferenceGroups(duplicate) == CheckResult::FAIL),
                               true,
                               "a duplicate UAV-1 record was not rejected");
+        NS_TEST_ASSERT_MSG_EQ((CheckReferenceRanks(duplicate) == CheckResult::FAIL),
+                              true,
+                              "a duplicate UAV-1 rank was not rejected");
+
+        MissionConfig swapped = config;
+        std::swap(swapped.roster[0].rank, swapped.roster[12].rank); // UAV-1 and USV-1
+        NS_TEST_ASSERT_MSG_EQ((CheckReferenceRanks(swapped) == CheckResult::FAIL),
+                              true,
+                              "swapped rank numbers of UAV-1 and USV-1 were not rejected");
 
         const std::vector<std::string> gateways = {"USV-1", "USV-3", "USV-6"};
         NS_TEST_ASSERT_MSG_EQ((GatewayNames(config) == gateways),
@@ -469,9 +486,9 @@ class TulparReferenceGroupsTestCase : public TestCase
 
 /**
  * @ingroup tulpar-tests
- * RSD-ORG-01b: each group includes vehicles of all three root classes. Checked on
- * synthetic rosters; the reference roster is incomplete until every sensor
- * profile is assigned.
+ * RSD-ORG-01b: each group includes vehicles of all three root classes. The
+ * reference roster carries the sensor profiles of RSD Section 1.4 and passes;
+ * synthetic rosters check the failing and incomplete cases.
  */
 class TulparGroupCompositionTestCase : public TestCase
 {
@@ -518,10 +535,83 @@ class TulparGroupCompositionTestCase : public TestCase
                               true,
                               "an unassigned profile was not reported as incomplete");
 
-        CheckResult reference = CheckGroupComposition(ReferenceMissionConfig(true));
-        NS_TEST_ASSERT_MSG_EQ((reference == CheckResult::INCOMPLETE),
+        for (bool withShip : {false, true})
+        {
+            NS_TEST_ASSERT_MSG_EQ(
+                (CheckGroupComposition(ReferenceMissionConfig(withShip)) == CheckResult::PASS),
+                true,
+                "a reference group lacks a root class");
+        }
+
+        // RSD Section 1.4: per group, two UAVs with EO-X, two with IR-Y, every USV radar-Z.
+        const MissionConfig reference = ReferenceMissionConfig(false);
+        for (const RosterEntry& entry : reference.roster)
+        {
+            SensorProfile expected = SensorProfile::RADAR_Z;
+            if (entry.type == VehicleType::UAV)
+            {
+                const int index = std::stoi(entry.name.substr(4));
+                expected = (index - 1) % 4 < 2 ? SensorProfile::EO_X : SensorProfile::IR_Y;
+            }
+            NS_TEST_EXPECT_MSG_EQ((entry.sensor == expected),
+                                  true,
+                                  entry.name << " has the wrong sensor profile");
+        }
+    }
+};
+
+/**
+ * @ingroup tulpar-tests
+ * RSD-CMC-05b: every vehicle of the reference configuration carries a build tag,
+ * and the build follows the sensor profile: E for EO-X, I for IR-Y and the
+ * command ship, R for radar-Z. LIM-45: the three gateway USVs share build R.
+ */
+class TulparReferenceBuildsTestCase : public TestCase
+{
+  public:
+    TulparReferenceBuildsTestCase()
+        : TestCase("RSD-CMC-05b every vehicle runs the build of its sensor profile")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        for (bool withShip : {false, true})
+        {
+            NS_TEST_ASSERT_MSG_EQ(
+                (CheckBuilds(ReferenceMissionConfig(withShip)) == CheckResult::PASS),
+                true,
+                "a reference vehicle runs the wrong build");
+        }
+        const MissionConfig config = ReferenceMissionConfig(true);
+        NS_TEST_ASSERT_MSG_EQ((config.roster[0].build == AgentBuild::E), true, "UAV-1 build");
+        NS_TEST_ASSERT_MSG_EQ((config.roster[2].build == AgentBuild::I), true, "UAV-3 build");
+        NS_TEST_ASSERT_MSG_EQ((config.roster[13].build == AgentBuild::R), true, "USV-2 build");
+        NS_TEST_ASSERT_MSG_EQ((config.roster.back().build == AgentBuild::I),
                               true,
-                              "unassigned profiles must leave the reference incomplete");
+                              "the command ship runs build I");
+        for (const RosterEntry& entry : config.roster)
+        {
+            if (entry.gateway)
+            {
+                NS_TEST_EXPECT_MSG_EQ((entry.build == AgentBuild::R),
+                                      true,
+                                      entry.name << " is a gateway without build R");
+            }
+        }
+
+        MissionConfig wrong = config;
+        wrong.roster[0].build = AgentBuild::R; // UAV-1 carries EO-X
+        NS_TEST_ASSERT_MSG_EQ((CheckBuilds(wrong) == CheckResult::FAIL),
+                              true,
+                              "an EO-X vehicle on build R was not rejected");
+
+        MissionConfig untagged = config;
+        untagged.roster[0].build = AgentBuild::UNASSIGNED;
+        NS_TEST_ASSERT_MSG_EQ((CheckBuilds(untagged) == CheckResult::INCOMPLETE),
+                              true,
+                              "a vehicle without a build tag was not reported as incomplete");
     }
 };
 
@@ -595,6 +685,7 @@ class TulparReferenceConfigTestSuite : public TestSuite
         AddTestCase(new TulparGroupCompositionTestCase, Duration::QUICK);
         AddTestCase(new TulparCommandShipGroupTestCase, Duration::QUICK);
         AddTestCase(new TulparCommandShipSensorTestCase, Duration::QUICK);
+        AddTestCase(new TulparReferenceBuildsTestCase, Duration::QUICK);
     }
 };
 
