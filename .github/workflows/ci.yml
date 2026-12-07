@@ -56,7 +56,7 @@ jobs:
       - name: Delivery test suite tulpar-del (RSD-NET-05c, RSD-NET-05f)
         working-directory: external/ns-3
         run: ./ns3 run --no-build "test-runner --test-name=tulpar-del --verbose"
-      - name: Simulation harness test suite tulpar-sim (TULPAR-490, AS8)
+      - name: Simulation harness test suite tulpar-sim (TULPAR-490, AS8; TULPAR-156, AS7)
         working-directory: external/ns-3
         run: ./ns3 run --no-build "test-runner --test-name=tulpar-sim --verbose"
       - name: Upload G0 evidence
