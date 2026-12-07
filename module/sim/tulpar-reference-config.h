@@ -49,7 +49,7 @@ enum class SensorProfile : uint8_t
     IR_Y,      ///< root class IR-Y
     RADAR_Z,   ///< root class radar-Z
     NONE,      ///< no sensor that fusion counts (RSD-ORG-01d)
-    UNASSIGNED ///< the RSD text does not state the profile of this vehicle
+    UNASSIGNED ///< the mission configuration does not state the profile of this vehicle
 };
 
 /**
@@ -71,6 +71,7 @@ enum class AgentBuild : uint8_t
 struct RosterEntry
 {
     std::string name;     ///< roster name, for example "UAV-1"
+    uint32_t rank{0};     ///< rank number (RSD Section 1.4, reference fleet)
     VehicleType type;     ///< vehicle type
     Group group;          ///< group membership
     SensorProfile sensor; ///< sensor profile
@@ -88,10 +89,13 @@ struct RosterEntry
  */
 struct MissionConfig
 {
-    std::string area;                ///< operating area
-    uint32_t sectors{0};             ///< number of search sectors
-    uint32_t durationS{0};           ///< mission length in seconds
-    std::vector<RosterEntry> roster; ///< fixed roster of the mission
+    std::string area;                      ///< operating area
+    std::vector<std::string> land;         ///< land in the operating area besides the main island
+    uint32_t sectors{0};                   ///< number of search sectors
+    std::vector<std::string> groupSectors; ///< sector of group A, B and C, in that order
+    std::string commandShipStation;        ///< station of the command ship, when present
+    uint32_t durationS{0};                 ///< mission length in seconds
+    std::vector<RosterEntry> roster;       ///< fixed roster of the mission
 };
 
 /**
@@ -111,12 +115,14 @@ enum class CheckResult : uint8_t
  * USVs in groups A, B and C, three sectors around Marmara Island, 30 minutes,
  * designated gateways USV-1, USV-3 and USV-6.
  *
- * Only what the RSD text states is set. The gateway USVs are radar-Z on build R
- * (RSD-CMC-05b, LIM-45). The command ship belongs to no group, carries no sensor
- * that fusion counts and runs build I (RSD-ORG-01c, RSD-ORG-01d, RSD-CMC-05b).
- * The sensor profiles and builds of the other sixteen vehicles are UNASSIGNED,
- * because the RSD text does not state them and Fig. 1.1 is not in the repository.
- * The island geometry is not set either.
+ * The roster follows the reference fleet of RSD Section 1.4: in every group the
+ * first two UAVs carry EO-X, the other two IR-Y, and every USV radar-Z. Rank
+ * numbers are UAV-1 to UAV-12 = 1-12, USV-1 to USV-7 = 13-19 and the command
+ * ship = 20. Each vehicle runs the build of its sensor profile (RSD-CMC-05b), so
+ * the three gateway USVs share build R (LIM-45). The command ship belongs to no
+ * group, carries no sensor that fusion counts and runs build I (RSD-ORG-01c,
+ * RSD-ORG-01d). The coastline (AS7, 1 km land mask) is ReferenceLandMask() in
+ * tulpar-land-mask.h.
  *
  * @param withCommandShip true to include the optional command ship
  * @return the reference mission configuration
@@ -153,6 +159,27 @@ CheckResult CheckReferenceGroups(const MissionConfig& config);
  *         class and none of its profiles is UNASSIGNED; INCOMPLETE otherwise
  */
 CheckResult CheckGroupComposition(const MissionConfig& config);
+
+/**
+ * @ingroup tulpar
+ * RSD-CMC-05b: every vehicle carries a build tag, and the build follows the
+ * sensor profile: E for EO-X, I for IR-Y and the command ship, R for radar-Z.
+ *
+ * @param config mission configuration
+ * @return PASS if every build matches; FAIL if a build is set and differs from
+ *         its profile; INCOMPLETE if a profile or build is UNASSIGNED
+ */
+CheckResult CheckBuilds(const MissionConfig& config);
+
+/**
+ * @ingroup tulpar
+ * RSD Section 1.4: the rank numbers of the reference fleet are UAV-1 to UAV-12 =
+ * 1-12, USV-1 to USV-7 = 13-19 and the command ship = 20.
+ *
+ * @param config mission configuration
+ * @return PASS or FAIL
+ */
+CheckResult CheckReferenceRanks(const MissionConfig& config);
 
 /**
  * @ingroup tulpar

@@ -8,6 +8,7 @@
 #include "tulpar-agent.h"
 #include "tulpar-event-log.h"
 #include "tulpar-ground-truth.h"
+#include "tulpar-land-mask.h"
 
 #include "ns3/abort.h"
 #include "ns3/boolean.h"
@@ -22,6 +23,7 @@
 #include "ns3/mobility-helper.h"
 #include "ns3/names.h"
 #include "ns3/node-container.h"
+#include "ns3/pointer.h"
 #include "ns3/rng-seed-manager.h"
 #include "ns3/simulator.h"
 #include "ns3/string.h"
@@ -67,8 +69,17 @@ ToCm(double meters)
 
 } // namespace
 
+namespace
+{
+
+/**
+ * Install the agent radio, with the island shadow when a land mask is given.
+ * @param nodes the agent nodes, each with a mobility model
+ * @param landMask land mask of the operating area, or null for the open sea
+ * @return one Wi-Fi device per node, in node order
+ */
 NetDeviceContainer
-InstallAgentRadio(const NodeContainer& nodes)
+InstallRadio(const NodeContainer& nodes, const Ptr<LandMask>& landMask)
 {
     WifiHelper wifi;
     wifi.SetStandard(WIFI_STANDARD_80211n);
@@ -89,6 +100,14 @@ InstallAgentRadio(const NodeContainer& nodes)
     channel.AddPropagationLoss("ns3::TwoRayGroundPropagationLossModel",
                                "Frequency",
                                DoubleValue(2.437e9));
+    // Island shadow (AS7): chained after the two-ray loss; the losses are deterministic, so the
+    // order does not change the result (docs/design/channel.md Section 2).
+    if (landMask)
+    {
+        channel.AddPropagationLoss("ns3::tulpar::IslandShadowLossModel",
+                                   "LandMask",
+                                   PointerValue(landMask));
+    }
 
     YansWifiPhyHelper phy;
     phy.SetChannel(channel.Create());
@@ -110,6 +129,21 @@ InstallAgentRadio(const NodeContainer& nodes)
     WifiMacHelper mac;
     mac.SetType("ns3::AdhocWifiMac");
     return wifi.Install(phy, mac, nodes);
+}
+
+} // namespace
+
+NetDeviceContainer
+InstallAgentRadio(const NodeContainer& nodes)
+{
+    return InstallRadio(nodes, Ptr<LandMask>());
+}
+
+NetDeviceContainer
+InstallAgentRadio(const NodeContainer& nodes, const Ptr<LandMask>& landMask)
+{
+    NS_ABORT_MSG_UNLESS(landMask, "InstallAgentRadio needs a land mask");
+    return InstallRadio(nodes, landMask);
 }
 
 RunResult

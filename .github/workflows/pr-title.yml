@@ -1,5 +1,7 @@
-# Checks that a pull request title starts with its Jira key, as CLAUDE.md
-# requires. Main is merged by squash, so the title becomes the commit on main.
+# Checks that a pull request title starts with its Jira key, and that neither
+# its description nor its commit messages carry a tool attribution line, as
+# CLAUDE.md requires. Main is merged by squash, so the title becomes the commit
+# on main.
 name: pr-title
 
 on:
@@ -8,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   pr-title:
@@ -24,3 +27,27 @@ jobs:
             echo "::error::The pull request title must start with its Jira key, for example 'TULPAR-123: Add beacon jitter'. Title: $TITLE"
             exit 1
           fi
+
+      - name: No tool attribution in the description or the commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BODY: ${{ github.event.pull_request.body }}
+          COMMITS_URL: ${{ github.event.pull_request.commits_url }}
+        run: |
+          # Co-author lines of coding tools, "Generated with/by" lines that
+          # name one, and session links. Co-author lines of team members pass.
+          re='co-authored-by:.*(claude|anthropic|codex|openai|chatgpt|copilot|cursor|gemini)|generated (with|by).*(claude|codex|chatgpt|copilot|cursor|gemini)|claude-session:|claude\.ai/code|claude\.com/claude-code'
+          found=0
+          if printf '%s\n' "$BODY" | grep -inE "$re"; then
+            echo "::error::The pull request description carries a tool attribution line or session link. Remove it (CLAUDE.md, Jira workflow 5)."
+            found=1
+          fi
+          messages=$(gh api --paginate "$COMMITS_URL" --jq '.[] | .sha[0:7] + " " + (.commit.message | gsub("\n"; " | "))')
+          if printf '%s\n' "$messages" | grep -iE "$re"; then
+            echo "::error::A commit of this pull request carries a tool attribution line or session link. Reword the commit without it (CLAUDE.md, Jira workflow 3)."
+            found=1
+          fi
+          if [ "$found" -eq 0 ]; then
+            echo "No tool attribution found."
+          fi
+          exit "$found"

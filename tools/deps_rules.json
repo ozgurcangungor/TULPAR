@@ -90,7 +90,7 @@
     "forbidden_path_parts": ["ns3"]
   },
   "lsc_reach": {
-    "description": "RSD-SAF-01b and RSD Table 4.25. The interfaces that touch M-LSC are I14 (M-MIS -> M-LSC, waypoint), I17 (M-LSC -> M-MIS, local reply) and I22 (M-MIS -> M-LSC, heartbeat). Only the agent root holds the LSC. The root calls on the LSC only the members listed under these interfaces and under code_members, and starts and stops it only together with every other module, through module_list inside lifecycle_functions. A member name is added under its interface when that interface type exists (TULPAR-488); adding a name relaxes this rule.",
+    "description": "RSD-SAF-01b and RSD Table 4.25. The interfaces that touch M-LSC are I14 (M-MIS -> M-LSC, waypoint), I17 (M-LSC -> M-MIS, local reply) and I22 (M-MIS -> M-LSC, heartbeat). Only the agent root holds the LSC. The root calls on the LSC only the members listed under these interfaces and under code_members, and starts and stops it only together with every other module, through module_list inside lifecycle_functions. A name is added only for a member that implements I14, I17 or I22 of RSD Table 4.25, once that interface type exists (TULPAR-488), with the approval of the owner of this file.",
     "class": "LscModule",
     "holder_parts": ["root", "lsc"],
     "interfaces": {"I14": [], "I17": [], "I22": []},

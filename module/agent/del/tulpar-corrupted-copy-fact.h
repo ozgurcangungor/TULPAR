@@ -89,6 +89,28 @@ IsCorruptedCopyFactValid(const CorruptedCopyFact& fact, const CorruptedCopyConte
     return true;
 }
 
+/**
+ * Read the route count and enforce the exact wire size before checking route membership.
+ * @param wire Complete corrupted-copy record body
+ * @return Route count or no value for an unsupported count or size
+ */
+inline std::optional<std::uint8_t>
+ReadCorruptedCopyRouteCount(crypto::ByteView wire)
+{
+    if (wire.size() < kCorruptCopyRouteOffset)
+    {
+        return std::nullopt;
+    }
+    const auto count = wire[kCorruptCopyCountOffset];
+    constexpr auto nodeBytes = TdpCopyNodeId{}.size();
+    if (count == 0 || count > kCorruptCopyMaxRoute ||
+        wire.size() != kCorruptCopyRouteOffset + count * nodeBytes + kCorruptCopyPathSuffixBytes)
+    {
+        return std::nullopt;
+    }
+    return count;
+}
+
 } // namespace detail
 
 /**
@@ -132,14 +154,9 @@ inline std::optional<CorruptedCopyFact>
 DecodeCorruptedCopyFact(crypto::ByteView wire, const CorruptedCopyContext& context)
 {
     using namespace detail;
-    if (wire.size() < kCorruptCopyRouteOffset)
-    {
-        return std::nullopt;
-    }
-    const auto count = wire[kCorruptCopyCountOffset];
     constexpr auto nodeBytes = TdpCopyNodeId{}.size();
-    if (count == 0 || count > kCorruptCopyMaxRoute ||
-        wire.size() != kCorruptCopyRouteOffset + count * nodeBytes + kCorruptCopyPathSuffixBytes)
+    const auto count = ReadCorruptedCopyRouteCount(wire);
+    if (!count)
     {
         return std::nullopt;
     }
@@ -148,7 +165,7 @@ DecodeCorruptedCopyFact(crypto::ByteView wire, const CorruptedCopyContext& conte
     std::ranges::copy(wire.subspan<kCorruptCopyHashOffset, crypto::kSha384Size>(),
                       fact.receivedHash.begin());
     std::ranges::copy(wire.subspan<kCorruptCopySenderOffset, nodeBytes>(), fact.sendingHop.begin());
-    fact.route.resize(count);
+    fact.route.resize(*count);
     auto hops = wire.subspan(kCorruptCopyRouteOffset);
     for (auto& hop : fact.route)
     {
