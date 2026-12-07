@@ -8,6 +8,7 @@
 
 #include "ns3/net-device-container.h"
 #include "ns3/node-container.h"
+#include "ns3/ptr.h"
 
 #include <cstdint>
 #include <string>
@@ -17,6 +18,8 @@ namespace ns3
 {
 namespace tulpar
 {
+
+class LandMask;
 
 /**
  * @ingroup tulpar
@@ -79,6 +82,20 @@ struct RunResult
  * @return one Wi-Fi device per node, in node order
  */
 NetDeviceContainer InstallAgentRadio(const NodeContainer& nodes);
+
+/**
+ * @ingroup tulpar
+ * Install the agent radio of InstallAgentRadio(const NodeContainer&) on a channel that the land
+ * blocks (AS7, TULPAR-156): the island shadow (IslandShadowLossModel, sim/tulpar-land-mask.h)
+ * is chained after the two-ray ground loss, so a link whose straight path between the two
+ * antennas meets a land cell of the mask is cut. Node positions are in the local frame of the
+ * mask.
+ *
+ * @param nodes the agent nodes, each with a mobility model
+ * @param landMask land mask of the operating area, for example ReferenceLandMask()
+ * @return one Wi-Fi device per node, in node order
+ */
+NetDeviceContainer InstallAgentRadio(const NodeContainer& nodes, const Ptr<LandMask>& landMask);
 
 /**
  * @ingroup tulpar

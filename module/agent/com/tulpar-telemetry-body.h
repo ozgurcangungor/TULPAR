@@ -25,12 +25,31 @@ namespace ns3::tulpar
 inline constexpr std::size_t kTelemetryPayloadBytes = 150;
 /// Each receiver gets an eight-byte truncation of HMAC-SHA-384.
 inline constexpr std::size_t kTelemetryMacBytes = 8;
+/// Width of the independently derived telemetry MAC key (crypto section 5.4).
+inline constexpr std::size_t kTelemetryMacKeyBytes = crypto::kSha384Size;
 /// Maximum number of vehicles in the signed mission roster.
 inline constexpr std::size_t kTelemetryMaxVehicles = 20;
 /// Eight-byte certificate identifier of a vehicle.
 using TelemetryNodeId = std::array<std::uint8_t, 8>;
 /// Vehicles in signed roster order (encodings K10).
 using TelemetryRoster = std::span<const TelemetryNodeId>;
+
+/**
+ * Derive the telemetry MAC key once when the hop session opens (crypto sections 5.4 and 5.6).
+ * @param directionalHopKey Sender's directional hop-session key toward this receiver
+ * @return Dedicated 48-byte MAC key, or no value for an invalid session key
+ */
+inline std::optional<crypto::Bytes>
+DeriveTelemetryMacKey(crypto::ByteView directionalHopKey)
+{
+    if (directionalHopKey.size() != crypto::kAesGcmKeySize)
+    {
+        return std::nullopt;
+    }
+    constexpr std::string_view label = "TULPAR/1/telemetry-mac-key";
+    const crypto::Bytes info(label.begin(), label.end());
+    return crypto::HkdfSha384(directionalHopKey, {}, info, kTelemetryMacKeyBytes);
+}
 
 /** Quantized own state carried by a telemetry frame (RSD Table 4.29). */
 struct TelemetryState
@@ -160,31 +179,31 @@ MakeTelemetryMacInput(std::span<const std::uint8_t, kTelemetryHeaderPrefix> head
  * @param state Quantized own state
  * @param roster Verified mission roster
  * @param header Serialized overlay header before its GCM tag, using the final frame counter
- * @param hopKeys One entry per roster position. An empty entry excludes that recipient.
+ * @param macKeys One derived telemetry MAC key per roster position; empty excludes a recipient.
  * @return Canonical plaintext including MACs, or no result for invalid input
  */
 inline std::optional<crypto::Bytes>
 EncodeTelemetryBody(const TelemetryState& state,
                     TelemetryRoster roster,
                     crypto::ByteView header,
-                    std::span<const crypto::ByteView> hopKeys)
+                    std::span<const crypto::ByteView> macKeys)
 {
     using namespace detail;
     const auto sender = FindTelemetrySender(roster, header);
-    if (!sender || !IsTelemetryStateValid(state) || hopKeys.size() != roster.size() ||
-        !hopKeys[*sender].empty())
+    if (!sender || !IsTelemetryStateValid(state) || macKeys.size() != roster.size() ||
+        !macKeys[*sender].empty())
     {
         return std::nullopt;
     }
     crypto::Bytes wire(kTelemetryPayloadBytes);
     std::size_t macCount = 0;
-    for (std::size_t i = 0; i < hopKeys.size(); ++i)
+    for (std::size_t i = 0; i < macKeys.size(); ++i)
     {
-        if (hopKeys[i].empty())
+        if (macKeys[i].empty())
         {
             continue;
         }
-        if (hopKeys[i].size() != crypto::kAesGcmKeySize)
+        if (macKeys[i].size() != kTelemetryMacKeyBytes)
         {
             return std::nullopt;
         }
@@ -205,13 +224,13 @@ EncodeTelemetryBody(const TelemetryState& state,
     wire.resize(kTelemetryPayloadBytes + macCount * kTelemetryMacBytes);
     const auto payload = crypto::ByteView(wire).first<kTelemetryPayloadBytes>();
     auto macStart = wire.begin() + kTelemetryPayloadBytes;
-    for (std::size_t i = 0; i < hopKeys.size(); ++i)
+    for (std::size_t i = 0; i < macKeys.size(); ++i)
     {
-        if (!hopKeys[i].empty())
+        if (!macKeys[i].empty())
         {
             const auto input =
                 MakeTelemetryMacInput(header.first<kTelemetryHeaderPrefix>(), payload, roster[i]);
-            const auto mac = crypto::HmacSha384(hopKeys[i], input);
+            const auto mac = crypto::HmacSha384(macKeys[i], input);
             macStart = std::copy_n(mac.begin(), kTelemetryMacBytes, macStart);
         }
     }
@@ -279,12 +298,12 @@ DecodeTelemetryBody(crypto::ByteView wire, TelemetryRoster roster, crypto::ByteV
 }
 
 /**
- * Authenticate telemetry using the receiving neighbor's hop key after swarm-key opening.
+ * Authenticate telemetry using the receiving neighbor's derived MAC key after swarm-key opening.
  * @param wire Complete plaintext, including per-neighbor MACs
  * @param roster Verified mission roster
  * @param header Authenticated overlay header excluding its GCM tag
  * @param recipient Receiver's position in the verified roster
- * @param hopKey Directional hop key associated with this sender
+ * @param macKey Telemetry MAC key derived from the sender's direction toward this receiver
  * @return Verified state, or no result if the MAC is absent, malformed or incorrect
  */
 inline std::optional<TelemetryState>
@@ -292,11 +311,11 @@ VerifyTelemetryBody(crypto::ByteView wire,
                     TelemetryRoster roster,
                     crypto::ByteView header,
                     std::size_t recipient,
-                    crypto::ByteView hopKey)
+                    crypto::ByteView macKey)
 {
     const auto body = DecodeTelemetryBody(wire, roster, header);
     if (!body || recipient >= roster.size() || !body->recipients.test(recipient) ||
-        hopKey.size() != crypto::kAesGcmKeySize)
+        macKey.size() != kTelemetryMacKeyBytes)
     {
         return std::nullopt;
     }
@@ -311,7 +330,7 @@ VerifyTelemetryBody(crypto::ByteView wire,
     const auto input = detail::MakeTelemetryMacInput(header.first<detail::kTelemetryHeaderPrefix>(),
                                                      wire.first<kTelemetryPayloadBytes>(),
                                                      roster[recipient]);
-    if (!crypto::HmacSha384Verify(hopKey, input, wire.subspan(macOffset, kTelemetryMacBytes)))
+    if (!crypto::HmacSha384Verify(macKey, input, wire.subspan(macOffset, kTelemetryMacBytes)))
     {
         return std::nullopt;
     }
