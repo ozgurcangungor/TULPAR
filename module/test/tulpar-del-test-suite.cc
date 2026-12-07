@@ -7,6 +7,7 @@
 #include "tulpar-bundle-queue.h"
 #include "tulpar-corrupted-copy-fact.h"
 #include "tulpar-del.h"
+#include "tulpar-first-hop-receipt.h"
 #include "tulpar-persisted-list.h"
 #include "tulpar-tdp-ack.h"
 #include "tulpar-tdp-data-header.h"
@@ -20,6 +21,7 @@
 #include <limits>
 #include <numeric>
 #include <optional>
+#include <string_view>
 #include <utility>
 
 namespace ns3::tulpar
@@ -1017,6 +1019,215 @@ class TulparCorruptedCopyRouteCountTestCase : public TestCase
     }
 };
 
+/** Checks the canonical body and exact-size parser for a first-hop receipt. */
+class TulparFirstHopReceiptBodyTestCase : public TestCase
+{
+  public:
+    /// Register the body and malformed-length acceptance case.
+    TulparFirstHopReceiptBodyTestCase()
+        : TestCase("RSD-SEC-05b first-hop receipt canonical body and malformed lengths")
+    {
+    }
+
+  private:
+    /// Round-trip the approved layout and reject malformed bodies.
+    void DoRun() override
+    {
+        constexpr TdpCopyNodeId source{0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17};
+        constexpr std::array roster{source, TdpCopyNodeId{2}, TdpCopyNodeId{3}};
+        constexpr TdpCopyHash hash{
+            0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xab,
+            0xac, 0xad, 0xae, 0xaf, 0xb0, 0xb1, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7,
+            0xb8, 0xb9, 0xba, 0xbb, 0xbc, 0xbd, 0xbe, 0xbf, 0xc0, 0xc1, 0xc2, 0xc3,
+            0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xcb, 0xcc, 0xcd, 0xce, 0xcf,
+        };
+        constexpr FirstHopReceipt receipt{{source, 0xa3, 0x0102030405ULL, 0xb6c7}, hash};
+        constexpr std::array<std::uint8_t, 16> prefix{
+            0x10,
+            0x11,
+            0x12,
+            0x13,
+            0x14,
+            0x15,
+            0x16,
+            0x17,
+            0xa3,
+            0x01,
+            0x02,
+            0x03,
+            0x04,
+            0x05,
+            0xb6,
+            0xc7,
+        };
+
+        const auto body = EncodeFirstHopReceipt(receipt, roster);
+        NS_TEST_ASSERT_MSG_EQ(body.has_value(), true, "The reference receipt did not encode");
+        NS_TEST_EXPECT_MSG_EQ(body->size(), 64U, "Unexpected body width");
+        NS_TEST_EXPECT_MSG_EQ(std::ranges::equal(crypto::ByteView(*body).first<16>(), prefix),
+                              true,
+                              "Attempt has the wrong canonical order");
+        NS_TEST_EXPECT_MSG_EQ(std::ranges::equal(crypto::ByteView(*body).last<48>(), hash),
+                              true,
+                              "Received hash changed");
+        NS_TEST_EXPECT_MSG_EQ((DecodeFirstHopReceipt(*body, roster) == receipt),
+                              true,
+                              "Receipt round trip changed");
+
+        const auto truncated = DecodeFirstHopReceipt(crypto::ByteView(*body).first<63>(), roster);
+        NS_TEST_EXPECT_MSG_EQ(truncated.has_value(), false, "Accepted a truncated receipt");
+        crypto::Bytes trailing(body->begin(), body->end());
+        trailing.push_back(0);
+        NS_TEST_EXPECT_MSG_EQ(DecodeFirstHopReceipt(trailing, roster).has_value(),
+                              false,
+                              "Accepted a trailing byte");
+        auto malformed = *body;
+        std::fill_n(malformed.begin() + 9, 5, 0);
+        NS_TEST_EXPECT_MSG_EQ(DecodeFirstHopReceipt(malformed, roster).has_value(),
+                              false,
+                              "Accepted a zero sequence");
+        malformed = *body;
+        malformed[0] = 0xff;
+        NS_TEST_EXPECT_MSG_EQ(DecodeFirstHopReceipt(malformed, roster).has_value(),
+                              false,
+                              "Accepted an unknown source");
+
+        auto oversized = receipt;
+        oversized.attempt.attempt = 65536;
+        NS_TEST_EXPECT_MSG_EQ(EncodeFirstHopReceipt(oversized, roster).has_value(),
+                              false,
+                              "Wrapped an unrepresentable attempt");
+    }
+};
+
+/** Checks the standalone signature and binding to the expected copy and first forwarder. */
+class TulparFirstHopReceiptProofTestCase : public TestCase
+{
+  public:
+    /// Register the authenticity and attempt-binding case.
+    TulparFirstHopReceiptProofTestCase()
+        : TestCase("RSD-SEC-05b bind a signed first-hop receipt to the intact attempt")
+    {
+    }
+
+  private:
+    /// Make a no-parent common header using the test roster and receipt type.
+    static std::array<std::uint8_t, 131> MakeHeader(const TdpCopyNodeId& origin)
+    {
+        std::array<std::uint8_t, 131> header{1};
+        std::ranges::copy(origin, header.begin() + 1);
+        header[12] = 1;
+        std::ranges::copy(origin, header.begin() + 65);
+        header[76] = 1;
+        header[77] = 0x33;
+        std::fill_n(header.begin() + 80, 3, 0xff);
+        return header;
+    }
+
+    /// Check genuine receipts and independently signed wrong-hop, attempt and hash cases.
+    void DoRun() override
+    {
+        constexpr std::array roster{TdpCopyNodeId{1}, TdpCopyNodeId{2}, TdpCopyNodeId{3}};
+        const TdpDataHeader attempt{
+            .source = roster[0],
+            .destination = roster[2],
+            .flow = 8,
+            .sequence = 9,
+            .attempt = 4,
+            .lifetimeMs = 1000,
+            .route = {roster[1], roster[2]},
+            .hopLimit = 2,
+        };
+        const auto forwarder =
+            crypto::MlDsa87KeyPair::FromSeed(crypto::Bytes(crypto::kMlDsaSeedSize, 0x31));
+        const auto other =
+            crypto::MlDsa87KeyPair::FromSeed(crypto::Bytes(crypto::kMlDsaSeedSize, 0x32));
+        NS_TEST_ASSERT_MSG_EQ((forwarder && other), true, "Could not create the fixture keys");
+        const auto forwarderKey = forwarder->PublicKey();
+        const auto otherKey = other->PublicKey();
+        const auto findKey = [&](const TdpCopyNodeId& id) -> crypto::ByteView {
+            if (id == roster[1])
+            {
+                return forwarderKey;
+            }
+            return id == roster[2] ? crypto::ByteView(otherKey) : crypto::ByteView{};
+        };
+        const auto dataHeader = EncodeTdpDataHeader(attempt, roster);
+        NS_TEST_ASSERT_MSG_EQ(dataHeader.has_value(), true, "Could not encode the TDP header");
+        const auto aad = crypto::ByteView(*dataHeader).first(dataHeader->size() - 2);
+        const auto hash = HashTdpCopy(aad, crypto::Bytes(crypto::kAesGcmTagSize + 2, 0x5a));
+        NS_TEST_ASSERT_MSG_EQ(hash.has_value(), true, "Could not hash the received TDP copy");
+        const FirstHopReceipt receipt{{roster[0], 8, 9, 4}, *hash};
+        const auto header = MakeHeader(roster[1]);
+        const auto body = EncodeFirstHopReceipt(receipt, roster);
+        NS_TEST_ASSERT_MSG_EQ(body.has_value(), true, "Could not encode the signed body");
+
+        // Assemble the protocol input independently from the helper being tested.
+        constexpr std::string_view label = "TULPAR/1/first-hop-receipt";
+        const auto sign = [&](const auto& key, const auto& recordHeader, const auto& recordBody) {
+            crypto::Bytes input(label.begin(), label.end());
+            input.insert(input.end(), recordHeader.begin(), recordHeader.end());
+            input.insert(input.end(), recordBody.begin(), recordBody.end());
+            return key.Sign(input);
+        };
+        const auto signature = sign(*forwarder, header, *body);
+        const auto signedRecord = FirstHopReceiptRecordView{header, *body, signature};
+        NS_TEST_ASSERT_MSG_EQ(VerifyFirstHopReceipt(signedRecord, attempt, roster, *hash, findKey),
+                              true,
+                              "An authentic first-hop receipt did not verify");
+
+        const auto wrongSigner = sign(*other, header, *body);
+        NS_TEST_EXPECT_MSG_EQ(
+            VerifyFirstHopReceipt({header, *body, wrongSigner}, attempt, roster, *hash, findKey),
+            false,
+            "Accepted a different signing key under the first forwarder's identifier");
+
+        const auto laterHeader = MakeHeader(roster[2]);
+        const auto laterSignature = sign(*other, laterHeader, *body);
+        NS_TEST_EXPECT_MSG_EQ(VerifyFirstHopReceipt({laterHeader, *body, laterSignature},
+                                                    attempt,
+                                                    roster,
+                                                    *hash,
+                                                    findKey),
+                              false,
+                              "Accepted a later hop's genuine signature");
+
+        auto modifiedBody = *body;
+        ++modifiedBody[15]; // Valid u16 attempt, for a different transmission.
+        const auto wrongAttempt = sign(*forwarder, header, modifiedBody);
+        NS_TEST_EXPECT_MSG_EQ(VerifyFirstHopReceipt({header, modifiedBody, wrongAttempt},
+                                                    attempt,
+                                                    roster,
+                                                    *hash,
+                                                    findKey),
+                              false,
+                              "Accepted a signed receipt from another attempt");
+        modifiedBody = *body;
+        modifiedBody.back() ^= 1;
+        const auto wrongHash = sign(*forwarder, header, modifiedBody);
+        NS_TEST_EXPECT_MSG_EQ(VerifyFirstHopReceipt({header, modifiedBody, wrongHash},
+                                                    attempt,
+                                                    roster,
+                                                    *hash,
+                                                    findKey),
+                              false,
+                              "Accepted a signed receipt for a different copy");
+
+        auto direct = attempt;
+        direct.destination = roster[1];
+        direct.route = {roster[1]};
+        direct.hopLimit = 1;
+        NS_TEST_EXPECT_MSG_EQ(VerifyFirstHopReceipt(signedRecord, direct, roster, *hash, findKey),
+                              false,
+                              "Accepted a receipt on an attempt with no forwarder");
+
+        const auto shortHeader = crypto::ByteView(header).first<130>();
+        NS_TEST_EXPECT_MSG_EQ(BuildFirstHopReceiptSigningInput(shortHeader, *body).has_value(),
+                              false,
+                              "Accepted a truncated common header");
+    }
+};
+
 class TulparDelTestSuite : public TestSuite
 {
   public:
@@ -1046,6 +1257,8 @@ class TulparDelTestSuite : public TestSuite
                         5),
                     Duration::QUICK);
         AddTestCase(new TulparCorruptedCopyRouteCountTestCase, Duration::QUICK);
+        AddTestCase(new TulparFirstHopReceiptBodyTestCase, Duration::QUICK);
+        AddTestCase(new TulparFirstHopReceiptProofTestCase, Duration::QUICK);
     }
 };
 
