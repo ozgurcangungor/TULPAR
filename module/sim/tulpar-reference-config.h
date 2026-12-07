@@ -121,7 +121,8 @@ enum class CheckResult : uint8_t
  * ship = 20. Each vehicle runs the build of its sensor profile (RSD-CMC-05b), so
  * the three gateway USVs share build R (LIM-45). The command ship belongs to no
  * group, carries no sensor that fusion counts and runs build I (RSD-ORG-01c,
- * RSD-ORG-01d). The coastline (AS7, 1 km land mask) is not part of this roster.
+ * RSD-ORG-01d). The coastline (AS7, 1 km land mask) is ReferenceLandMask() in
+ * tulpar-land-mask.h.
  *
  * @param withCommandShip true to include the optional command ship
  * @return the reference mission configuration
