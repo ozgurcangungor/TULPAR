@@ -1176,6 +1176,21 @@ class TulparFirstHopReceiptProofTestCase : public TestCase
                               true,
                               "An authentic first-hop receipt did not verify");
 
+        auto changedHeader = header;
+        ++changedHeader[12]; // A valid record sequence, but not the signed one.
+        NS_TEST_EXPECT_MSG_EQ(VerifyFirstHopReceipt({changedHeader, *body, signature},
+                                                    attempt,
+                                                    roster,
+                                                    *hash,
+                                                    findKey),
+                              false,
+                              "Accepted a changed common header");
+        const auto shortSignature = crypto::ByteView(signature).first(signature.size() - 1);
+        NS_TEST_EXPECT_MSG_EQ(
+            VerifyFirstHopReceipt({header, *body, shortSignature}, attempt, roster, *hash, findKey),
+            false,
+            "Accepted a truncated standalone signature");
+
         const auto wrongSigner = sign(*other, header, *body);
         NS_TEST_EXPECT_MSG_EQ(
             VerifyFirstHopReceipt({header, *body, wrongSigner}, attempt, roster, *hash, findKey),
