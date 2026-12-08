@@ -9,6 +9,7 @@
 #include <bitset>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <span>
@@ -124,6 +125,53 @@ DecodeHopAckBody(std::span<const std::uint8_t> body)
         return std::nullopt;
     }
     return ack;
+}
+
+/** Semantic traffic class supplied by the authenticated overlay receive path. */
+enum class HopAckTraffic
+{
+    C1,
+    C2,
+    Telemetry,
+    Hello,
+    Digest,
+    Bundle,
+    Other,
+};
+
+/** Fragment fields from one authenticated transmission to the local hop. */
+struct ReceivedHopFragment
+{
+    HopAckTraffic traffic{HopAckTraffic::Other}; ///< Class established by the caller.
+    std::uint64_t messageId{};                   ///< Message ID under the sending hop's session.
+    std::uint8_t index{};                        ///< Index of the specific received fragment.
+    std::uint8_t count{};                        ///< Original message's fragment count.
+};
+
+/// Send the encoded body under the active outgoing hop session to the frame's sender.
+using SendSessionHopAck = std::function<bool(std::span<const std::uint8_t>)>;
+
+/**
+ * Acknowledge one received C1 or C2 fragment (RSD-NET-01d).
+ * @param fragment Fields after validation of the incoming frame for the local hop
+ * @param send Synchronous sender bound to the authenticated peer's active reverse session
+ * @return True if one ACK was sent, or false for excluded traffic, invalid fields or send failure
+ */
+[[nodiscard]] inline bool
+AcknowledgeReceivedHopFragment(const ReceivedHopFragment& fragment, const SendSessionHopAck& send)
+{
+    if ((fragment.traffic != HopAckTraffic::C1 && fragment.traffic != HopAckTraffic::C2) ||
+        fragment.index >= fragment.count || !send)
+    {
+        return false;
+    }
+
+    HopAckBody ack{.messageId = fragment.messageId,
+                   .fragmentCount = fragment.count,
+                   .acknowledged = {}};
+    ack.acknowledged.set(fragment.index);
+    const auto body = EncodeHopAckBody(ack);
+    return body && send(*body);
 }
 
 } // namespace ns3::tulpar

@@ -26,6 +26,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -732,6 +733,77 @@ class TulparSeaOverlayReceptionTestCase : public TestCase
     }
 };
 
+/** Checks ACK eligibility and per-fragment acknowledgment at the session sender boundary. */
+class TulparHopAckReceptionTestCase : public TestCase
+{
+  public:
+    /// Register the receiving hop's RSD acceptance case.
+    TulparHopAckReceptionTestCase()
+        : TestCase("RSD-NET-01d acknowledge only received C1 and C2 fragments")
+    {
+    }
+
+  private:
+    /// Exercise eligible, excluded, malformed and session-unavailable inputs.
+    void DoRun() override
+    {
+        constexpr std::uint64_t message = 0x1020304050607080ULL;
+        std::vector<std::vector<std::uint8_t>> emitted;
+        const auto send = [&emitted](std::span<const std::uint8_t> body) {
+            emitted.emplace_back(body.begin(), body.end());
+            return true;
+        };
+
+        const auto c1 = AcknowledgeReceivedHopFragment({HopAckTraffic::C1, message, 0, 1}, send);
+        NS_TEST_EXPECT_MSG_EQ(c1, true, "Received C1 did not send an ACK");
+        NS_TEST_ASSERT_MSG_EQ(emitted.size(), 1U, "One C1 fragment must cause exactly one send");
+        const auto first = DecodeHopAckBody(emitted.front());
+        NS_TEST_ASSERT_MSG_EQ(first.has_value(), true, "C1 sent a malformed ACK");
+        NS_TEST_EXPECT_MSG_EQ(first->messageId, message, "C1 ACK referenced the wrong message");
+        NS_TEST_EXPECT_MSG_EQ(static_cast<unsigned>(first->fragmentCount), 1U, "Wrong C1 count");
+        NS_TEST_EXPECT_MSG_EQ(first->acknowledged.test(0), true, "C1 ACK omitted the fragment");
+
+        const ReceivedHopFragment last{HopAckTraffic::C2, message + 1, 254, 255};
+        const auto c2 = AcknowledgeReceivedHopFragment(last, send);
+        NS_TEST_EXPECT_MSG_EQ(c2, true, "Received C2 did not send an ACK");
+        NS_TEST_ASSERT_MSG_EQ(emitted.size(), 2U, "One C2 fragment must cause exactly one send");
+        const auto second = DecodeHopAckBody(emitted.back());
+        NS_TEST_ASSERT_MSG_EQ(second.has_value(), true, "C2 sent a malformed ACK");
+        NS_TEST_EXPECT_MSG_EQ(second->messageId,
+                              (message + 1),
+                              "C2 ACK referenced the wrong message");
+        NS_TEST_EXPECT_MSG_EQ(static_cast<unsigned>(second->fragmentCount), 255U, "Wrong C2 count");
+        NS_TEST_EXPECT_MSG_EQ(second->acknowledged.count(), 1U, "ACK included other fragments");
+        NS_TEST_EXPECT_MSG_EQ(second->acknowledged.test(254), true, "C2 ACK omitted the fragment");
+
+        for (auto traffic : {HopAckTraffic::Telemetry,
+                             HopAckTraffic::Hello,
+                             HopAckTraffic::Digest,
+                             HopAckTraffic::Bundle,
+                             HopAckTraffic::Other})
+        {
+            const auto sent = AcknowledgeReceivedHopFragment({traffic, message, 0, 1}, send);
+            NS_TEST_EXPECT_MSG_EQ(sent, false, "Non-C1/C2 traffic sent an ACK");
+        }
+        const auto empty = AcknowledgeReceivedHopFragment({HopAckTraffic::C1, message, 0, 0}, send);
+        NS_TEST_EXPECT_MSG_EQ(empty, false, "A zero fragment count sent an ACK");
+        const auto pastEnd =
+            AcknowledgeReceivedHopFragment({HopAckTraffic::C2, message, 4, 4}, send);
+        NS_TEST_EXPECT_MSG_EQ(pastEnd, false, "An out-of-range index sent an ACK");
+        NS_TEST_EXPECT_MSG_EQ(emitted.size(), 2U, "Ineligible frames reached the session sender");
+
+        const auto noSession = AcknowledgeReceivedHopFragment(last, {});
+        NS_TEST_EXPECT_MSG_EQ(noSession, false, "An ACK was sent without an active session");
+        unsigned attempts = 0;
+        const auto rejected = AcknowledgeReceivedHopFragment(last, [&](auto) {
+            ++attempts;
+            return false;
+        });
+        NS_TEST_EXPECT_MSG_EQ(rejected, false, "The session sender's failure was ignored");
+        NS_TEST_EXPECT_MSG_EQ(attempts, 1U, "The receiver attempted to send the same ACK twice");
+    }
+};
+
 /** Registers the M-COM unit tests. */
 class TulparComTestSuite : public TestSuite
 {
@@ -749,6 +821,7 @@ class TulparComTestSuite : public TestSuite
         AddTestCase(new TulparHopRetryAckTestCase, Duration::QUICK);
         AddTestCase(new TulparHopAckRoundTripTestCase, Duration::QUICK);
         AddTestCase(new TulparHopAckMalformedBodyTestCase, Duration::QUICK);
+        AddTestCase(new TulparHopAckReceptionTestCase, Duration::QUICK);
         AddTestCase(new TulparTelemetryRoundTripTestCase, Duration::QUICK);
         AddTestCase(new TulparInvalidTelemetryTestCase, Duration::QUICK);
     }
