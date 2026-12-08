@@ -139,8 +139,9 @@ HashTdpCopy(crypto::ByteView endToEndAad, crypto::ByteView protectedCopy)
     const auto aadStart = std::ranges::copy(domain, input.begin()).out;
     const auto copyStart = std::ranges::copy(endToEndAad, aadStart).out;
     std::ranges::copy(protectedCopy, copyStart);
+    const auto digest = crypto::Sha384(input);
     TdpCopyHash hash;
-    std::ranges::copy(crypto::Sha384(input), hash.begin());
+    std::copy_n(digest.begin(), hash.size(), hash.begin());
     return hash;
 }
 
