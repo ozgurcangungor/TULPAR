@@ -14,6 +14,7 @@
 #include <limits>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace ns3::tulpar
@@ -60,6 +61,53 @@ using OverlayFragmentSealer = std::function<std::optional<OverlayDatagram>(
     std::uint64_t,
     std::span<const std::uint8_t, kOverlayFragmentAadBytes>,
     std::span<const std::uint8_t>)>;
+
+/** One fragment after the receiving key has authenticated its header and payload. */
+struct OpenedOverlayFragment
+{
+    OverlayMessageHeader header; ///< Common fields of the authenticated message.
+    std::uint64_t counter;       ///< Authenticated frame counter.
+    std::uint8_t fragmentIndex;  ///< Zero-based index in the message.
+    std::uint8_t fragmentCount;  ///< Number of fragments in the message.
+    OverlayDatagram plaintext;   ///< Authenticated fragment content.
+};
+
+/**
+ * Open a fragment through M-CRY using the receiving hop or swarm key.
+ * Header fields are untrusted inputs to key and frame selection. The opener receives
+ * the counter for IV construction, the exact authenticated prefix, and ciphertext
+ * followed by the tag. Return plaintext only on successful authentication.
+ */
+using OverlayFragmentOpener = std::function<std::optional<OverlayDatagram>(
+    const OverlayMessageHeader&,
+    std::uint64_t,
+    std::span<const std::uint8_t, kOverlayFragmentAadBytes>,
+    std::span<const std::uint8_t>)>;
+
+namespace detail
+{
+
+/// Canonical field offsets in the overlay header (encodings.md Section 4.4).
+inline constexpr std::size_t kOverlaySenderOffset = 2;
+inline constexpr std::size_t kOverlayNextHopOffset = 10;
+inline constexpr std::size_t kOverlayCounterOffset = 18;
+inline constexpr std::size_t kOverlayMessageIdOffset = 26;
+inline constexpr std::size_t kOverlayFragmentIndexOffset = 34;
+inline constexpr std::size_t kOverlayFragmentCountOffset = 35;
+
+/** Read an unsigned 64-bit field from an already bounded overlay header. */
+inline std::uint64_t
+ReadOverlayUint64(std::span<const std::uint8_t, sizeof(std::uint64_t)> bytes)
+{
+    std::uint64_t value = 0;
+    for (const auto byte : bytes)
+    {
+        value = (value << 8) | byte;
+    }
+    return value;
+}
+
+} // namespace detail
 
 /**
  * Split, protect and encode the fragments of one AES-GCM overlay message (RSD-NET-01f).
@@ -108,12 +156,16 @@ FragmentOverlayMessage(const OverlayMessageHeader& header,
         };
         datagram[0] = header.suiteSchemaId;
         datagram[1] = header.frameType;
-        std::copy(header.sender.begin(), header.sender.end(), datagram.begin() + 2);
-        std::copy(header.nextHop.begin(), header.nextHop.end(), datagram.begin() + 10);
-        writeUint64(18, *counter);
-        writeUint64(26, header.messageId);
-        datagram[34] = static_cast<std::uint8_t>(i);
-        datagram[35] = fragmentCount;
+        std::copy(header.sender.begin(),
+                  header.sender.end(),
+                  datagram.begin() + detail::kOverlaySenderOffset);
+        std::copy(header.nextHop.begin(),
+                  header.nextHop.end(),
+                  datagram.begin() + detail::kOverlayNextHopOffset);
+        writeUint64(detail::kOverlayCounterOffset, *counter);
+        writeUint64(detail::kOverlayMessageIdOffset, header.messageId);
+        datagram[detail::kOverlayFragmentIndexOffset] = static_cast<std::uint8_t>(i);
+        datagram[detail::kOverlayFragmentCountOffset] = fragmentCount;
 
         const auto aad = std::span<const std::uint8_t>(datagram).first<kOverlayFragmentAadBytes>();
         const auto sealed = seal(*counter, aad, message.first(length));
@@ -129,6 +181,61 @@ FragmentOverlayMessage(const OverlayMessageHeader& header,
         message = message.subspan(length);
     }
     return datagrams;
+}
+
+/**
+ * Validate the framing and authenticate one received AES-GCM overlay fragment (RSD-NET-01f).
+ * The receiving session applies replay protection to the authenticated counter.
+ * @param datagram Exact UDP payload, including the overlay header and its tag
+ * @param open Receiving session's M-CRY opener and header acceptance policy
+ * @return Authenticated metadata and plaintext, or no result for a rejected datagram
+ */
+[[nodiscard]] inline std::optional<OpenedOverlayFragment>
+OpenOverlayFragment(std::span<const std::uint8_t> datagram, const OverlayFragmentOpener& open)
+{
+    if (!open || datagram.size() < kOverlayFragmentHeaderBytes ||
+        datagram.size() > kOverlayFragmentHeaderBytes + kOverlayFragmentPayloadBytes)
+    {
+        return std::nullopt;
+    }
+
+    const auto index = datagram[detail::kOverlayFragmentIndexOffset];
+    const auto count = datagram[detail::kOverlayFragmentCountOffset];
+    if (count == 0 || index >= count)
+    {
+        return std::nullopt;
+    }
+
+    using Counter = std::uint64_t;
+    const auto aad = datagram.first<kOverlayFragmentAadBytes>();
+    const auto counter =
+        detail::ReadOverlayUint64(aad.subspan<detail::kOverlayCounterOffset, sizeof(Counter)>());
+    OverlayMessageHeader header{
+        .suiteSchemaId = aad[0],
+        .frameType = aad[1],
+        .sender = {},
+        .nextHop = {},
+        .messageId = detail::ReadOverlayUint64(
+            aad.subspan<detail::kOverlayMessageIdOffset, sizeof(Counter)>()),
+    };
+    std::copy_n(aad.begin() + detail::kOverlaySenderOffset,
+                header.sender.size(),
+                header.sender.begin());
+    std::copy_n(aad.begin() + detail::kOverlayNextHopOffset,
+                header.nextHop.size(),
+                header.nextHop.begin());
+
+    const auto ciphertext = datagram.subspan(kOverlayFragmentHeaderBytes);
+    const auto tag = datagram.subspan<kOverlayFragmentAadBytes, kOverlayFragmentTagBytes>();
+    OverlayDatagram sealed(ciphertext.size() + tag.size());
+    const auto tagStart = std::ranges::copy(ciphertext, sealed.begin()).out;
+    std::ranges::copy(tag, tagStart);
+    auto plaintext = open(header, counter, aad, sealed);
+    if (!plaintext || plaintext->size() != ciphertext.size())
+    {
+        return std::nullopt;
+    }
+    return OpenedOverlayFragment{header, counter, index, count, std::move(*plaintext)};
 }
 
 } // namespace ns3::tulpar

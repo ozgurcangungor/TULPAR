@@ -103,6 +103,13 @@ class TulparProtectedFragmentTestCase : public TestCase
         {
             std::fill_n(expectedAad.begin() + 10, 8, 0xFF);
         }
+        const OverlayFragmentOpener opener = [&key, use](const OverlayMessageHeader&,
+                                                         std::uint64_t value,
+                                                         crypto::ByteView aad,
+                                                         crypto::ByteView sealed) {
+            return crypto::Aes256GcmOpen(key, TestIv(use, value), aad, sealed);
+        };
+
         crypto::Bytes rebuilt;
         std::set<std::array<std::uint8_t, kOverlayFragmentTagBytes>> tags;
         for (std::size_t i = 0; i < fragments->size(); ++i)
@@ -120,12 +127,21 @@ class TulparProtectedFragmentTestCase : public TestCase
             std::array<std::uint8_t, kOverlayFragmentTagBytes> tag;
             std::copy_n(datagram.begin() + 36, tag.size(), tag.begin());
             tags.insert(tag);
-            crypto::Bytes sealed(datagram.begin() + 52, datagram.end());
-            sealed.insert(sealed.end(), tag.begin(), tag.end());
-            const auto opened =
-                crypto::Aes256GcmOpen(key, TestIv(use, firstCounter + i), aad, sealed);
+            const auto opened = OpenOverlayFragment(datagram, opener);
             NS_TEST_ASSERT_MSG_EQ(opened.has_value(), true, "Fragment tag failed to verify");
-            rebuilt.insert(rebuilt.end(), opened->begin(), opened->end());
+            NS_TEST_EXPECT_MSG_EQ(opened->counter, firstCounter + i, "Received the wrong counter");
+            NS_TEST_EXPECT_MSG_EQ(opened->header.suiteSchemaId,
+                                  header.suiteSchemaId,
+                                  "Wrong suite");
+            NS_TEST_EXPECT_MSG_EQ(opened->header.frameType, header.frameType, "Wrong frame type");
+            NS_TEST_EXPECT_MSG_EQ(opened->header.messageId, header.messageId, "Wrong message ID");
+            NS_TEST_EXPECT_MSG_EQ((opened->header.sender == header.sender), true, "Wrong sender");
+            NS_TEST_EXPECT_MSG_EQ((opened->header.nextHop == header.nextHop),
+                                  true,
+                                  "Wrong next hop");
+            NS_TEST_EXPECT_MSG_EQ(opened->fragmentIndex, i, "Received the wrong fragment index");
+            NS_TEST_EXPECT_MSG_EQ(opened->fragmentCount, fragments->size(), "Wrong received count");
+            rebuilt.insert(rebuilt.end(), opened->plaintext.begin(), opened->plaintext.end());
         }
         NS_TEST_EXPECT_MSG_EQ(tags.size(), fragments->size(), "A tag was reused across fragments");
         NS_TEST_EXPECT_MSG_EQ((rebuilt == bundle),
@@ -133,21 +149,23 @@ class TulparProtectedFragmentTestCase : public TestCase
                               "Fragment order changed the signed bundle");
 
         const auto& last = fragments->back();
-        const auto iv = TestIv(use, firstCounter + 3);
-        crypto::Bytes sealed(last.begin() + 52, last.end());
-        sealed.insert(sealed.end(), last.begin() + 36, last.begin() + 52);
-        std::array<std::uint8_t, 36> aad;
-        std::copy_n(last.begin(), aad.size(), aad.begin());
+        auto changed = last;
         for (const std::size_t offset : {0, 1, 2, 10, 25, 26, 34, 35})
         {
-            aad[offset] ^= 1;
-            const auto opened = crypto::Aes256GcmOpen(key, iv, aad, sealed);
+            changed[offset] ^= 1;
+            const auto opened = OpenOverlayFragment(changed, opener);
             NS_TEST_EXPECT_MSG_EQ(opened.has_value(), false, "A changed header field verified");
-            aad[offset] ^= 1;
+            changed[offset] ^= 1;
         }
-        std::copy_n(fragments->front().begin() + 36, 16, sealed.end() - 16);
-        const auto opened = crypto::Aes256GcmOpen(key, iv, aad, sealed);
-        NS_TEST_EXPECT_MSG_EQ(opened.has_value(), false, "A tag verified for the wrong fragment");
+        changed.back() ^= 1;
+        NS_TEST_EXPECT_MSG_EQ(OpenOverlayFragment(changed, opener).has_value(),
+                              false,
+                              "Changed ciphertext verified");
+        changed = last;
+        std::copy_n(fragments->front().begin() + 36, 16, changed.begin() + 36);
+        NS_TEST_EXPECT_MSG_EQ(OpenOverlayFragment(changed, opener).has_value(),
+                              false,
+                              "A tag verified for the wrong fragment");
     }
 
     /** Sign a fixed test body and exercise the hop and swarm frame uses of crypto Section 5.6. */
@@ -261,6 +279,56 @@ class TulparFragmentLimitsTestCase : public TestCase
             []() -> std::optional<std::uint64_t> { return std::nullopt; },
             sizingFixture);
         NS_TEST_EXPECT_MSG_EQ(exhausted.has_value(), false, "An exhausted counter was accepted");
+        CheckReceiveLimits();
+    }
+
+    /** Framing errors are rejected before authentication can be attempted. */
+    void CheckReceiveLimits()
+    {
+        std::size_t openCalls = 0;
+        const OverlayFragmentOpener opener = [&openCalls](const OverlayMessageHeader&,
+                                                          std::uint64_t,
+                                                          crypto::ByteView,
+                                                          crypto::ByteView sealed) {
+            ++openCalls;
+            return OverlayDatagram(sealed.size() - kOverlayFragmentTagBytes);
+        };
+        OverlayDatagram emptyFragment(52);
+        emptyFragment[35] = 1;
+        auto malformed = emptyFragment;
+        malformed[35] = 0;
+        NS_TEST_EXPECT_MSG_EQ(OpenOverlayFragment(malformed, opener).has_value(),
+                              false,
+                              "A zero fragment count was accepted");
+        malformed = emptyFragment;
+        malformed[34] = 1;
+        NS_TEST_EXPECT_MSG_EQ(OpenOverlayFragment(malformed, opener).has_value(),
+                              false,
+                              "An index equal to the count was accepted");
+        NS_TEST_EXPECT_MSG_EQ(
+            OpenOverlayFragment(crypto::ByteView(emptyFragment).first(51), opener).has_value(),
+            false,
+            "A datagram with a truncated tag was accepted");
+        auto oversized = emptyFragment;
+        oversized.resize(52 + 1401);
+        NS_TEST_EXPECT_MSG_EQ(OpenOverlayFragment(oversized, opener).has_value(),
+                              false,
+                              "An oversized received fragment was accepted");
+        NS_TEST_EXPECT_MSG_EQ(openCalls, 0U, "Invalid framing reached the opener");
+
+        const auto opened = OpenOverlayFragment(emptyFragment, opener);
+        NS_TEST_ASSERT_MSG_EQ(opened.has_value(), true, "A valid empty fragment was rejected");
+        NS_TEST_EXPECT_MSG_EQ(opened->plaintext.empty(), true, "An empty fragment gained payload");
+        NS_TEST_EXPECT_MSG_EQ(OpenOverlayFragment(emptyFragment, {}).has_value(),
+                              false,
+                              "A datagram was accepted without an opener");
+        const OverlayFragmentOpener wrongSize =
+            [](const OverlayMessageHeader&, std::uint64_t, crypto::ByteView, crypto::ByteView) {
+                return OverlayDatagram{0};
+            };
+        NS_TEST_EXPECT_MSG_EQ(OpenOverlayFragment(emptyFragment, wrongSize).has_value(),
+                              false,
+                              "A plaintext of the wrong length was accepted");
     }
 };
 
