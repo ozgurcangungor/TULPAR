@@ -8,12 +8,15 @@
 
 #include "tulpar-agent-module.h"
 #include "tulpar-bundle-queue.h"
+#include "tulpar-tdp-data-header.h"
 
 #include "ns3/event-id.h"
 #include "ns3/nstime.h"
 
+#include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 
 namespace ns3
 {
@@ -59,6 +62,25 @@ class DeliveryLifetime
      * @return The bundle if it was released before expiry, otherwise an empty result
      */
     std::optional<QueuedBundle> ReleaseBundleIfDestinationPresent(bool destinationInGraph);
+
+    /// Accept a routed bundle for ordinary transmission and copy any bytes needed after the call.
+    using SourceRouteSubmitter =
+        std::function<bool(std::span<const std::uint8_t>, const QueuedBundle&)>;
+
+    /**
+     * Return a held bundle to Queued and submit it with a canonical TDP source route.
+     * @param message Retained source, destination, flow, sequence, class and lifetime, with the
+     *        attempt number selected for this transmission
+     * @param route Current I1 route after the source, ending at the retained destination
+     * @param roster Verified vehicle roster
+     * @param submit Synchronous handoff to ordinary TDP transmission. Return true on acceptance.
+     *        A rejection or exception must start no transmission or take ownership.
+     * @return True on acceptance. Missing routes and rejected handoffs leave the bundle held.
+     */
+    [[nodiscard]] bool ResumeHeldBundleOnSourceRoute(const TdpDataHeader& message,
+                                                     std::span<const TdpNodeId> route,
+                                                     TdpRoster roster,
+                                                     const SourceRouteSubmitter& submit);
 
     /** Mark delivery complete if the message has not yet expired. */
     void MarkDelivered();

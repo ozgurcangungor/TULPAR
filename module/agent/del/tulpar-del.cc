@@ -69,6 +69,59 @@ DeliveryLifetime::ReleaseBundleIfDestinationPresent(bool destinationInGraph)
     return std::exchange(m_heldBundle, std::nullopt);
 }
 
+bool
+DeliveryLifetime::ResumeHeldBundleOnSourceRoute(const TdpDataHeader& message,
+                                                std::span<const TdpNodeId> route,
+                                                TdpRoster roster,
+                                                const SourceRouteSubmitter& submit)
+{
+    if (m_state != State::Bundled || !m_heldBundle)
+    {
+        return false;
+    }
+    if (Simulator::Now() >= m_deadline)
+    {
+        Expire();
+        return false;
+    }
+    if (!submit || route.empty() || route.size() > detail::kTdpMaxHops ||
+        message.kind != m_heldBundle->kind)
+    {
+        return false;
+    }
+
+    auto attempt = message;
+    attempt.route.assign(route.begin(), route.end());
+    attempt.routePointer = 0;
+    attempt.hopLimit = static_cast<std::uint8_t>(route.size());
+    const auto wire = EncodeTdpDataHeader(attempt, roster);
+    if (!wire)
+    {
+        return false;
+    }
+
+    auto bundle = ReleaseBundleIfDestinationPresent(true);
+    if (!bundle)
+    {
+        return false;
+    }
+    const auto restore = [&] { HoldBundleIfDestinationAbsent(false, std::move(*bundle)); };
+    try
+    {
+        if (submit(*wire, *bundle))
+        {
+            return true;
+        }
+    }
+    catch (...)
+    {
+        restore();
+        throw;
+    }
+    restore();
+    return false;
+}
+
 void
 DeliveryLifetime::MarkDelivered()
 {

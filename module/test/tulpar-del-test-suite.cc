@@ -680,6 +680,191 @@ class TulparExpiredBundleAdmissionTestCase : public TestCase
     }
 };
 
+/** Checks the queued handoff when a route to the held destination becomes available. */
+class TulparHeldBundleSourceRouteTestCase : public TestCase
+{
+  public:
+    /** Register the reconnection and backpressure case. */
+    TulparHeldBundleSourceRouteTestCase()
+        : TestCase("RSD-NET-05b resume a held bundle over its destination source route")
+    {
+    }
+
+  private:
+    /** Decode the actual header at the first hop and verify the retained delivery metadata. */
+    void DoRun() override
+    {
+        using namespace std::chrono_literals;
+        using State = DeliveryLifetime::State;
+        constexpr std::array roster{TdpNodeId{1}, TdpNodeId{2}, TdpNodeId{3}, TdpNodeId{4}};
+        constexpr std::array route{roster[1], roster[2]};
+        constexpr std::array wrongDestination{roster[1], roster[3]};
+        constexpr std::array unknownHop{TdpNodeId{5}, roster[2]};
+        const TdpDataHeader message{
+            .source = roster[0],
+            .destination = roster[2],
+            .flow = 5,
+            .sequence = 61,
+            .attempt = 4,
+            .kind = BundleKind::C2,
+            .creationWindow = 3,
+            .lifetimeMs = 10,
+            .route = {},
+        };
+        QueuedBundle bundle{message.kind, 9ms, {12, 34, 56}};
+        const auto originalBytes = bundle.bytes;
+        unsigned notices = 0;
+        DeliveryLifetime delivery(State::Queued, MilliSeconds(10), [&] { ++notices; });
+        const bool held = delivery.HoldBundleIfDestinationAbsent(false, std::move(bundle));
+        NS_TEST_ASSERT_MSG_EQ(held, true, "Could not hold the disconnected bundle");
+
+        bool accept = false;
+        bool sawQueued = false;
+        bool sawOriginal = false;
+        unsigned submissions = 0;
+        std::optional<TdpDataHeader> received;
+        const DeliveryLifetime::SourceRouteSubmitter submit = [&](auto wire, const auto& item) {
+            ++submissions;
+            sawQueued = delivery.GetState() == State::Queued;
+            sawOriginal =
+                item.kind == message.kind && item.deadline == 9ms && item.bytes == originalBytes;
+            const auto decoded = DecodeTdpDataHeader(wire, roster, roster[0], roster[1]);
+            received = decoded ? std::optional{decoded->header} : std::nullopt;
+            return accept;
+        };
+        const auto missing = delivery.ResumeHeldBundleOnSourceRoute(message, {}, roster, submit);
+        NS_TEST_EXPECT_MSG_EQ(missing, false, "Resumed while no route was available");
+        const auto wrong =
+            delivery.ResumeHeldBundleOnSourceRoute(message, wrongDestination, roster, submit);
+        NS_TEST_EXPECT_MSG_EQ(wrong, false, "Released on a route to the wrong destination");
+        const auto unknown =
+            delivery.ResumeHeldBundleOnSourceRoute(message, unknownHop, roster, submit);
+        NS_TEST_EXPECT_MSG_EQ(unknown, false, "Released on a route with an unknown hop");
+        auto wrongClass = message;
+        wrongClass.kind = BundleKind::C1;
+        const auto mismatch =
+            delivery.ResumeHeldBundleOnSourceRoute(wrongClass, route, roster, submit);
+        NS_TEST_EXPECT_MSG_EQ(mismatch, false, "Changed the traffic class");
+        NS_TEST_EXPECT_MSG_EQ(submissions, 0U, "An invalid route reached the sender");
+
+        const auto rejected =
+            delivery.ResumeHeldBundleOnSourceRoute(message, route, roster, submit);
+        NS_TEST_EXPECT_MSG_EQ(rejected, false, "Ignored sender backpressure");
+        NS_TEST_EXPECT_MSG_EQ((delivery.GetState() == State::Bundled),
+                              true,
+                              "Lost the held state after rejection");
+
+        // A failure raised before the sender takes the bundle.
+        struct HandoffFailure
+        {
+        };
+
+        bool caught = false;
+        try
+        {
+            (void)delivery.ResumeHeldBundleOnSourceRoute(
+                message,
+                route,
+                roster,
+                [](auto, const auto&) -> bool { throw HandoffFailure{}; });
+        }
+        catch (const HandoffFailure&)
+        {
+            caught = true;
+        }
+        NS_TEST_EXPECT_MSG_EQ(caught, true, "Suppressed the sender exception");
+        NS_TEST_EXPECT_MSG_EQ((delivery.GetState() == State::Bundled),
+                              true,
+                              "Lost the held state after an exception");
+
+        Simulator::Schedule(MilliSeconds(5), [&] {
+            accept = true;
+            const auto resumed =
+                delivery.ResumeHeldBundleOnSourceRoute(message, route, roster, submit);
+            NS_TEST_ASSERT_MSG_EQ(resumed, true, "Did not dispatch after the sender recovered");
+            NS_TEST_EXPECT_MSG_EQ(sawQueued, true, "Sender was called before entering Queued");
+            NS_TEST_EXPECT_MSG_EQ(sawOriginal, true, "Held bytes or deadline changed");
+            auto expected = message;
+            expected.route.assign(route.begin(), route.end());
+            expected.hopLimit = 2;
+            NS_TEST_EXPECT_MSG_EQ((received == expected), true, "Wrong canonical source route");
+            NS_TEST_EXPECT_MSG_EQ((delivery.GetState() == State::Queued),
+                                  true,
+                                  "A successful handoff did not stay queued");
+            const auto duplicate =
+                delivery.ResumeHeldBundleOnSourceRoute(message, route, roster, submit);
+            NS_TEST_EXPECT_MSG_EQ(duplicate, false, "Resubmitted an already handed-off bundle");
+            NS_TEST_EXPECT_MSG_EQ(submissions, 2U, "Unexpected number of sender invocations");
+        });
+        Simulator::Run();
+        NS_TEST_EXPECT_MSG_EQ(notices, 1U, "The original lifetime did not apply after resumption");
+    }
+
+    /** Reset simulation state for the next case. */
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+};
+
+/** Checks that a recovered route at the lifetime boundary cannot dispatch a stale bundle. */
+class TulparHeldBundleSourceRouteExpiryTestCase : public TestCase
+{
+  public:
+    /** Register the same-time route and expiry case. */
+    TulparHeldBundleSourceRouteExpiryTestCase()
+        : TestCase("RSD-NET-05b reject a recovered source route at bundle expiry")
+    {
+    }
+
+  private:
+    /** Process reconnection before the scheduled expiry event at the same time. */
+    void DoRun() override
+    {
+        using namespace std::chrono_literals;
+        using State = DeliveryLifetime::State;
+        constexpr std::array roster{TdpNodeId{1}, TdpNodeId{2}};
+        constexpr std::array<TdpNodeId, 1> route{roster[1]};
+        const TdpDataHeader message{
+            .source = roster[0],
+            .destination = roster[1],
+            .sequence = 1,
+            .lifetimeMs = 10,
+            .route = {},
+        };
+        unsigned submissions = 0;
+        unsigned notices = 0;
+        std::optional<DeliveryLifetime> delivery;
+
+        Simulator::Schedule(MilliSeconds(10), [&] {
+            const auto sent = delivery->ResumeHeldBundleOnSourceRoute(message,
+                                                                      route,
+                                                                      roster,
+                                                                      [&](auto, const auto&) {
+                                                                          ++submissions;
+                                                                          return true;
+                                                                      });
+            NS_TEST_EXPECT_MSG_EQ(sent, false, "Submitted at the expired deadline");
+            NS_TEST_EXPECT_MSG_EQ((delivery->GetState() == State::Undeliverable),
+                                  true,
+                                  "Expiry did not take precedence");
+        });
+        delivery.emplace(State::Queued, MilliSeconds(10), [&] { ++notices; });
+        const auto held =
+            delivery->HoldBundleIfDestinationAbsent(false, {BundleKind::C1, 10ms, {12}});
+        NS_TEST_ASSERT_MSG_EQ(held, true, "Could not hold the disconnected bundle");
+        Simulator::Run();
+        NS_TEST_EXPECT_MSG_EQ(submissions, 0U, "An expired bundle reached the sender");
+        NS_TEST_EXPECT_MSG_EQ(notices, 1U, "Expiry posted other than one application notice");
+    }
+
+    /** Reset simulation state for the next case. */
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+};
+
 /** Checks canonical TDP ACK bytes, session authentication, and counter allocation. */
 class TulparTdpAckRoundTripTestCase : public TestCase
 {
@@ -1188,6 +1373,8 @@ class TulparDelTestSuite : public TestSuite
         AddTestCase(new TulparDisconnectedBundleTestCase(BundleKind::C2), Duration::QUICK);
         AddTestCase(new TulparDisconnectedBundleExpiryTestCase, Duration::QUICK);
         AddTestCase(new TulparExpiredBundleAdmissionTestCase, Duration::QUICK);
+        AddTestCase(new TulparHeldBundleSourceRouteTestCase, Duration::QUICK);
+        AddTestCase(new TulparHeldBundleSourceRouteExpiryTestCase, Duration::QUICK);
         AddTestCase(new TulparTdpAckRoundTripTestCase, Duration::QUICK);
         AddTestCase(new TulparInvalidTdpAckTestCase, Duration::QUICK);
         AddTestCase(new TulparCorruptedCopyFactTestCase, Duration::QUICK);
