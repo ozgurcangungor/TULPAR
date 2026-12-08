@@ -17,12 +17,10 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <cstdint>
 #include <limits>
 #include <numeric>
 #include <optional>
 #include <utility>
-#include <vector>
 
 namespace ns3::tulpar
 {
@@ -531,6 +529,157 @@ class TulparDeliveredBeforeExpiryTestCase : public TestCase
     }
 };
 
+/** Checks that an absent destination holds the original C1 or C2 bundle locally. */
+class TulparDisconnectedBundleTestCase : public TestCase
+{
+  public:
+    explicit TulparDisconnectedBundleTestCase(BundleKind kind)
+        : TestCase(kind == BundleKind::C1 ? "RSD-NET-05a hold C1 until destination appears"
+                                          : "RSD-NET-05a hold C2 until destination appears"),
+          m_kind(kind)
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        using namespace std::chrono_literals;
+        using State = DeliveryLifetime::State;
+        unsigned notices = 0;
+        DeliveryLifetime delivery(State::Queued, MilliSeconds(10), [&] { ++notices; });
+        QueuedBundle bundle{m_kind, 8ms, {12, 34}};
+        const auto original = bundle.bytes;
+
+        const bool heldWhilePresent =
+            delivery.HoldBundleIfDestinationAbsent(true, std::move(bundle));
+        NS_TEST_EXPECT_MSG_EQ(heldWhilePresent, false, "A reachable destination must stay queued");
+        const bool heldWhileAbsent =
+            delivery.HoldBundleIfDestinationAbsent(false, std::move(bundle));
+        NS_TEST_ASSERT_MSG_EQ(heldWhileAbsent, true, "An absent destination must hold the bundle");
+        NS_TEST_EXPECT_MSG_EQ((delivery.GetState() == State::Bundled), true, "Not bundled");
+        const bool replaced = delivery.HoldBundleIfDestinationAbsent(false, {m_kind, 9ms, {99}});
+        NS_TEST_EXPECT_MSG_EQ(replaced, false, "An existing bundle must remain in storage");
+
+        Simulator::Schedule(MilliSeconds(4), [&] {
+            const auto released = delivery.ReleaseBundleIfDestinationPresent(false);
+            NS_TEST_EXPECT_MSG_EQ(released.has_value(),
+                                  false,
+                                  "Released before destination appeared");
+            NS_TEST_EXPECT_MSG_EQ((delivery.GetState() == State::Bundled),
+                                  true,
+                                  "Lost bundled state");
+            NS_TEST_EXPECT_MSG_EQ(notices, 0U, "Reported expiry while the message was still live");
+        });
+        Simulator::Schedule(MilliSeconds(7), [&] {
+            const auto released = delivery.ReleaseBundleIfDestinationPresent(true);
+            NS_TEST_ASSERT_MSG_EQ(released.has_value(), true, "Bundle missing on reconnection");
+            NS_TEST_EXPECT_MSG_EQ((released->kind == m_kind), true, "Traffic class changed");
+            NS_TEST_EXPECT_MSG_EQ((released->deadline == 8ms), true, "Queue deadline changed");
+            NS_TEST_EXPECT_MSG_EQ((released->bytes == original), true, "Bundle bytes changed");
+            NS_TEST_EXPECT_MSG_EQ((delivery.GetState() == State::Queued), true, "Not queued again");
+            const auto duplicate = delivery.ReleaseBundleIfDestinationPresent(true);
+            NS_TEST_EXPECT_MSG_EQ(duplicate.has_value(), false, "Bundle was released twice");
+        });
+        Simulator::Run();
+        NS_TEST_EXPECT_MSG_EQ(notices, 1U, "The original lifetime must still apply after release");
+    }
+
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+
+    BundleKind m_kind;
+};
+
+/** Checks that reconnection at the expiry boundary is too late to retrieve the held bundle. */
+class TulparDisconnectedBundleExpiryTestCase : public TestCase
+{
+  public:
+    TulparDisconnectedBundleExpiryTestCase()
+        : TestCase("RSD-NET-05a release of a held bundle stops at lifetime expiry")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        using namespace std::chrono_literals;
+        using State = DeliveryLifetime::State;
+        const auto lifetime = MilliSeconds(10);
+        std::optional<DeliveryLifetime> delivery;
+        unsigned notices = 0;
+
+        // Schedule reconnection first to exercise expiry before the scheduled expiry callback.
+        Simulator::Schedule(lifetime, [&] {
+            const auto released = delivery->ReleaseBundleIfDestinationPresent(true);
+            NS_TEST_EXPECT_MSG_EQ(released.has_value(), false, "Released at the expired deadline");
+            NS_TEST_EXPECT_MSG_EQ((delivery->GetState() == State::Undeliverable),
+                                  true,
+                                  "The held delivery did not expire");
+            NS_TEST_EXPECT_MSG_EQ(notices, 1U, "Missing application notice at expiry");
+        });
+        delivery.emplace(State::Queued, lifetime, [&] { ++notices; });
+        const bool held =
+            delivery->HoldBundleIfDestinationAbsent(false, {BundleKind::C2, 8ms, {1}});
+        NS_TEST_ASSERT_MSG_EQ(held, true, "Expected the bundle in source storage");
+        Simulator::Run();
+
+        const auto releasedLate = delivery->ReleaseBundleIfDestinationPresent(true);
+        NS_TEST_EXPECT_MSG_EQ(releasedLate.has_value(), false, "An expired bundle was released");
+        NS_TEST_EXPECT_MSG_EQ(notices, 1U, "Expiry notice was sent more than once");
+    }
+
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+};
+
+/** Checks bundle admission when an expiry event is pending at the current time. */
+class TulparExpiredBundleAdmissionTestCase : public TestCase
+{
+  public:
+    /** Register the simultaneous admission and expiry case. */
+    TulparExpiredBundleAdmissionTestCase()
+        : TestCase("RSD-NET-05a refuse to store a bundle at lifetime expiry")
+    {
+    }
+
+  private:
+    /** Attempt storage first at the same timestamp as expiry. */
+    void DoRun() override
+    {
+        using State = DeliveryLifetime::State;
+        std::optional<DeliveryLifetime> delivery;
+        QueuedBundle bundle{BundleKind::C1, std::chrono::nanoseconds{}, {12, 34}};
+        const auto original = bundle.bytes;
+        unsigned notices = 0;
+
+        Simulator::ScheduleNow([&] {
+            const bool held = delivery->HoldBundleIfDestinationAbsent(false, std::move(bundle));
+            NS_TEST_EXPECT_MSG_EQ(held, false, "Stored a bundle whose lifetime had ended");
+            NS_TEST_EXPECT_MSG_EQ((delivery->GetState() == State::Undeliverable),
+                                  true,
+                                  "Did not expire the queued delivery");
+            NS_TEST_EXPECT_MSG_EQ((bundle.bytes == original), true, "Consumed the rejected bundle");
+            NS_TEST_EXPECT_MSG_EQ(notices, 1U, "Missing expiry notification");
+        });
+        delivery.emplace(State::Queued, NanoSeconds(0), [&] { ++notices; });
+        Simulator::Run();
+        NS_TEST_EXPECT_MSG_EQ(notices, 1U, "Repeated the expiry notification");
+        NS_TEST_EXPECT_MSG_EQ(delivery->ReleaseBundleIfDestinationPresent(true).has_value(),
+                              false,
+                              "Found a stored copy of an expired bundle");
+    }
+
+    /** Clear all remaining simulation events. */
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+};
+
 /** Checks canonical TDP ACK bytes, session authentication, and counter allocation. */
 class TulparTdpAckRoundTripTestCase : public TestCase
 {
@@ -1019,113 +1168,6 @@ class TulparCorruptedCopyRouteCountTestCase : public TestCase
     }
 };
 
-/** Checks that an absent destination holds the original C1 or C2 bundle locally. */
-class TulparDisconnectedBundleTestCase : public TestCase
-{
-  public:
-    explicit TulparDisconnectedBundleTestCase(BundleKind kind)
-        : TestCase(kind == BundleKind::C1 ? "RSD-NET-05a hold C1 until destination appears"
-                                          : "RSD-NET-05a hold C2 until destination appears"),
-          m_kind(kind)
-    {
-    }
-
-  private:
-    void DoRun() override
-    {
-        using namespace std::chrono_literals;
-        using State = DeliveryLifetime::State;
-        unsigned notices = 0;
-        DeliveryLifetime delivery(State::Queued, MilliSeconds(10), [&] { ++notices; });
-        QueuedBundle bundle{m_kind, 8ms, {12, 34}};
-
-        const bool heldWhilePresent =
-            delivery.HoldBundleIfDestinationAbsent(true, std::move(bundle));
-        NS_TEST_EXPECT_MSG_EQ(heldWhilePresent, false, "A reachable destination must stay queued");
-        const bool heldWhileAbsent =
-            delivery.HoldBundleIfDestinationAbsent(false, std::move(bundle));
-        NS_TEST_ASSERT_MSG_EQ(heldWhileAbsent, true, "An absent destination must hold the bundle");
-        NS_TEST_EXPECT_MSG_EQ((delivery.GetState() == State::Bundled), true, "Not bundled");
-        const bool replaced = delivery.HoldBundleIfDestinationAbsent(false, {m_kind, 9ms, {99}});
-        NS_TEST_EXPECT_MSG_EQ(replaced, false, "An existing bundle must remain in storage");
-
-        Simulator::Schedule(MilliSeconds(4), [&] {
-            const auto released = delivery.ReleaseBundleIfDestinationPresent(false);
-            NS_TEST_EXPECT_MSG_EQ(released.has_value(),
-                                  false,
-                                  "Released before destination appeared");
-            NS_TEST_EXPECT_MSG_EQ((delivery.GetState() == State::Bundled),
-                                  true,
-                                  "Lost bundled state");
-            NS_TEST_EXPECT_MSG_EQ(notices, 0U, "Reported expiry while the message was still live");
-        });
-        Simulator::Schedule(MilliSeconds(7), [&] {
-            const auto released = delivery.ReleaseBundleIfDestinationPresent(true);
-            NS_TEST_ASSERT_MSG_EQ(released.has_value(), true, "Bundle missing on reconnection");
-            NS_TEST_EXPECT_MSG_EQ((released->kind == m_kind), true, "Traffic class changed");
-            NS_TEST_EXPECT_MSG_EQ((released->deadline == 8ms), true, "Queue deadline changed");
-            const std::vector<std::uint8_t> original{12, 34};
-            NS_TEST_EXPECT_MSG_EQ((released->bytes == original), true, "Bundle bytes changed");
-            NS_TEST_EXPECT_MSG_EQ((delivery.GetState() == State::Queued), true, "Not queued again");
-            const auto duplicate = delivery.ReleaseBundleIfDestinationPresent(true);
-            NS_TEST_EXPECT_MSG_EQ(duplicate.has_value(), false, "Bundle was released twice");
-        });
-        Simulator::Run();
-        NS_TEST_EXPECT_MSG_EQ(notices, 1U, "The original lifetime must still apply after release");
-    }
-
-    void DoTeardown() override
-    {
-        Simulator::Destroy();
-    }
-
-    BundleKind m_kind;
-};
-
-/** Checks that reconnection at the expiry boundary is too late to retrieve the held bundle. */
-class TulparDisconnectedBundleExpiryTestCase : public TestCase
-{
-  public:
-    TulparDisconnectedBundleExpiryTestCase()
-        : TestCase("RSD-NET-05a release of a held bundle stops at lifetime expiry")
-    {
-    }
-
-  private:
-    void DoRun() override
-    {
-        using namespace std::chrono_literals;
-        using State = DeliveryLifetime::State;
-        const auto lifetime = MilliSeconds(10);
-        std::optional<DeliveryLifetime> delivery;
-        unsigned notices = 0;
-
-        // Schedule reconnection first to exercise expiry before the scheduled expiry callback.
-        Simulator::Schedule(lifetime, [&] {
-            const auto released = delivery->ReleaseBundleIfDestinationPresent(true);
-            NS_TEST_EXPECT_MSG_EQ(released.has_value(), false, "Released at the expired deadline");
-            NS_TEST_EXPECT_MSG_EQ((delivery->GetState() == State::Undeliverable),
-                                  true,
-                                  "The held delivery did not expire");
-            NS_TEST_EXPECT_MSG_EQ(notices, 1U, "Missing application notice at expiry");
-        });
-        delivery.emplace(State::Queued, lifetime, [&] { ++notices; });
-        const bool held =
-            delivery->HoldBundleIfDestinationAbsent(false, {BundleKind::C2, 8ms, {1}});
-        NS_TEST_ASSERT_MSG_EQ(held, true, "Expected the bundle in source storage");
-        Simulator::Run();
-
-        const auto releasedLate = delivery->ReleaseBundleIfDestinationPresent(true);
-        NS_TEST_EXPECT_MSG_EQ(releasedLate.has_value(), false, "An expired bundle was released");
-        NS_TEST_EXPECT_MSG_EQ(notices, 1U, "Expiry notice was sent more than once");
-    }
-
-    void DoTeardown() override
-    {
-        Simulator::Destroy();
-    }
-};
-
 class TulparDelTestSuite : public TestSuite
 {
   public:
@@ -1145,6 +1187,7 @@ class TulparDelTestSuite : public TestSuite
         AddTestCase(new TulparDisconnectedBundleTestCase(BundleKind::C1), Duration::QUICK);
         AddTestCase(new TulparDisconnectedBundleTestCase(BundleKind::C2), Duration::QUICK);
         AddTestCase(new TulparDisconnectedBundleExpiryTestCase, Duration::QUICK);
+        AddTestCase(new TulparExpiredBundleAdmissionTestCase, Duration::QUICK);
         AddTestCase(new TulparTdpAckRoundTripTestCase, Duration::QUICK);
         AddTestCase(new TulparInvalidTdpAckTestCase, Duration::QUICK);
         AddTestCase(new TulparCorruptedCopyFactTestCase, Duration::QUICK);
