@@ -97,7 +97,7 @@ These rules apply to every record, bundle and frame. A signed record that violat
 **Uniqueness rule (decided by Özgür: E1 + E3).**
 
 - **E1, semantic key as in the architecture.** The epoch number is a u32 chosen by the producer and strictly increasing over its own announcements. The semantic uniqueness key is (producer, epoch number), as in V13.2 Table 8.2 "(producer, epoch_id)". Two different announcements under one key are an equivocation (G3, RSD-SEC-01d).
-- **E3, deterministic adoption between announcements of one producer.** Among announcements of the same producer that share a parent epoch, every agent adopts the one with the smallest epoch number and keeps the others for decryption only, for two windows, in the same way RSD-CRY-03h orders two producers. Agents with the same evidence therefore adopt the same epoch (RSD-EVD-03a), and no new proof type is introduced. RSD-CRY-03h does not yet state this case (F19).
+- **E3, deterministic adoption between announcements of one producer.** Among announcements of the same producer that share a parent epoch, every agent adopts the one with the smallest epoch number and keeps the others for decryption only, for two windows, in the same way RSD-CRY-03h orders two producers. Agents with the same evidence therefore adopt the same epoch (RSD-EVD-03a), and no new proof type is introduced. RSD-CRY-03h states this case (F19).
 
 Not chosen: E2 (semantic key (producer, parent epochs)), which would change the key of V13.2 Table 8.2 and turn a legitimate re-announcement from the same parent into a proof; E4 (epoch number = the announcement's record sequence number), which reduces the semantic key to the chain position and leaves the same gap as E1 alone.
 
@@ -165,7 +165,7 @@ Full digest for N = 20 with 20 origins:
 |---|---|
 | Payload: 4 + 3 + 20·12 + 48 + 48 + 48 + 3 | **394 B** |
 | Frame with the 52 B overlay header | **446 B** |
-| Against Table 4.29 "about 370 B" | payload +24 B; frame +76 B |
+| Against RSD v1.1 Table 4.29 "about 370 B" | payload +24 B; frame +76 B |
 | Digest share (0.26 %), linear scaling | about 0.28 % (370 B as payload) or 0.31 % (370 B as frame) |
 
 ### 4.4 Overlay frame header (RSD-NET-01, RSD-CRY-01g; V13.2 Table C.3)
@@ -182,7 +182,7 @@ Full digest for N = 20 with 20 origins:
 | fragment count | 1 | u8 | A | Same. |
 | tag | 16 | GcmTag, or truncated HMAC under the discovery key for HELLO | ✔ / A | "hop tag or swarm-key tag (16)". Last header field; the authenticated header bytes exclude it. |
 
-Header: **52 B**. The 1 400 B of RSD-NET-01f is the fragment's message content; the header is added on top. A full frame is 1 452 B, within the 2 296 B Wi-Fi MTU (1 480 B with UDP and IPv4). This matches "5.5 kB; four fragments" (Table 4.29). The RSD text allows both readings (F3).
+Header: **52 B**. The 1 400 B of RSD-NET-01f is the fragment's message content; the header is added on top. A full frame is 1 452 B, within the 2 296 B Wi-Fi MTU (1 480 B with UDP and IPv4). This matches "5.5 kB; four fragments" (Table 4.29), and RSD-NET-01f states this reading (F3).
 
 ### 4.5 HELLO (RSD-NET-02d, RSD-CRY-03a; V13.2 Table C.3)
 
@@ -196,7 +196,7 @@ An overlay frame with frame type HELLO and next hop broadcast. Never encrypted o
 | timestamp | 8 | body | proposal | SimTime. Send time, distinct from the counter's order. |
 | HMAC-SHA-384 (truncated) | 16 | header tag | ✔ / A | Key: discovery key. Input = `"TULPAR/1/hello"` ‖ header without the tag ‖ body; first 16 bytes kept. |
 
-Size: 52 + 20 = **72 B**. Table 4.29 assumes 48 B: +24 B; HELLO share from 0.32 % to about 0.48 % by linear scaling (F4).
+Size: 52 + 20 = **72 B**. RSD v1.1 Table 4.29 assumed 48 B: +24 B; HELLO share from 0.32 % to about 0.48 % by linear scaling (F4).
 
 ### 4.6 Handshake HS1 / HS2 / HS3 (RSD-NET-02a, RSD-CMC-04a; V13.2 Section 7.3; V13.3 C07)
 
@@ -214,7 +214,7 @@ V13.2 Section 7.3: "The initiator sends a nonce and a fresh ML-KEM-1024 encapsul
 | key confirmation | 48 | proposal | Full HMAC-SHA-384 (RSD-CRY-01d). | 16 B truncated: weaker for the value that proves key possession. |
 | quote | 1 + 48 + 4627 = 4676 | proposal, assumption | build id (BuildId), boot measurement (SHA-384), attestation signature; the session nonce is signed, not sent again (RSD-CMC-04a; V13.3 C19 "Quote: boot measurement, build id, session nonce, attestation-key signature"). **Assumption:** attestation signature is ML-DSA-87 (RSD-CRY-01b; no source names another algorithm) (F2). | None. |
 
-Total **21 902 B** per handshake. Table 4.29: 12 390 B (1568 + 1568 + 2 × 4627; V13.2 Section 7.3: "about 2⋅1568+2⋅4627 ≈ 12.4 kB plus small fields"), without quotes. Without quotes this layout is 12 550 B (+160 B: nonces 64, key confirmations 96). Handshake share from 0.58 % to about 1.03 % (F1).
+Total **21 902 B** per handshake. RSD v1.1 Table 4.29: 12 390 B (1568 + 1568 + 2 × 4627; V13.2 Section 7.3: "about 2⋅1568+2⋅4627 ≈ 12.4 kB plus small fields"), without quotes. Without quotes this layout is 12 550 B (+160 B: nonces 64, key confirmations 96). Handshake share from 0.58 % to about 1.03 % (F1).
 
 ### 4.7 Link-state advertisement (RSD-NET-02; V13.2 Table 5.2)
 
@@ -277,11 +277,11 @@ Signed by operators, not part of a vehicle chain, so no common record header. Co
 | command id | 5 | proposal | CommandId. |
 | type | 1 | ✔ set / proposal codes | 1 ABORT, 2 HOLD, 3 RESUME, 4 PRIORITY, 5 SUPPORT (RSD-HOT-02a). |
 | target | 1 + v | A kinds / proposal layout | Kind u8 + value, by V13.3 Table 11.12: ABORT "Vehicle, group or collective"; HOLD and RESUME "Group or sector"; PRIORITY "Contact or sector"; SUPPORT "Requesting and helping group". Values: vehicle NodeId (8), group u8, collective (0), sector u8, contact id (16, proposal), group pair (2). A kind not allowed for the type is malformed. |
-| parameters | 0 or 1 | A / proposal | PRIORITY: importance class u8 ("Sets the importance class I(n) within the policy range", V13.3 Table 11.12). Other types: none (ABORT's form is the presence of validity). SUPPORT's request content is not defined (F11). |
+| parameters | 0 or 1 | A / proposal | PRIORITY: importance class u8 ("Sets the importance class I(n) within the policy range", V13.3 Table 11.12). Other types: none (ABORT's form is the presence of validity). SUPPORT's request content is open (TBD-03 of the RSD; F11). |
 | issue window | 4 | proposal | Window. |
 | duration | 2 (HOLD only) | proposal | u16 seconds; 1 to 1800 (RSD-HOT-02e). |
 | validity | 2 (RESUME); 1 + 0/2 (ABORT) | A presence / proposal width | u16 seconds. RESUME: required (RSD-HOT-02f). ABORT: present = immediate, absent = recall (V13.3 "Final clarifications"; RSD-HOT-01j, RSD-HOT-01k). |
-| precondition | 1 (RESUME only) | proposal | u8 predicate code. **The predicate set is defined in no source (F11).** |
+| precondition | 1 (RESUME only) | proposal | u8 predicate code. **The predicate set is open (TBD-03 of the RSD; F11).** |
 | basis | 48 | A meaning / † width | "the identifier of the summary the operator saw" (V13.3 C10; HL-41 "basis (summary id)"): the BundleId of the signed bundle that carried the summary to headquarters (HL-12; Section 3). |
 | signatures | 1 + 4635·n | A / ✔ | u8 count (1 or 2) + {operator CertId 8, Signature 4627}, ascending CertId, distinct certificates; each signature over the canonical encoding of all other fields (HL-41; RSD-HOT-06c). |
 
@@ -321,7 +321,7 @@ V13.3 Section 11.10 also lists "open repairs and contracts"; neither Table 4.26 
 
 Size at the proposed bounds, all alerts of type 1 to 3, three sectors (calculation):
 
-| Group | Members | Body | Record with the 131 B header | Against "about 1 kB" (Table 4.29) |
+| Group | Members | Body | Record with the 131 B header | Against "about 1 kB" (RSD v1.1 Table 4.29) |
 |---|---|---|---|---|
 | B | 7 | (1 + 29·7) + 2 + 3 + (1 + 4·3) + (1 + 49·3) + 7 + (1 + 29·16) + (1 + 9·8) + 1 + (1 + 5·8) = **957 B** | 1 088 B | body −43 B; record +88 B |
 | A, C | 6 | **928 B** | 1 059 B | body −72 B; record +59 B |
@@ -338,7 +338,7 @@ Size at the proposed bounds, all alerts of type 1 to 3, three sectors (calculati
 | AES-256-GCM tag of the sealed content | 16 | Table 2.1 |
 | **Copy** | **7 515 B** (6 fragments of ≤ 1 400 B) | Calculation |
 
-Channel share by the method of Table 4.29 (airtime of 1.99 ms per 1 400 B, applied per byte as in the bundle row), with the row's own assumptions of three components, at most four copies and at most 10 hops every 30 s: 120 × (7 515 / 1 400) × 1.99 ms / 30 s ≈ **4.27 %** (about 3.2 % with the reference configuration's three gateways). The same method gives about 0.57 % for the 1 kB that the table assumes, so the table's "≤ 0.4 %" is not reproduced by its own assumptions. Scaling the table's 0.4 % linearly by size gives about 3.0 %. All values are calculations (F15).
+Channel share by the method of RSD v1.1 Table 4.29 (airtime of 1.99 ms per 1 400 B, applied per byte as in the bundle row), with the row's own assumptions of three components, at most four copies and at most 10 hops every 30 s: 120 × (7 515 / 1 400) × 1.99 ms / 30 s ≈ **4.27 %** (about 3.2 % with the reference configuration's three gateways). The same method gives about 0.57 % for the 1 kB that the table assumes, so the table's "≤ 0.4 %" is not reproduced by its own assumptions. Scaling the table's 0.4 % linearly by size gives about 3.0 %. All values are calculations (F15).
 
 ### 4.14 GCS service certificate (RSD-HOT-05, RSD-HOT-06d; HL-44)
 
@@ -398,7 +398,7 @@ RSD-CRY-02e: *"The canonical-encoding validator shall be generated from the same
 
 ## 8. RSD findings
 
-Places in RSD v1.1 (tag `rsd-v1.1`) found wrong, ambiguous or outdated. Each quotes the RSD verbatim, gives the reason and proposes a correction. The RSD stays binding until a pull request changes it; the corrections are tracked in TULPAR-479. Numbers are calculations; shares are scaled linearly from the table's own figures, with per-frame overhead not modelled separately.
+Places in RSD v1.1 (tag `rsd-v1.1`) found wrong, ambiguous or outdated. Each quotes the RSD verbatim, gives the reason and proposes a correction. The RSD stays binding until a pull request changes it; the corrections are tracked in TULPAR-479. Numbers are calculations; shares are scaled linearly from the table's own figures, with per-frame overhead not modelled separately. TULPAR-479 applies the corrections to the RSD and recalculates Table 4.29 with the airtime model of [channel.md](channel.md#6-airtime-and-the-channel-budget), Section 6, so the RSD shares differ from the linear scaling in this section.
 
 ### Effect on Table 4.29
 

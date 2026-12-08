@@ -261,6 +261,7 @@ TULPAR is a new system. It replaces no existing software and does not extend any
 |---|---|---|---|
 | Key establishment | ML-KEM-1024 | Encapsulation key 1568 B, ciphertext 1568 B, shared secret 32 B | FIPS 203 |
 | Signatures | ML-DSA-87 | Public key 2592 B, signature 4627 B | FIPS 204 |
+| Boot-quote attestation | ML-DSA-87 with a separate attestation key | Public key 2592 B, signature 4627 B | FIPS 204 |
 | Encryption and integrity | AES-256-GCM | Key 32 B, IV 96 bit, tag 16 B | NIST SP 800-38D |
 | Hash, MAC and key derivation | SHA-384, HMAC-SHA-384, HKDF-SHA-384 | Digest 48 B | FIPS 180-4 |
 | Comparison baseline only | ECDH and ECDSA on P-384 (CNSA 1.0) | Signature 96 B, public key 97 B | — |
@@ -632,9 +633,9 @@ The status of a contact, and separately of its type attribute, is recomputed fro
 | ID | Requirement | Verification and acceptance |
 |---|---|---|
 | RSD-EVD-01 | @G Bundles, digests and pull (a–g). |  |
-| RSD-EVD-01a | At the close of each window in which it has new records, each node shall broadcast, exactly once, one bundle that carries those records, with the header, the records and their Merkle root under one signature. | **T.** Unit and integration tests of the bundle path: in a window with new records, a node emits exactly one bundle whose signature covers the header, the records and the Merkle root, and transmits it once. |
+| RSD-EVD-01a | At the close of each window in which it has new records, each node shall broadcast, exactly once, one bundle that carries those records, with the header and the Merkle root of its records under one signature. | **T.** Unit and integration tests of the bundle path: in a window with new records, a node emits exactly one bundle whose signature covers the header and the Merkle root of its records, and transmits it once. |
 | RSD-EVD-01b | A node with no new records in a window shall send no bundle for that window. | **T.** Unit test: a node with no new records in a window emits no bundle. |
-| RSD-EVD-01c | Each node shall broadcast one digest per window that contains, for each origin, the highest record sequence number it holds and a prefix of the chain-head hash, together with a hash of its evidence set, a hash of its derived states with the policy version, and the set of nodes it heard directly. | **T.** Unit test: each node emits exactly one digest per window, and the digest contains every listed field. |
+| RSD-EVD-01c | Each node shall broadcast one digest per window that contains, for each origin, the highest record sequence number it holds and a prefix of the chain-head hash, together with a hash of its evidence set, a hash of its derived states with the policy version hash, and the set of nodes it heard directly. | **T.** Unit test: each node emits exactly one digest per window, and the digest contains every listed field. |
 | RSD-EVD-01d | A node that learns from a neighbor's digest that it lacks records of an origin shall pull the missing range at fragment granularity. | **T.** Integration test: a bundle that lost one 1400-byte fragment is completed by pulling that fragment only. GT-08 reports the fragment repair rate. |
 | RSD-EVD-01e | A receiver shall accept at most one bundle per origin and window for evaluation. | **T.** Unit test: repeated pushes of bundles for the same origin and window lead to exactly one evaluated bundle. |
 | RSD-EVD-01f | A receiver shall treat a second, different bundle for an origin and window whose signature verifies as an equivocation proof, even when the origin's quota is exhausted. | **T.** Unit test and E12 equivocation runs: a second, different valid bundle for the same origin and window yields a proof at the receiver, including when the receiver's quota for that origin is exhausted. |
@@ -732,7 +733,7 @@ The limitations of this section are LIM-01, LIM-02, LIM-13, LIM-15, LIM-17, LIM-
 | RSD-NET-01c | The data rate and the non-unicast rate of every agent's Wi-Fi station shall both be set to HtMcs0. | **I.** Station-manager configuration: DataMode = NonUnicastMode = HtMcs0. |
 | RSD-NET-01d | The receiving hop shall acknowledge each C1 and C2 frame with an overlay hop acknowledgment under the hop session. | **T.** Unit test: every received C1 and C2 frame produces one hop acknowledgment; telemetry, HELLO, digest and bundle frames produce none. |
 | RSD-NET-01e | A C1 or C2 frame whose hop acknowledgment has not arrived within 15 ms shall be retransmitted, up to three times per hop. | **T.** Unit test with suppressed acknowledgments: the frame is sent four times in total, 15 ms apart, and the hop is then declared failed. |
-| RSD-NET-01f | The overlay shall split every message into fragments of at most 1400 bytes, each carrying its own hop or swarm-key tag. | **T.** Fragmentation unit test: a bundle carrying a 4627-byte signature is split into fragments of at most 1400 bytes, each with its own tag. GT-08 at 10 % frame loss: a lost fragment is repaired alone (fragment repair rate reported). |
+| RSD-NET-01f | The overlay shall split every message into fragments of at most 1400 bytes of message content, each sent in one overlay frame that adds the frame header with its own hop or swarm-key tag. | **T.** Fragmentation unit test: a bundle carrying a 4627-byte signature is split into fragments of at most 1400 bytes of message content, each sent in its own overlay frame with its own tag. GT-08 at 10 % frame loss: a lost fragment is repaired alone (fragment repair rate reported). |
 | RSD-NET-02 | @G Verified neighborhood and two-end edge rule (a–e). |  |
 | RSD-NET-02a | Two nodes shall become verified neighbors only after they hold a hop session from the three-message handshake and authenticated frames have passed in both directions within the last measurement window (10 s). | **T.** GT-02 (discovery and hop session). Unit test: a neighbor heard in one direction only is not a verified neighbor and contributes no edge. |
 | RSD-NET-02b | An undirected edge shall enter a node's Network Graph only if the latest fresh link-state advertisements of both ends list each other as neighbors. | **T.** MD2 test: a signed one-sided edge never enters the Network Graph; it is still stored as evidence for M15. Zero edges are admitted without two signed confirmations. |
@@ -796,7 +797,7 @@ Authentication works at three layers. The discovery key authenticates HELLO mess
 | RSD-CRY-03e | Every roster member that is not Quarantined, including vehicles in Watch, Restricted and Probation, shall receive the new swarm key. | **T.** GT-03: members in Watch and Restricted receive the new key and their permitted traffic continues. |
 | RSD-CRY-03f | A recipient that receives a key that does not match the announced hash shall record a G1 finding against the hop peer that delivered it, not a proof against the producer. | **T.** GT-04: a relay that forwards a wrong epoch key receives a G1 finding; no G3 is raised against the honest producer. |
 | RSD-CRY-03g | A recipient that has not received a valid key within two windows shall request it from the next candidate producer. | **T.** E12 key-withholding producer: recipients request the key from the next candidate after two windows and obtain it. |
-| RSD-CRY-03h | When two epoch announcements share a parent epoch, every agent shall adopt the announcement of the producer with the smaller rank number and keep the other key for decryption only, for two windows. | **T.** E12 two-producer case: every agent adopts the smaller-rank announcement and keeps the other key for decryption only, for two windows. |
+| RSD-CRY-03h | When two epoch announcements share a parent epoch, every agent shall adopt the announcement of the producer with the smaller rank number, or, for two announcements of the same producer, the one with the smaller epoch id, and keep the other key for decryption only, for two windows. | **T.** E12 two-producer case: every agent adopts the smaller-rank announcement and keeps the other key for decryption only, for two windows. Unit test with two announcements of one producer: every agent adopts the one with the smaller epoch id and keeps the other key for decryption only, for two windows. |
 | RSD-CRY-03i | When two components merge, a new epoch shall be produced only if a G3 event occurred in either component since their common parent epoch. | **T.** Merge tests in E3 and E4: a new epoch appears exactly when a G3 event occurred in either component since the common parent epoch; otherwise the epoch of the smaller-rank producer continues. |
 | RSD-CMC-04 | @G Session admission by boot quote (a–e). |  |
 | RSD-CMC-04a | In handshake messages HS2 and HS3, each side shall include a quote, signed by its key provider's attestation key, over the boot measurement of the loaded agent image, the build identifier and the session nonce. | **T.** Unit test of HS2 and HS3: the quote fields are present and the quote verifies under the attestation key with the session nonce. |
@@ -1009,7 +1010,7 @@ Four concepts are kept separate. Command validity is whether a record is authent
 | RSD-HOT-02c | A PRIORITY or SUPPORT record shall require one operator signature. | **T.** Unit test: a PRIORITY or SUPPORT record with one valid operator signature is accepted. |
 | RSD-HOT-02d | Every command record shall carry the mission identifier, which is the mission manifest hash. | **T.** GT-12: a command of another mission is rejected. |
 | RSD-HOT-02e | Every HOLD record shall carry an explicit duration, by default 600 s and at most 1800 s. | **T.** Unit test: a HOLD without a duration, or with a duration above 1800 s, is rejected. |
-| RSD-HOT-02f | Every RESUME record shall carry a precondition from the closed set of predicates over the evidence and a validity, by default 120 s. | **T.** GT-12: a RESUME without a precondition is rejected. |
+| RSD-HOT-02f | Every RESUME record shall carry a precondition from the closed set of predicates over the evidence and a validity, by default 120 s. | **T.** GT-12: a RESUME without a precondition is rejected. The predicate set is open (TBD-03, Section 6.5). |
 | RSD-HOT-02g | The console shall present the immediate and the recall form of ABORT as separate, explicitly labeled choices. | **I.** Console inspection: both ABORT forms appear as separately labeled choices and are shown in the command list, in the receipts and in the supervision layer. |
 | RSD-HOT-02h | A vehicle key that signs an operator command type, or an operator key that signs a vehicle record type, shall be treated as a G3 proof (M4). | **T.** Unit test: a vehicle-key signature on an operator type yields a G3 proof against the key's owner. |
 | RSD-HOT-06 | @G Every vehicle validates every command itself (a–h). |  |
@@ -1121,17 +1122,20 @@ Table 4.26 lists the record formats on which requirements depend. Field sizes ar
 
 | Record or frame | Key fields | Relied on by |
 |---|---|---|
-| Common record header | Identifier (SHA-384 of the canonical encoding), origin, record sequence number, previous-record hash, window, epoch, type, uniqueness key, supersedes, parents, common-cause tags, policy hash | RSD-EVD-02, RSD-EVD-05, RSD-OBS-03 |
-| Signed bundle | Origin, window, first and last record sequence, Merkle root, records, ML-DSA-87 signature (4627 B) | RSD-EVD-01; RSD-CRY-01b |
-| Digest | Per origin: highest record sequence and 8-byte chain-head prefix; evidence-set hash; state hash with policy version; nodes heard directly | RSD-EVD-01c, RSD-EVD-03 |
+| Common record header | Suite and schema identifier (1 B), identifier (SHA-384 of the canonical encoding of all other fields; derived by the receiver, not transmitted), origin, record sequence number, previous-record hash, window, epoch, type, uniqueness key, supersedes, parents, common-cause tags, policy version hash | RSD-EVD-02, RSD-EVD-05, RSD-OBS-03, RSD-CMC-02c |
+| Signed bundle | Suite and schema identifier (1 B), origin, window, first and last record sequence, Merkle root, records, ML-DSA-87 signature (4627 B) over the header and the Merkle root | RSD-EVD-01; RSD-CRY-01b |
+| Digest | Per origin: highest record sequence and 8-byte chain-head prefix; evidence-set hash; state hash with policy version hash; nodes heard directly | RSD-EVD-01c, RSD-EVD-03 |
 | Overlay frame header | Version and suite, frame type, sender, next hop or broadcast, 8-byte counter, message id, fragment index and count, 16-byte tag | RSD-NET-01, RSD-CRY-01g |
+| Hop acknowledgment | Acknowledged message id, its fragment count and a bitmap of the received fragments; hop tag in the overlay frame header | RSD-NET-01d, RSD-NET-01e |
 | HELLO | Node id, epoch, sequence number, timestamp, HMAC-SHA-384 under the discovery key (truncated to 16 B) | RSD-NET-02d, RSD-CRY-03a |
 | Handshake HS1 / HS2 / HS3 | Nonce, ML-KEM encapsulation key or ciphertext, transcript signature, key confirmation, suite id; HS2 and HS3 add the boot quote | RSD-NET-02a, RSD-CMC-04a |
 | Link-state advertisement | Strictly increasing sequence number, quantized position with source and error bound, neighbor list with ETX in each direction and age | RSD-NET-02 |
 | Epoch announcement and revocation record | Epoch id, parent epochs, recipient list, hash of the new key, producer; a revocation record adds the excluded certificate id and the embedded proof | RSD-CRY-03, RSD-ORG-03d |
+| Proof | Kind; for an equivocation, the two conflicting records with their Merkle paths and the signed headers of their bundles; otherwise the forbidden-type record, the invalid revocation record or the canonically malformed record, as signed | RSD-SEC-01d, RSD-ORG-03d |
 | Load receipt | Vehicle id, mission manifest hash, device envelope hash, boot quote, signature | RSD-ORG-05 |
 | Operator command | Mission id, command id (console, console sequence), type, target, parameters, issue window, duration, validity, precondition, basis, one or two operator signatures from distinct certificates over the canonical encoding of every other field | RSD-HOT-02, RSD-HOT-06 |
 | Command receipt | Command id, vehicle, result (APPLIED, VOID, REJECTED), window | RSD-HOT-01m |
+| GCS receipt | Mission, record identifier, GCS window; ML-DSA-87 signature under the GCS service key | RSD-HOT-05f, RSD-HOT-05h |
 | Group Status Summary | Group, producer, window, members covered with compact positions, vehicles per security state, energy, channels OK per modality, coverage, regime per sector, top backlog items, contacts, alerts, jamming level, commands applied | RSD-HOT-03 |
 | Vehicle certificate | Role "vehicle", ML-DSA-87, ML-KEM-1024 and attestation public keys, validity, headquarters root signature | RSD-HOT-05d, RSD-CMC-04a |
 | Operator certificate | Role "operator", operator id, ML-DSA-87 public key, validity, headquarters root signature | RSD-HOT-06c |
@@ -1192,26 +1196,26 @@ The baseline contains two binding performance obligations: the evidence-plane ca
 
 ### Channel and resource budgets
 
-Table 4.29 is a calculation from the 802.11n airtime of HT-MCS0 broadcast frames for the 20 nodes of the reference fleet, with every node sending a 5.5 kB bundle in every window. A 1400-byte fragment takes 1.99 ms. Experiment E1 compares the measured shares with this table. Two events add short bursts: a G3 proof of about 10.5 kB re-broadcast once by all 20 nodes takes about 300 ms of airtime in total, and a merge after 600 s of partition must move about 13.2 MB of evidence, which takes about 310 s (LIM-15). The merge estimate uses the drain formula. After a partition of duration T_part, the evidence that two components X and Y must exchange is B_merge ≈ T_part × (ρ_X + ρ_Y) × S, where ρ_X and ρ_Y are the summed bundle rates of the origins in X and in Y and S is the mean bundle size. The drain time is T_drain ≈ B_merge / (β_merge × R_eff), where β_merge is the share of channel time that pulls may use during a merge and R_eff is the effective broadcast rate. Experiment E4 compares measured drain times with T_drain (Table 4.31). The budget depends on the fleet size N. Most entries grow linearly with N, while the hop handshakes and the per-receiver authentication tags of telemetry grow with the number of neighbor pairs, which is at most N(N−1)/2 (190 in the reference fleet). The table therefore holds only for the reference fleet.
+Table 4.29 is a calculation from the 802.11n airtime of HT-MCS0 broadcast frames for the 20 nodes of the reference fleet, with every node sending a 5.5 kB bundle in every window. Each frame is counted with its overlay header (52 B), its IPv4 and UDP headers (28 B), its MAC header, LLC header and frame check sequence (38 B), the HT-mixed preamble and the mean channel access time of best-effort traffic in ns-3 (220 µs with the 20 µs slot); an LSC beacon is a raw frame without the overlay, IPv4 and UDP headers. A frame that carries 1400 bytes of message content takes 2.13 ms. Experiment E1 compares the measured shares with this table. Two events add short bursts: a G3 proof of about 10.5 kB re-broadcast once by all 20 nodes takes about 320 ms of airtime in total, and a merge after 600 s of partition must move about 13.2 MB of evidence, which takes about 360 s if the pulls use the part of the evidence-plane cap that normal operation leaves free, about 5.6 % (LIM-15). The merge estimate uses the drain formula. After a partition of duration T_part, the evidence that two components X and Y must exchange is B_merge ≈ T_part × (ρ_X + ρ_Y) × S, where ρ_X and ρ_Y are the summed bundle rates of the origins in X and in Y and S is the mean bundle size. The drain time is T_drain ≈ B_merge / (β_merge × R_eff), where β_merge is the share of channel time that pulls may use during a merge and R_eff is the effective broadcast rate (about 5.25 Mbit/s with 1400-byte fragments). Experiment E4 compares measured drain times with T_drain (Table 4.31). The budget depends on the fleet size N. Most entries grow linearly with N, while the hop handshakes and the per-receiver authentication tags of telemetry grow with the number of neighbor pairs, which is at most N(N−1)/2 (190 in the reference fleet). The table therefore holds only for the reference fleet.
 
 **Table 4.29. Channel budget of the 20-node reference fleet in normal operation (calculation).**
 
 | Traffic | Assumption | Channel share |
 |---|---|---|
-| Telemetry | 1 Hz per node; 150 B payload plus per-receiver 8-byte MACs | 1.27 % |
-| HELLO | Every 2 s per node; 48 B | 0.32 % |
-| Hop handshakes | 190 pairs, about 12.4 kB per handshake, every 600 s | 0.58 % |
-| Bundles | Every node every window; 5.5 kB; four fragments | 3.13 % |
-| Pull repair | 20 % of bundles sent once more by a neighbor | 0.63 % |
-| Digests | Every node every window; about 370 B | 0.26 % |
-| C1/C2 and hop acknowledgments | Two flows, one 600 B message per 5 s, three hops | 0.16 % |
-| Group Status Summary | Three components; about 1 kB every 30 s; one copy per reachable designated gateway, at most four, each over at most 10 hops | ≤ 0.4 % (worst-case estimate) |
-| Operator commands | Worst case one two-signature command per minute, flooded once by 20 nodes | 0.53 % |
-| LSC beacons | 20 vehicles at 1 Hz; 24-byte raw broadcast frame | 0.42 % |
+| Telemetry | 1 Hz per node; 150 B payload plus per-receiver 8-byte MACs for at most 19 receivers | 1.57 % |
+| HELLO | Every 2 s per node; 72 B with the overlay header | 0.44 % |
+| Hop handshakes | 190 pairs, about 21.9 kB per handshake (two boot quotes included), every 600 s | 1.07 % |
+| Bundles | Every node every window; 5.5 kB; four fragments | 3.37 % |
+| Pull repair | 20 % of bundles sent once more by a neighbor | 0.67 % |
+| Digests | Every node every window; 446 B with the overlay header (20 origins) | 0.36 % |
+| C1/C2 and hop acknowledgments | Two flows, one 600 B message per 5 s, three hops; a 10 B acknowledgment per hop | 0.19 % |
+| Group Status Summary | Three components; a sealed copy of about 7.5 kB (bundle header, signature, Merkle path, summary record, ML-KEM ciphertext) every 30 s; one copy per reachable designated gateway, at most four, each over at most 10 hops | 4.69 % (worst case) |
+| Operator commands | Worst case one two-signature command of about 9.4 kB per minute, flooded once by 20 nodes | 0.48 % |
+| LSC beacons | 20 vehicles at 1 Hz; 24-byte raw broadcast frame | 0.68 % |
 | Supervision traffic on a backhaul | Separate point-to-point link | 0 % of the mesh channel |
-| **Total** |  | **≤ 7.7 %** |
-| Evidence plane (bundles, pull, digests) | Cap 10 % (RSD-EVD-04a) | 4.10 % (calculation) |
-| Control plane (HELLO, handshakes) | Hypothesis threshold 5 % | 0.90 % |
+| **Total** |  | **13.5 %** |
+| Evidence plane (bundles, pull, digests) | Cap 10 % (RSD-EVD-04a) | 4.40 % |
+| Control plane (HELLO, handshakes) | Hypothesis threshold 5 % | 1.51 % |
 
 **Table 4.30. Resource budget per vehicle in the reference configuration (calculation).**
 
@@ -1219,7 +1223,7 @@ Table 4.29 is a calculation from the 802.11n airtime of HT-MCS0 broadcast frames
 |---|---|---|
 | Signature verification | 4 bundles/s × 0.51 ms ≈ 2 ms per second (0.2 % of one core) | Estimate from published cycle counts; TBR-01 until the Botan benchmark |
 | Signing | 1 bundle per 5 s × 0.96 ms | Estimate; TBR-01 |
-| Handshakes | 19 per 600 s | Hop-session design |
+| Handshakes | 19 per 600 s, each with one transcript signature, one quote signature and two verifications per side | Hop-session design with boot quotes (RSD-CMC-04a) |
 | Evaluation per window | Target ≤ 100 ms (2 % of the window), measured in Phase 5 | Incremental evaluation; re-derivation at most once per window |
 | Evidence store | ≤ 39.6 MB (7200 bundles of 5.5 kB) | Bundle quota |
 | Event log | ≤ 40 MB | One line per decision and per record |
@@ -1248,7 +1252,7 @@ The per-vehicle figures grow with the fleet size and the mission length: a vehic
 The remaining quality characteristics are fixed by requirements specified elsewhere or by architecture constraints:
 
 - **Determinism and reproducibility.** Agents with the same evidence derive the same states (RSD-EVD-03), the same seed gives the same event log, and processing delays never come from the wall clock (RSD-SIM-01).
-- **Auditability.** Every decision record carries its evidence identifiers, policy version and open hypotheses, and post-mission analysis cites record identifiers (RSD-MIS-04).
+- **Auditability.** Every decision record carries its evidence identifiers, policy version hash and open hypotheses, and post-mission analysis cites record identifiers (RSD-MIS-04).
 - **Portability and maintainability.** The mesh core is independent of the socket layer (RSD-NET-01a). The system is one ns-3 module in C++23 under GPL-2.0-only, built with CMake in a shared Docker image (Ubuntu 24.04, GCC 13), with the eight agent modules and M-SIM as separate build targets so that the build enforces the dependency rules. These are implementation constraints of the architecture and are not specified as requirements here.
 - **Display accessibility.** The viewer shows a state letter next to each state color, so that viewers who cannot distinguish red from green can read the display.
 - **Scale.** The design is sized for fleets of up to 20 nodes (Section 1.4). Quantitative statements refer to the 20-node reference fleet, and figures for larger fleets are calculations (RSD-SIM-06).
@@ -1295,10 +1299,11 @@ Passing a gate test does not prove the system secure; it exposes integration err
 
 A deterministic criterion passes or fails on a single run, and a "must be 0" quantity fails on one violation. A statistical criterion is judged on the confidence interval of its registered metric, and a threshold tuned on the test runs is not valid (RSD-SIM-05d). Simulated results count as verification evidence only under three conditions. Ground truth must never reach an agent (RSD-SIM-02), every invariant must be checked in every run (RSD-SIM-04), and every probabilistic result must be judged against a threshold fixed in advance (RSD-SIM-05). Reproducibility is RSD-SIM-01 (Section 4.10).
 
-Four verification conditions are not yet fixed, and the affected criteria say so rather than assume a value:
+Five verification conditions are not yet fixed, and the affected criteria say so rather than assume a value:
 
 - The statistical thresholds of E14 are not registered (TBD-02).
 - The pull-share metric of RSD-EVD-04b is undefined (TBD-01).
+- The predicate set of RESUME preconditions is undefined (TBD-03).
 - Byte-level encodings are frozen only in Phase 1, so format requirements can be checked for field presence and fixed sizes only.
 - Run counts stay provisional until the execution-time gate (Section 5.4).
 
@@ -1619,7 +1624,7 @@ Table 6.5 lists the known limitations in condensed wording. This is the single p
 | LIM-12 | No forward secrecy for bundles encrypted to static keys | Old bundles are exposed if a key leaks | Future work |
 | LIM-13 | Evidence escape window | Bounded by contact opportunities | E3 |
 | LIM-14 | CSMA at long range | Propagation delay of up to about 5 slots of 20 µs at 32 km; carrier sense is late and collisions rise | E1 |
-| LIM-15 | Merge storms after long partitions | Drain time of about 310 s after 600 s of partition in the worst case; proofs first | E4 |
+| LIM-15 | Merge storms after long partitions | Drain time of about 360 s after 600 s of partition in the worst case; proofs first | E4 |
 | LIM-16 | Dishonest bids within physical limits | Partly visible through M8 and M9 | E12 |
 | LIM-17 | Association errors | False support or false contradiction | E5 |
 | LIM-18 | Connectivity repair relies on predicted links and stale positions | Wasted moves; both sides may move | E10 |
@@ -1675,6 +1680,7 @@ A TBD marks a value or case that is not yet defined; a TBR marks a value that ex
 |---|---|---|---|
 | TBD-01 | Pull-share metric and averaging interval against which the pull budget β is checked | RSD-EVD-04b; experiment E4 | Defined in the E4 experiment plan before the E4 runs |
 | TBD-02 | Statistical thresholds of E14: delivery ratio and summary-age quantiles per cell, equivalence margins with and without backhaul, redundant-copy margin, supervision share of the mesh channel | RSD-HOT-08a; Table 4.31; experiment E14 | Registered in the pre-registration record before the E14 runs |
+| TBD-03 | Closed set of the precondition predicates of RESUME; content of the support request that a SUPPORT command creates | RSD-HOT-01i, RSD-HOT-02f; SUPPORT in Table 3.4 | Defined in the operator-command design before RSD-HOT-02f is implemented |
 | TBR-01 | ML-DSA-87 signing (≈ 0.96 ms) and verification (≈ 0.51 ms) times on the development machine | Section 4.5; Table 4.30; the timing table of RSD-SIM-01b | Replaced by the Phase 1 micro-benchmark values; LIM-11 remains |
 
 ## 6.6 Optional items and future work
