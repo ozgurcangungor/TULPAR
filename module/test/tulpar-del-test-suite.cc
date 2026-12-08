@@ -4,10 +4,12 @@
  * SPDX-License-Identifier: GPL-2.0-only
  */
 
+#include "tulpar-disconnected-bundle.h"
+
+// Shared M-DEL test suite dependencies.
 #include "tulpar-bundle-queue.h"
 #include "tulpar-corrupted-copy-fact.h"
 #include "tulpar-del.h"
-#include "tulpar-disconnected-bundle.h"
 #include "tulpar-persisted-list.h"
 #include "tulpar-tdp-ack.h"
 #include "tulpar-tdp-data-header.h"
