@@ -5,12 +5,54 @@
  */
 #include "tulpar-mesh-core.h"
 
+#include <algorithm>
 #include <deque>
 #include <set>
 #include <utility>
 
 namespace ns3::tulpar
 {
+
+namespace
+{
+
+/// Canonical LSA prefix and neighbor entry layout (encodings.md Section 4.7).
+constexpr std::size_t kLsaPrefixBytes = 20;
+constexpr std::size_t kLsaPositionSourceOffset = 16;
+constexpr std::size_t kLsaNeighborCountOffset = 19;
+constexpr std::size_t kLsaNeighborBytes = 14;
+constexpr std::size_t kLsaForwardEtxOffset = 8;
+constexpr std::size_t kLsaReverseEtxOffset = 10;
+constexpr std::size_t kLsaMeasurementAgeOffset = 12;
+constexpr std::size_t kLsaMaxNeighbors = 19;
+
+/// Highest PositionSource code and lowest Q8.8 ETX value (encodings.md Section 3).
+constexpr uint8_t kLsaMaxPositionSource = 3;
+constexpr uint16_t kLsaMinEtx = 256;
+
+/// A measurement stops confirming an edge after 60 seconds (encodings.md Section 4.7).
+constexpr auto kLsaMaxMeasurementAge = std::chrono::seconds(60);
+
+/// The all-ones NodeId denotes broadcast (encodings.md Section 3).
+constexpr MeshCore::LinkStateOrigin kBroadcastNodeId{
+    0xff,
+    0xff,
+    0xff,
+    0xff,
+    0xff,
+    0xff,
+    0xff,
+    0xff,
+};
+
+/** Read a two-byte big-endian field from an already bounded neighbor entry. */
+constexpr uint16_t
+ReadLsaUint16(std::span<const uint8_t> bytes, std::size_t offset)
+{
+    return static_cast<uint16_t>((static_cast<uint16_t>(bytes[offset]) << 8) | bytes[offset + 1]);
+}
+
+} // namespace
 
 MeshCore::MeshCore(uint16_t self)
     : m_self(self)
@@ -60,6 +102,66 @@ MeshCore::RecordVerifiedLinkState(const LinkStateOrigin& origin,
     retainEvidence(signedInclusion);
     m_linkState.insert_or_assign(origin, LinkState{sequence, std::move(neighbors)});
     return true;
+}
+
+bool
+MeshCore::RecordVerifiedLinkStateBody(const LinkStateOrigin& origin,
+                                      LinkStateTime measurementReference,
+                                      std::span<const uint8_t> body,
+                                      std::span<const uint8_t> signedInclusion,
+                                      const LinkStateEvidenceSink& retainEvidence)
+{
+    if (body.size() < kLsaPrefixBytes || body[kLsaPositionSourceOffset] > kLsaMaxPositionSource ||
+        measurementReference < LinkStateTime::zero())
+    {
+        return false;
+    }
+
+    const auto neighborCount = body[kLsaNeighborCountOffset];
+    if (neighborCount > kLsaMaxNeighbors ||
+        body.size() != kLsaPrefixBytes + neighborCount * kLsaNeighborBytes)
+    {
+        return false;
+    }
+
+    uint32_t sequence = 0;
+    for (const auto byte : body.first<sizeof(sequence)>())
+    {
+        sequence = (sequence << 8) | byte;
+    }
+
+    LinkStateNeighbors claims;
+    LinkStateOrigin previous{}; // The all-zero NodeId is reserved for headquarters.
+    for (std::size_t i = 0; i < neighborCount; ++i)
+    {
+        const auto entry = body.subspan(kLsaPrefixBytes + i * kLsaNeighborBytes, kLsaNeighborBytes);
+        LinkStateOrigin neighbor;
+        std::ranges::copy(entry.first(neighbor.size()), neighbor.begin());
+        if (neighbor <= previous || neighbor == origin || neighbor == kBroadcastNodeId ||
+            ReadLsaUint16(entry, kLsaForwardEtxOffset) < kLsaMinEtx ||
+            ReadLsaUint16(entry, kLsaReverseEtxOffset) < kLsaMinEtx)
+        {
+            return false;
+        }
+        previous = neighbor;
+
+        const auto age = std::chrono::milliseconds(ReadLsaUint16(entry, kLsaMeasurementAgeOffset));
+        if (age >= kLsaMaxMeasurementAge)
+        {
+            continue;
+        }
+        const auto remaining = kLsaMaxMeasurementAge - age;
+        if (measurementReference > LinkStateTime::max() - remaining)
+        {
+            return false;
+        }
+        claims.emplace_hint(claims.end(), neighbor, measurementReference + remaining);
+    }
+    return RecordVerifiedLinkState(origin,
+                                   sequence,
+                                   std::move(claims),
+                                   signedInclusion,
+                                   retainEvidence);
 }
 
 bool

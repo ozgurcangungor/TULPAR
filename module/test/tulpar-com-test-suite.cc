@@ -373,13 +373,12 @@ class TulparOneSidedLinkEvidenceTestCase : public TestCase
         const auto sink = [&retained](crypto::ByteView bytes) {
             retained.emplace_back(bytes.begin(), bytes.end());
         };
-        const MeshCore::LinkStateNeighbors claims{{claimedNeighbor, 10ns}};
-        bool accepted = mesh.RecordVerifiedLinkState(advertiser, sequence, claims, {}, sink);
+        const auto body = crypto::ByteView(record).subspan(131);
+        bool accepted = mesh.RecordVerifiedLinkStateBody(advertiser, 0ns, body, {}, sink);
         NS_TEST_EXPECT_MSG_EQ(accepted, false, "An advertisement without evidence was admitted");
         NS_TEST_EXPECT_MSG_EQ(retained.empty(), true, "The sink received an absent record");
 
-        accepted =
-            mesh.RecordVerifiedLinkState(advertiser, sequence, claims, signedInclusion, sink);
+        accepted = mesh.RecordVerifiedLinkStateBody(advertiser, 0ns, body, signedInclusion, sink);
         NS_TEST_ASSERT_MSG_EQ(accepted, true, "The signed unilateral claim was rejected");
         NS_TEST_ASSERT_MSG_EQ(retained.size(), 1U, "The I2 receiver missed the signed claim");
         NS_TEST_EXPECT_MSG_EQ((retained.front() == signedInclusion),
@@ -388,10 +387,100 @@ class TulparOneSidedLinkEvidenceTestCase : public TestCase
         NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedLink(advertiser, claimedNeighbor, 1ns),
                               false,
                               "Retained unilateral evidence admitted a graph edge");
-        accepted =
-            mesh.RecordVerifiedLinkState(advertiser, sequence, claims, signedInclusion, sink);
+        accepted = mesh.RecordVerifiedLinkStateBody(advertiser, 0ns, body, signedInclusion, sink);
         NS_TEST_EXPECT_MSG_EQ(accepted, false, "A replayed advertisement was admitted");
         NS_TEST_EXPECT_MSG_EQ(retained.size(), 1U, "A replay reached the evidence sink");
+    }
+};
+
+/** Checks the measurement-age and canonical-body boundary of verified LSA ingress. */
+class TulparLinkStateBodyTestCase : public TestCase
+{
+  public:
+    /// Register the graph-admission test for wire-format advertisements.
+    TulparLinkStateBodyTestCase()
+        : TestCase("RSD-NET-02b admit only fresh reciprocal claims from canonical LSA bodies")
+    {
+    }
+
+  private:
+    /** Submit two advertisements with different reference times and measurement ages. */
+    void DoRun() override
+    {
+        using namespace std::chrono_literals;
+        using NodeId = MeshCore::LinkStateOrigin;
+        const NodeId first{1};
+        const NodeId second{2};
+        const auto makeBody = [](const NodeId& neighbor, uint16_t ageMs) {
+            std::array<uint8_t, 34> body{1, 2, 3, 4};
+            body[19] = 1;
+            std::copy(neighbor.begin(), neighbor.end(), body.begin() + 20);
+            body[28] = 1; // Forward ETX 1.0 in Q8.8.
+            body[30] = 1; // Reverse ETX 1.0 in Q8.8.
+            body[32] = static_cast<uint8_t>(ageMs >> 8);
+            body[33] = static_cast<uint8_t>(ageMs);
+            return body;
+        };
+        MeshCore mesh(0);
+        unsigned retained = 0;
+        const auto sink = [&](crypto::ByteView) { ++retained; };
+        // Signature validation is exercised separately by the signed inclusion test.
+        constexpr std::array<uint8_t, 1> verifiedFixture{1};
+        const auto admit = [&](const NodeId& origin, auto reference, crypto::ByteView body) {
+            return mesh.RecordVerifiedLinkStateBody(origin, reference, body, verifiedFixture, sink);
+        };
+
+        const auto forward = makeBody(second, 35000);
+        const auto reverse = makeBody(first, 55000);
+        NS_TEST_ASSERT_MSG_EQ(admit(first, 100s, forward), true, "Forward LSA was rejected");
+
+        auto malformed = reverse;
+        malformed[16] = 4;
+        NS_TEST_EXPECT_MSG_EQ(admit(second, 102s, malformed),
+                              false,
+                              "An unknown position source was accepted");
+        malformed = reverse;
+        malformed[30] = 0;
+        NS_TEST_EXPECT_MSG_EQ(admit(second, 102s, malformed),
+                              false,
+                              "A reverse ETX below 1.0 was accepted");
+        NS_TEST_EXPECT_MSG_EQ(admit(second, 102s, crypto::ByteView(reverse).first(33)),
+                              false,
+                              "A truncated neighbor was accepted");
+        const auto assertNeighborOrder = [&](const auto& earlier, const auto& later) {
+            std::array<uint8_t, 48> twoClaims;
+            std::copy(earlier.begin(), earlier.end(), twoClaims.begin());
+            std::copy(later.begin() + 20, later.end(), twoClaims.begin() + 34);
+            twoClaims[19] = 2;
+            NS_TEST_EXPECT_MSG_EQ(admit(second, 102s, twoClaims),
+                                  false,
+                                  "Neighbor IDs must be strictly ascending");
+        };
+        assertNeighborOrder(reverse, reverse);
+        assertNeighborOrder(makeBody(NodeId{3}, 0), reverse);
+        NS_TEST_EXPECT_MSG_EQ(retained, 1U, "Malformed LSA reached the I2 evidence sink");
+        NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedLink(first, second, 102s),
+                              false,
+                              "An invalid reverse LSA admitted a link");
+
+        NS_TEST_ASSERT_MSG_EQ(admit(second, 102s, reverse), true, "Reverse LSA was rejected");
+        NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedLink(first, second, 107s - 1ns),
+                              true,
+                              "Fresh reciprocal LSA bodies did not admit a link");
+        NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedLink(first, second, 107s),
+                              false,
+                              "The reverse measurement confirmed a link at its expiry");
+        NS_TEST_EXPECT_MSG_EQ(admit(second, 110s, reverse),
+                              false,
+                              "Replaying the same LSA refreshed a measurement");
+
+        auto stale = makeBody(first, 60000);
+        stale[3] = 5; // The new sequence cannot make an already stale measurement fresh.
+        NS_TEST_ASSERT_MSG_EQ(admit(second, 110s, stale), true, "Stale LSA evidence was lost");
+        NS_TEST_EXPECT_MSG_EQ(retained, 3U, "The I2 receiver did not keep each accepted LSA once");
+        NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedLink(first, second, 110s),
+                              false,
+                              "A new LSA admitted an already stale measurement");
     }
 };
 
@@ -989,6 +1078,7 @@ class TulparComTestSuite : public TestSuite
         AddTestCase(new TulparInvalidLinkMeasurementTestCase, Duration::QUICK);
         AddTestCase(new TulparConfirmedLinkTestCase, Duration::QUICK);
         AddTestCase(new TulparOneSidedLinkEvidenceTestCase, Duration::QUICK);
+        AddTestCase(new TulparLinkStateBodyTestCase, Duration::QUICK);
         AddTestCase(new TulparConfirmedPathTestCase, Duration::QUICK);
         AddTestCase(new TulparHopRetryTimeoutTestCase, Duration::QUICK);
         AddTestCase(new TulparHopRetryAckTestCase, Duration::QUICK);

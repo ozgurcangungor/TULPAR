@@ -81,6 +81,23 @@ class MeshCore
                                  const LinkStateEvidenceSink& retainEvidence);
 
     /**
+     * Admit the canonical LSA body from a verified inclusion (encodings.md Section 4.7).
+     * The caller supplies the authenticated origin, the body from the same inclusion, and
+     * the time reference used for its reported measurement ages.
+     * @param origin Vehicle origin from the validated record header
+     * @param measurementReference Simulation time against which the ages were reported
+     * @param body Exact LSA body from the signed record
+     * @param signedInclusion Original verified record and proof of signing
+     * @param retainEvidence Write-only handoff to the I2 evidence receiver
+     * @return True when the evidence and graph claims were accepted
+     */
+    bool RecordVerifiedLinkStateBody(const LinkStateOrigin& origin,
+                                     LinkStateTime measurementReference,
+                                     std::span<const uint8_t> body,
+                                     std::span<const uint8_t> signedInclusion,
+                                     const LinkStateEvidenceSink& retainEvidence);
+
+    /**
      * Determine whether an undirected link is eligible for the Network Graph (RSD-NET-02b).
      * @param first One endpoint
      * @param second The other endpoint
