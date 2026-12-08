@@ -26,7 +26,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <span>
 #include <string>
 #include <vector>
 
@@ -749,7 +748,7 @@ class TulparHopAckReceptionTestCase : public TestCase
     {
         constexpr std::uint64_t message = 0x1020304050607080ULL;
         std::vector<std::vector<std::uint8_t>> emitted;
-        const auto send = [&emitted](std::span<const std::uint8_t> body) {
+        const SendSessionHopAck send = [&emitted](auto body) {
             emitted.emplace_back(body.begin(), body.end());
             return true;
         };
@@ -776,6 +775,13 @@ class TulparHopAckReceptionTestCase : public TestCase
         NS_TEST_EXPECT_MSG_EQ(second->acknowledged.count(), 1U, "ACK included other fragments");
         NS_TEST_EXPECT_MSG_EQ(second->acknowledged.test(254), true, "C2 ACK omitted the fragment");
 
+        const auto retry = AcknowledgeReceivedHopFragment(last, send);
+        NS_TEST_EXPECT_MSG_EQ(retry, true, "The retransmitted C2 fragment was not acknowledged");
+        NS_TEST_ASSERT_MSG_EQ(emitted.size(), 3U, "The retransmission must cause one more send");
+        NS_TEST_EXPECT_MSG_EQ((emitted[1] == emitted[2]),
+                              true,
+                              "The retransmission changed the acknowledged fragment");
+
         for (auto traffic : {HopAckTraffic::Telemetry,
                              HopAckTraffic::Hello,
                              HopAckTraffic::Digest,
@@ -790,7 +796,7 @@ class TulparHopAckReceptionTestCase : public TestCase
         const auto pastEnd =
             AcknowledgeReceivedHopFragment({HopAckTraffic::C2, message, 4, 4}, send);
         NS_TEST_EXPECT_MSG_EQ(pastEnd, false, "An out-of-range index sent an ACK");
-        NS_TEST_EXPECT_MSG_EQ(emitted.size(), 2U, "Ineligible frames reached the session sender");
+        NS_TEST_EXPECT_MSG_EQ(emitted.size(), 3U, "Ineligible frames reached the session sender");
 
         const auto noSession = AcknowledgeReceivedHopFragment(last, {});
         NS_TEST_EXPECT_MSG_EQ(noSession, false, "An ACK was sent without an active session");
