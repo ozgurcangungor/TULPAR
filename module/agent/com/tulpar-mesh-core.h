@@ -12,6 +12,7 @@
 #include <functional>
 #include <map>
 #include <span>
+#include <vector>
 
 namespace ns3::tulpar
 {
@@ -90,6 +91,18 @@ class MeshCore
     bool HasConfirmedLink(const LinkStateOrigin& first,
                           const LinkStateOrigin& second,
                           LinkStateTime now) const;
+
+    /**
+     * Find a shortest-hop connectivity witness in the fresh, reciprocal Network Graph.
+     * The I1 routing layer applies traffic-class, link-cost and transit-state policy.
+     * @param source Source certificate identifier
+     * @param destination Destination certificate identifier
+     * @param now Current simulation time
+     * @return Hops after the source, in order through the destination, or an empty path
+     */
+    [[nodiscard]] std::vector<LinkStateOrigin> FindConfirmedPath(const LinkStateOrigin& source,
+                                                                 const LinkStateOrigin& destination,
+                                                                 LinkStateTime now) const;
 
     /**
      * Check mesh reachability using only edges admitted to the Network Graph (RSD-NET-02b).

@@ -445,6 +445,14 @@ class TulparConfirmedPathTestCase : public TestCase
         NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedPath(destination, source, 9ns),
                               true,
                               "A confirmed path was available in only one direction");
+        const std::vector<MeshCore::LinkStateOrigin> forward{relay, destination};
+        const std::vector<MeshCore::LinkStateOrigin> reverse{relay, source};
+        NS_TEST_EXPECT_MSG_EQ((mesh.FindConfirmedPath(source, destination, 9ns) == forward),
+                              true,
+                              "Forward path omitted or reordered a hop");
+        NS_TEST_EXPECT_MSG_EQ((mesh.FindConfirmedPath(destination, source, 9ns) == reverse),
+                              true,
+                              "Reverse path omitted or reordered a hop");
         NS_TEST_EXPECT_MSG_EQ(mesh.HasConfirmedPath(source, destination, 10ns),
                               false,
                               "The path survived expiry of the final hop");

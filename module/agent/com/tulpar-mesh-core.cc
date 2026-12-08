@@ -5,8 +5,8 @@
  */
 #include "tulpar-mesh-core.h"
 
+#include <algorithm>
 #include <deque>
-#include <set>
 #include <utility>
 
 namespace ns3::tulpar
@@ -78,19 +78,19 @@ MeshCore::HasConfirmedLink(const LinkStateOrigin& first,
            HasFreshNeighbor(second, first, now);
 }
 
-bool
-MeshCore::HasConfirmedPath(const LinkStateOrigin& source,
-                           const LinkStateOrigin& destination,
-                           LinkStateTime now) const
+std::vector<MeshCore::LinkStateOrigin>
+MeshCore::FindConfirmedPath(const LinkStateOrigin& source,
+                            const LinkStateOrigin& destination,
+                            LinkStateTime now) const
 {
     if (source == destination || !m_linkState.contains(source) ||
         !m_linkState.contains(destination))
     {
-        return false;
+        return {};
     }
 
     std::deque<LinkStateOrigin> pending{source};
-    std::set<LinkStateOrigin> visited{source};
+    std::map<LinkStateOrigin, LinkStateOrigin> predecessor{{source, source}};
     while (!pending.empty())
     {
         const auto current = pending.front();
@@ -98,19 +98,33 @@ MeshCore::HasConfirmedPath(const LinkStateOrigin& source,
         for (const auto& claim : m_linkState.at(current).neighbors)
         {
             const auto& neighbor = claim.first;
-            if (visited.contains(neighbor) || !HasConfirmedLink(current, neighbor, now))
+            if (predecessor.contains(neighbor) || !HasConfirmedLink(current, neighbor, now))
             {
                 continue;
             }
+            predecessor.emplace(neighbor, current);
             if (neighbor == destination)
             {
-                return true;
+                std::vector<LinkStateOrigin> path;
+                for (auto hop = destination; hop != source; hop = predecessor.at(hop))
+                {
+                    path.push_back(hop);
+                }
+                std::ranges::reverse(path);
+                return path;
             }
-            visited.insert(neighbor);
             pending.push_back(neighbor);
         }
     }
-    return false;
+    return {};
+}
+
+bool
+MeshCore::HasConfirmedPath(const LinkStateOrigin& source,
+                           const LinkStateOrigin& destination,
+                           LinkStateTime now) const
+{
+    return !FindConfirmedPath(source, destination, now).empty();
 }
 
 bool

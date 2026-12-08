@@ -11,6 +11,9 @@
 #include "tulpar-tdp-ack.h"
 #include "tulpar-tdp-data-header.h"
 
+// Use the shared Network Graph in the delivery reconnection test.
+#include "tulpar-mesh-core.h"
+
 #include "ns3/simulator.h"
 #include "ns3/test.h"
 
@@ -865,6 +868,94 @@ class TulparHeldBundleSourceRouteExpiryTestCase : public TestCase
     }
 };
 
+/** Checks graph reconnection through the M-COM and M-DEL source-route boundary. */
+class TulparHeldBundleGraphReconnectionTestCase : public TestCase
+{
+  public:
+    /** Register the graph-driven delivery case. */
+    TulparHeldBundleGraphReconnectionTestCase()
+        : TestCase("RSD-NET-05b resume held delivery after a reciprocal graph reconnection")
+    {
+    }
+
+  private:
+    /** Supply validated advertisements and decode the resumed TDP header at the first hop. */
+    void DoRun() override
+    {
+        using namespace std::chrono_literals;
+        using State = DeliveryLifetime::State;
+        constexpr std::array roster{TdpNodeId{1}, TdpNodeId{2}, TdpNodeId{3}};
+        constexpr std::array expectedPath{roster[1], roster[2]};
+        constexpr std::array<std::uint8_t, 1> verifiedRecordFixture{1};
+        MeshCore mesh(0);
+        const auto advertise = [&](const TdpNodeId& origin,
+                                   MeshCore::LinkStateNeighbors neighbors) {
+            return mesh.RecordVerifiedLinkState(origin,
+                                                1,
+                                                std::move(neighbors),
+                                                verifiedRecordFixture,
+                                                [](auto) {});
+        };
+        NS_TEST_ASSERT_MSG_EQ(advertise(roster[0], {{roster[1], 20ms}}),
+                              true,
+                              "Source advertisement was rejected");
+        NS_TEST_ASSERT_MSG_EQ(advertise(roster[1], {{roster[0], 20ms}, {roster[2], 20ms}}),
+                              true,
+                              "Relay advertisement was rejected");
+
+        const TdpDataHeader message{
+            .source = roster[0],
+            .destination = roster[2],
+            .sequence = 8,
+            .kind = BundleKind::C2,
+            .lifetimeMs = 20,
+            .route = {},
+        };
+        QueuedBundle bundle{message.kind, 20ms, {11, 22}};
+        const auto original = bundle.bytes;
+        unsigned expired = 0;
+        unsigned submissions = 0;
+        DeliveryLifetime delivery(State::Queued, MilliSeconds(20), [&] { ++expired; });
+        const auto held = delivery.HoldBundleIfDestinationAbsent(false, std::move(bundle));
+        NS_TEST_ASSERT_MSG_EQ(held, true, "Disconnected bundle could not be held");
+        const DeliveryLifetime::SourceRouteSubmitter submit = [&](auto wire, const auto& item) {
+            ++submissions;
+            const auto decoded = DecodeTdpDataHeader(wire, roster, roster[0], roster[1]);
+            return delivery.GetState() == State::Queued && item.bytes == original && decoded &&
+                   std::ranges::equal(decoded->header.route, expectedPath);
+        };
+        const auto resume = [&] {
+            const auto now = MeshCore::LinkStateTime(Simulator::Now().GetNanoSeconds());
+            const auto route = mesh.FindConfirmedPath(message.source, message.destination, now);
+            return delivery.ResumeHeldBundleOnSourceRoute(message, route, roster, submit);
+        };
+        const auto disconnected = resume();
+        NS_TEST_EXPECT_MSG_EQ(disconnected, false, "One-sided graph claim released the bundle");
+        NS_TEST_EXPECT_MSG_EQ(submissions, 0U, "Submitted without a confirmed route");
+
+        Simulator::Schedule(MilliSeconds(5), [&] {
+            NS_TEST_ASSERT_MSG_EQ(advertise(roster[2], {{roster[1], 20ms}}),
+                                  true,
+                                  "Destination advertisement was rejected");
+            const auto reconnected = resume();
+            NS_TEST_ASSERT_MSG_EQ(reconnected, true, "Confirmed route did not resume the bundle");
+            NS_TEST_EXPECT_MSG_EQ(submissions, 1U, "Expected one source-routed handoff");
+            delivery.MarkDelivered();
+        });
+        Simulator::Run();
+        NS_TEST_EXPECT_MSG_EQ((delivery.GetState() == State::Delivered),
+                              true,
+                              "The resumed delivery did not reach Delivered");
+        NS_TEST_EXPECT_MSG_EQ(expired, 0U, "A completed delivery reported expiry");
+    }
+
+    /** Reset simulation state for subsequent cases. */
+    void DoTeardown() override
+    {
+        Simulator::Destroy();
+    }
+};
+
 /** Checks canonical TDP ACK bytes, session authentication, and counter allocation. */
 class TulparTdpAckRoundTripTestCase : public TestCase
 {
@@ -1375,6 +1466,7 @@ class TulparDelTestSuite : public TestSuite
         AddTestCase(new TulparExpiredBundleAdmissionTestCase, Duration::QUICK);
         AddTestCase(new TulparHeldBundleSourceRouteTestCase, Duration::QUICK);
         AddTestCase(new TulparHeldBundleSourceRouteExpiryTestCase, Duration::QUICK);
+        AddTestCase(new TulparHeldBundleGraphReconnectionTestCase, Duration::QUICK);
         AddTestCase(new TulparTdpAckRoundTripTestCase, Duration::QUICK);
         AddTestCase(new TulparInvalidTdpAckTestCase, Duration::QUICK);
         AddTestCase(new TulparCorruptedCopyFactTestCase, Duration::QUICK);
