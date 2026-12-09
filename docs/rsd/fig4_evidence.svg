@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="610" viewBox="0 0 1200 610" role="img" aria-label="Evidence processing, observation fusion and distributed security decisions">
+<title>Evidence processing, observation fusion and distributed security decisions</title>
+<defs><marker id="arrn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4a5a6a"/></marker><marker id="arrsn" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#4a5a6a"/></marker><marker id="teen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M9 0 L9 10" stroke="#4a5a6a" stroke-width="2.5"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#b42318"/></marker><marker id="arrsr" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#b42318"/></marker><marker id="teer" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M9 0 L9 10" stroke="#b42318" stroke-width="2.5"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2f6f3a"/></marker><marker id="arrsg" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#2f6f3a"/></marker><marker id="teeg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M9 0 L9 10" stroke="#2f6f3a" stroke-width="2.5"/></marker></defs>
+<rect width="100%" height="100%" fill="white"/>
+<text x="20" y="40" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="start" fill="#24313d">Signed records</text>
+<rect x="20" y="56" width="214" height="44" rx="8" ry="8" fill="white" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="127.0" y="75.405" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#24313d">Observation records</text>
+<text x="127.0" y="87.94500000000001" font-family="Helvetica, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#24313d">sensors (I4)</text>
+<path d="M 234 78 L 270 78" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<rect x="20" y="110" width="214" height="44" rx="8" ry="8" fill="white" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="127.0" y="129.405" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#24313d">LSAs, link-measurement facts</text>
+<text x="127.0" y="141.945" font-family="Helvetica, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#24313d">M-COM (I2)</text>
+<path d="M 234 132 L 270 132" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<rect x="20" y="164" width="214" height="44" rx="8" ry="8" fill="white" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="127.0" y="183.405" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#24313d">Receipts, corrupted-copy facts</text>
+<text x="127.0" y="195.945" font-family="Helvetica, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#24313d">M-DEL (I3)</text>
+<path d="M 234 186 L 270 186" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<rect x="20" y="218" width="214" height="44" rx="8" ry="8" fill="white" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="127.0" y="237.405" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#24313d">Task, bid, lease, support, contract</text>
+<text x="127.0" y="249.945" font-family="Helvetica, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#24313d">M-MIS (I5)</text>
+<path d="M 234 240 L 270 240" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<rect x="20" y="272" width="214" height="44" rx="8" ry="8" fill="white" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="127.0" y="291.40500000000003" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#24313d">Operator command records</text>
+<text x="127.0" y="303.94500000000005" font-family="Helvetica, Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#24313d">via a designated gateway</text>
+<path d="M 234 294 L 270 294" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<rect x="270" y="70" width="200" height="232" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="370.0" y="157.025" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#24313d">M-EVS Evidence Store</text>
+<text x="370.0" y="170.225" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="middle" fill="#24313d">signed record chains;</text>
+<text x="370.0" y="183.425" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="middle" fill="#24313d">one bundle per node and</text>
+<text x="370.0" y="196.625" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="middle" fill="#24313d">window, broadcast once;</text>
+<text x="370.0" y="209.82500000000002" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="middle" fill="#24313d">digest and pull repair;</text>
+<text x="370.0" y="223.025" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="middle" fill="#24313d">root classes and taint</text>
+<rect x="508" y="52" width="672" height="216" rx="12" ry="12" fill="#f8fafc" stroke="#7a8794" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="520" y="74" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="start" fill="#24313d">At every 5 s window close, every agent evaluates in the same fixed order</text>
+<rect x="520" y="90" width="153" height="166" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="596.5" y="145.82999999999998" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#24313d">1 Freeze</text>
+<text x="596.5" y="158.238" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">E(k): the evidence set at</text>
+<text x="596.5" y="170.646" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">the close of window k;</text>
+<text x="596.5" y="183.05399999999997" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">a late record re-runs the</text>
+<text x="596.5" y="195.462" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">evaluation from its</text>
+<text x="596.5" y="207.87" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">own window</text>
+<path d="M 673 173 L 685 173" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<rect x="685" y="90" width="153" height="166" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="761.5" y="145.82999999999998" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#24313d">2 Observation</text>
+<text x="761.5" y="158.238" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">M-OBS: fusion with the</text>
+<text x="761.5" y="170.646" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">channel states of window</text>
+<text x="761.5" y="183.05399999999997" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">k − 1; one clipped</text>
+<text x="761.5" y="195.462" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">contribution per root</text>
+<text x="761.5" y="207.87" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">class; status per contact</text>
+<path d="M 838 173 L 850 173" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<rect x="850" y="90" width="153" height="166" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="926.5" y="145.82999999999998" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#24313d">3 Security</text>
+<text x="926.5" y="158.238" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">M-SEC: layers K0–K4 and</text>
+<text x="926.5" y="170.646" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">metrics give strengths</text>
+<text x="926.5" y="183.05399999999997" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">G0–G3; target states of</text>
+<text x="926.5" y="195.462" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">vehicles and channels;</text>
+<text x="926.5" y="207.87" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">lightest sufficient response</text>
+<path d="M 1003 173 L 1015 173" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<rect x="1015" y="90" width="153" height="166" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="1091.5" y="145.82999999999998" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#24313d">4 Apply</text>
+<text x="1091.5" y="158.238" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">channel states act in the</text>
+<text x="1091.5" y="170.646" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">fusion of window k + 1;</text>
+<text x="1091.5" y="183.05399999999997" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">vehicle states at once:</text>
+<text x="1091.5" y="195.462" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">I9 → M-COM, I10 → M-CRY,</text>
+<text x="1091.5" y="207.87" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">I11 → M-MIS (never commands)</text>
+<path d="M 470 173 L 520 173" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<rect x="520" y="330" width="300" height="84" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="670.0" y="356.66700000000003" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#24313d">Observation status (derived, never a proof)</text>
+<text x="670.0" y="369.33900000000006" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">Reported · Corroborated · Confirmed · Contested</text>
+<text x="670.0" y="382.011" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">Refuted · Unknown · Retracted</text>
+<text x="670.0" y="394.68300000000005" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">no single class gives more than Reported</text>
+<path d="M 767 256 L 767 330" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<rect x="520" y="460" width="300" height="60" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="670.0" y="487.339" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#24313d">Verification Backlog (M-MIS)</text>
+<text x="670.0" y="500.011" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">uncertainty records (I18); local task or support request</text>
+<path d="M 670 414 L 670 460" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<path d="M 930 256 L 930 296 L 842 296 L 842 520" fill="none" stroke="#4a5a6a" stroke-width="1.2"/>
+<rect x="856" y="330" width="324" height="74" rx="8" ry="8" fill="#fde8e6" stroke="#b42318" stroke-width="1.2"/>
+<text x="1018.0" y="352.063" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#24313d">G3 proof → L4 Quarantined, at once</text>
+<text x="1018.0" y="364.471" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">equivocation, forbidden signed type, invalid revocation</text>
+<text x="1018.0" y="376.879" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">record or canonically malformed signed record;</text>
+<text x="1018.0" y="389.287" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">a revocation record excludes it from the next swarm key</text>
+<rect x="856" y="420" width="324" height="56" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="1018.0" y="445.471" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#24313d">G0–G2, weighed by independent roots</text>
+<text x="1018.0" y="457.879" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">at most a restriction (L1–L3), reversible through Probation</text>
+<rect x="856" y="492" width="324" height="56" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="1018.0" y="517.471" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#24313d">Content findings (K4)</text>
+<text x="1018.0" y="529.879" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="middle" fill="#24313d">act only on observations and sensor channels</text>
+<path d="M 842 367 L 856 367" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<path d="M 842 448 L 856 448" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<path d="M 842 520 L 856 520" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<text x="20" y="572.0" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="start" fill="#4a5a6a">Same evidence set, same states (MD8): each digest carries the hash of the evidence set and of the derived states. Delivery quality never enters the core (MD1).</text>
+<text x="20" y="585.0" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="start" fill="#4a5a6a">Security evaluation never commands motion (MD5); mission receives only needs and states.</text>
+</svg>
