@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="700" viewBox="0 0 1260 700" role="img" aria-label="Vehicle security, mission and connection state machines">
+<title>Vehicle security, mission and connection state machines</title>
+<defs><marker id="arrn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4a5a6a"/></marker><marker id="arrsn" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#4a5a6a"/></marker><marker id="teen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M9 0 L9 10" stroke="#4a5a6a" stroke-width="2.5"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#b42318"/></marker><marker id="arrsr" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#b42318"/></marker><marker id="teer" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M9 0 L9 10" stroke="#b42318" stroke-width="2.5"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2f6f3a"/></marker><marker id="arrsg" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#2f6f3a"/></marker><marker id="teeg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M9 0 L9 10" stroke="#2f6f3a" stroke-width="2.5"/></marker></defs>
+<rect width="100%" height="100%" fill="white"/>
+<rect x="14" y="14" width="410" height="672" rx="10" ry="10" fill="white" stroke="#c3cbd3" stroke-width="1.2"/>
+<text x="28" y="38" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="bold" text-anchor="start" fill="#24313d">(a) Vehicle security (owner: M-SEC)</text>
+<rect x="120" y="66" width="150" height="40" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="195.0" y="90.025" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#24313d">Trusted</text>
+<rect x="120" y="166" width="150" height="40" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="195.0" y="190.025" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#24313d">Watch</text>
+<rect x="120" y="266" width="150" height="40" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="195.0" y="290.025" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#24313d">Restricted(scope)</text>
+<rect x="120" y="366" width="150" height="40" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="195.0" y="390.025" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#24313d">Probation</text>
+<rect x="320" y="232" width="92" height="64" rx="8" ry="8" fill="#fde8e6" stroke="#b42318" stroke-width="1.2"/>
+<text x="366.0" y="261.09499999999997" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#24313d">Quarantined</text>
+<text x="366.0" y="274.955" font-family="Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#24313d">absorbing</text>
+<path d="M 170 106 L 170 166" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<circle cx="158" cy="136.0" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="158" y="139.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">1</text>
+<path d="M 220 166 L 220 106" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<circle cx="232" cy="136.0" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="232" y="139.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">2</text>
+<path d="M 170 206 L 170 266" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<circle cx="158" cy="236.0" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="158" y="239.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">3</text>
+<path d="M 220 266 L 220 206" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<circle cx="232" cy="236.0" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="232" y="239.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">4</text>
+<path d="M 170 306 L 170 366" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<circle cx="158" cy="336.0" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="158" y="339.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">5</text>
+<path d="M 220 366 L 220 306" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<circle cx="232" cy="336.0" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="232" y="339.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">6</text>
+<path d="M 120 386 L 92 386 L 92 86 L 120 86" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<circle cx="92" cy="236" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="92" y="239.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">7</text>
+<path d="M 270 86 L 296 86" fill="none" stroke="#b42318" stroke-width="1.2"/>
+<path d="M 270 186 L 296 186" fill="none" stroke="#b42318" stroke-width="1.2"/>
+<path d="M 270 286 L 296 286" fill="none" stroke="#b42318" stroke-width="1.2"/>
+<path d="M 270 386 L 296 386" fill="none" stroke="#b42318" stroke-width="1.2"/>
+<path d="M 296 86 L 296 386" fill="none" stroke="#b42318" stroke-width="1.2"/>
+<path d="M 296 264 L 320 264" fill="none" stroke="#b42318" stroke-width="1.2" marker-end="url(#arrr)"/>
+<circle cx="306" cy="236" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="306" y="239.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">8</text>
+<circle cx="36" cy="442.5" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="36" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">1</text>
+<text x="50" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">Weak-evidence score R ≥ θW = 15, or an active G1 candidate</text>
+<circle cx="36" cy="458.7" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="36" y="462.2" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">2</text>
+<text x="50" y="462.2" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">R &lt; θT = 5 for 6 windows and no active candidate</text>
+<circle cx="36" cy="474.9" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="36" y="478.4" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">3</text>
+<text x="50" y="478.4" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">G2 candidate for which the policy selects L3;</text>
+<text x="50" y="491.59999999999997" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">scoped permission removed, hop sessions renewed</text>
+<circle cx="36" cy="504.29999999999995" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="36" y="507.79999999999995" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">4</text>
+<text x="50" y="507.79999999999995" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">Basis withdrawn: at once, no penalty, not counted</text>
+<circle cx="36" cy="520.5" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="36" y="524.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">5</text>
+<text x="50" y="524.0" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">Candidate expired and T0·2^(n−1) served (T0 = 60 s,</text>
+<text x="50" y="537.2" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">n ≤ 2); a third restriction lasts for the mission</text>
+<circle cx="36" cy="549.9" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="36" y="553.4" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">6</text>
+<text x="50" y="553.4" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">New G2 candidate; n increases</text>
+<circle cx="36" cy="566.1" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="36" y="569.6" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">7</text>
+<text x="50" y="569.6" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">180 s without a G1-or-stronger candidate;</text>
+<text x="50" y="582.8000000000001" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">no role or contract for a 900 s cool-down</text>
+<circle cx="36" cy="595.5" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="36" y="599.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">8</text>
+<text x="50" y="599.0" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">G3 proof only, from any state: at once</text>
+<text x="28" y="627.2" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">At most one step up per window, except on a proof.</text>
+<text x="28" y="639.6800000000001" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">Probation holds no role or contract.</text>
+<rect x="432" y="14" width="420" height="672" rx="10" ry="10" fill="white" stroke="#c3cbd3" stroke-width="1.2"/>
+<text x="446" y="38" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="bold" text-anchor="start" fill="#24313d">(b) Mission (owner: M-MIS)</text>
+<rect x="577" y="196" width="130" height="40" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="642.0" y="220.025" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#24313d">Exploration</text>
+<rect x="577" y="76" width="130" height="40" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="642.0" y="100.025" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#24313d">Observation</text>
+<rect x="452" y="296" width="130" height="40" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="517.0" y="320.025" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#24313d">Repair</text>
+<rect x="702" y="296" width="130" height="40" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="767.0" y="320.025" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#24313d">Support</text>
+<rect x="452" y="76" width="110" height="40" rx="8" ry="8" fill="#fff7e0" stroke="#9a6b00" stroke-width="1.2"/>
+<text x="507.0" y="100.025" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#24313d">Safe mode</text>
+<rect x="574" y="381" width="136" height="46" rx="10" ry="10" fill="none" stroke="#4a5a6a" stroke-width="1.2"/>
+<rect x="577" y="384" width="130" height="40" rx="8" ry="8" fill="#fff7e0" stroke="#9a6b00" stroke-width="1.2"/>
+<text x="642.0" y="408.025" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#24313d">Return</text>
+<path d="M 622 196 L 622 116" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<path d="M 662 116 L 662 196" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<circle cx="642" cy="156" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="642" y="159.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">1</text>
+<path d="M 577 226 L 540 226 L 540 296" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<path d="M 560 296 L 560 244 L 577 244" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<circle cx="526" cy="262" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="526" y="265.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">2</text>
+<path d="M 707 226 L 767 226 L 767 296" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<path d="M 747 296 L 747 244 L 707 244" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<circle cx="781" cy="262" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="781" y="265.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">3</text>
+<path d="M 577 206 L 507 206 L 507 116" fill="none" stroke="#4a5a6a" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#arrn)" marker-start="url(#arrsn)"/>
+<circle cx="493" cy="160" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="493" y="163.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">4</text>
+<path d="M 517 336 L 517 404 L 577 404" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<path d="M 767 336 L 767 404 L 707 404" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<path d="M 642 236 L 642 384" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<circle cx="656" cy="352" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="656" y="355.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">5</text>
+<circle cx="454" cy="442.5" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="454" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">1</text>
+<text x="468" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">Target cell, contact or local verification task /</text>
+<text x="468" y="459.2" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">done, unobservable or timeout</text>
+<circle cx="454" cy="471.9" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="454" y="475.4" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">2</text>
+<text x="468" y="475.4" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">Committed repair lease and LSC acceptance / lease end,</text>
+<text x="468" y="488.59999999999997" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">requirement met, higher-value task, LSC rejection,</text>
+<text x="468" y="501.79999999999995" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">or own group's Safe mode</text>
+<circle cx="454" cy="514.5" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="454" y="518.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">3</text>
+<text x="468" y="518.0" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">Committed support contract, as a guest in the requesting</text>
+<text x="468" y="531.2" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">group's region / contract ends, cancel condition, result</text>
+<text x="468" y="544.4" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">delivered, or home group's Safe mode</text>
+<circle cx="454" cy="557.1" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="454" y="560.6" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">4</text>
+<text x="468" y="560.6" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">From any state: group mode Safe or a local hazard /</text>
+<text x="468" y="573.8000000000001" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">condition cleared</text>
+<circle cx="454" cy="586.5" r="8" fill="white" stroke="#4a5a6a" stroke-width="1"/>
+<text x="454" y="590.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" font-weight="bold" text-anchor="middle" fill="#24313d">5</text>
+<text x="468" y="590.0" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">From any state: mission end, energy reserve, Safe mode</text>
+<text x="468" y="603.2" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">longer than 5 min, a standing order, or an applied</text>
+<text x="468" y="616.4" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">operator ABORT; an applied ABORT is never undone</text>
+<text x="446" y="644.6" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">Every waypoint passes the LSC; a rejection returns the</text>
+<text x="446" y="657.08" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">machine to its previous state. A rally task, an LSC hold</text>
+<text x="446" y="669.5600000000001" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">or return and a HOLD command are not mission transitions.</text>
+<rect x="860" y="14" width="386" height="672" rx="10" ry="10" fill="white" stroke="#c3cbd3" stroke-width="1.2"/>
+<text x="874" y="38" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="bold" text-anchor="start" fill="#24313d">(c) Connection (owner: M-COM)</text>
+<rect x="978" y="76" width="150" height="40" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="1053.0" y="100.025" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#24313d">Connected</text>
+<rect x="978" y="196" width="150" height="40" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="1053.0" y="220.025" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#24313d">Intra-group</text>
+<rect x="978" y="316" width="150" height="40" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="1053.0" y="340.025" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#24313d">Alone</text>
+<path d="M 1035 116 L 1035 196" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)" marker-start="url(#arrsn)"/>
+<path d="M 1035 236 L 1035 316" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)" marker-start="url(#arrsn)"/>
+<path d="M 1128 96 L 1170 96 L 1170 336 L 1128 336" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)" marker-start="url(#arrsn)"/>
+<text x="876" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">Transitions follow the Network Graph directly.</text>
+<text x="876" y="458.48" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d"></text>
+<text x="876" y="470.96" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">Connected: a path to a vehicle of another group or</text>
+<text x="876" y="483.44" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">to the command ship</text>
+<text x="876" y="495.92" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">Intra-group: paths only within the own group,</text>
+<text x="876" y="508.4" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">guests included</text>
+<text x="876" y="520.88" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">Alone: no verified neighbour; no Network Graph</text>
+<text x="876" y="533.36" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">edge for 60 s</text>
+<text x="876" y="545.84" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d"></text>
+<text x="876" y="558.32" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">Alone never leads to Return by itself (MD4,</text>
+<text x="876" y="570.8" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">RSD-ORG-04); the vehicle continues its task.</text>
+<text x="876" y="583.28" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">Alone with the jamming indicator for 300 s gives</text>
+<text x="876" y="595.76" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#24313d">a rally task, not Return (RSD-JAM-02).</text>
+</svg>

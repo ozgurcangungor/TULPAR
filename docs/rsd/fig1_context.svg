@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="740" viewBox="0 0 1200 740" role="img" aria-label="System context and operational architecture in the reference configuration">
+<title>System context and operational architecture in the reference configuration</title>
+<defs><marker id="arrn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4a5a6a"/></marker><marker id="arrsn" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#4a5a6a"/></marker><marker id="teen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M9 0 L9 10" stroke="#4a5a6a" stroke-width="2.5"/></marker><marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#b42318"/></marker><marker id="arrsr" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#b42318"/></marker><marker id="teer" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M9 0 L9 10" stroke="#b42318" stroke-width="2.5"/></marker><marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2f6f3a"/></marker><marker id="arrsg" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#2f6f3a"/></marker><marker id="teeg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M9 0 L9 10" stroke="#2f6f3a" stroke-width="2.5"/></marker></defs>
+<rect width="100%" height="100%" fill="white"/>
+<rect x="40" y="24" width="300" height="84" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="190.0" y="51.016999999999996" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#24313d">Operators</text>
+<text x="190.0" y="63.68899999999999" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">signed commands from a closed set: ABORT,</text>
+<text x="190.0" y="76.36099999999999" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">HOLD, RESUME, PRIORITY, SUPPORT;</text>
+<text x="190.0" y="89.033" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">no command changes a security state</text>
+<rect x="430" y="20" width="340" height="100" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="600.0" y="55.016999999999996" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#24313d">Headquarters</text>
+<text x="600.0" y="67.689" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">before the mission: signs one provisioning package</text>
+<text x="600.0" y="80.36099999999999" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">(the root of trust); during the mission: GCS</text>
+<text x="600.0" y="93.033" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">application and primary console, no security authority</text>
+<rect x="860" y="24" width="300" height="84" rx="8" ry="8" fill="white" stroke="#4a5a6a" stroke-width="1.2" stroke-dasharray="6 4"/>
+<text x="1010.0" y="51.016999999999996" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#24313d">National SATCOM backhauls</text>
+<text x="1010.0" y="63.68899999999999" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">to the designated gateways only; untrusted</text>
+<text x="1010.0" y="76.36099999999999" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">transport, simulated as abstract profiles</text>
+<text x="1010.0" y="89.033" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">PT, P0 and P5</text>
+<path d="M 340 66 L 430 66" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<text x="385" y="60" font-family="Helvetica, Arial, sans-serif" font-size="9" text-anchor="middle" fill="#24313d">via GCS</text>
+<rect x="20" y="176" width="1160" height="390" rx="14" ry="14" fill="#fbfcfd" stroke="#24313d" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="34" y="553" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="start" fill="#24313d">System boundary: the agents of all vehicles and the command ship, and the mesh between them</text>
+<rect x="40" y="214" width="340" height="196" rx="10" ry="10" fill="white" stroke="#7a8794" stroke-width="1.2"/>
+<text x="54" y="238" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="start" fill="#24313d">Group A</text>
+<text x="54" y="254" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#4a5a6a">west and north-west of the island</text>
+<text x="54" y="290" font-family="Helvetica, Arial, sans-serif" font-size="10.2" text-anchor="start" fill="#24313d">UAV-1, UAV-2 (EO-X)</text>
+<text x="54" y="312" font-family="Helvetica, Arial, sans-serif" font-size="10.2" text-anchor="start" fill="#24313d">UAV-3, UAV-4 (IR-Y)</text>
+<text x="54" y="334" font-family="Helvetica, Arial, sans-serif" font-size="10.2" text-anchor="start" fill="#24313d">USV-1, USV-2 (radar-Z)</text>
+<text x="54" y="392" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="start" fill="#4a5a6a">three root classes: EO-X, IR-Y, radar-Z</text>
+<rect x="254" y="226" width="112" height="44" rx="8" ry="8" fill="#e8f0e4" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="310.0" y="245.735" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#24313d">USV-1</text>
+<text x="310.0" y="257.615" font-family="Helvetica, Arial, sans-serif" font-size="9" text-anchor="middle" fill="#24313d">designated gateway</text>
+<path d="M 540 120 L 310 226" fill="none" stroke="#4a5a6a" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#arrn)"/>
+<rect x="430" y="214" width="340" height="196" rx="10" ry="10" fill="white" stroke="#7a8794" stroke-width="1.2"/>
+<text x="444" y="238" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="start" fill="#24313d">Group B</text>
+<text x="444" y="254" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#4a5a6a">north and north-east</text>
+<text x="444" y="290" font-family="Helvetica, Arial, sans-serif" font-size="10.2" text-anchor="start" fill="#24313d">UAV-5, UAV-6 (EO-X)</text>
+<text x="444" y="312" font-family="Helvetica, Arial, sans-serif" font-size="10.2" text-anchor="start" fill="#24313d">UAV-7, UAV-8 (IR-Y)</text>
+<text x="444" y="334" font-family="Helvetica, Arial, sans-serif" font-size="10.2" text-anchor="start" fill="#24313d">USV-3, USV-4, USV-5 (radar-Z)</text>
+<text x="444" y="392" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="start" fill="#4a5a6a">three root classes: EO-X, IR-Y, radar-Z</text>
+<rect x="644" y="226" width="112" height="44" rx="8" ry="8" fill="#e8f0e4" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="700.0" y="245.735" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#24313d">USV-3</text>
+<text x="700.0" y="257.615" font-family="Helvetica, Arial, sans-serif" font-size="9" text-anchor="middle" fill="#24313d">designated gateway</text>
+<path d="M 600 120 L 700 226" fill="none" stroke="#4a5a6a" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#arrn)"/>
+<rect x="820" y="214" width="340" height="196" rx="10" ry="10" fill="white" stroke="#7a8794" stroke-width="1.2"/>
+<text x="834" y="238" font-family="Helvetica, Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="start" fill="#24313d">Group C</text>
+<text x="834" y="254" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="start" fill="#4a5a6a">the south channel</text>
+<text x="834" y="290" font-family="Helvetica, Arial, sans-serif" font-size="10.2" text-anchor="start" fill="#24313d">UAV-9, UAV-10 (EO-X)</text>
+<text x="834" y="312" font-family="Helvetica, Arial, sans-serif" font-size="10.2" text-anchor="start" fill="#24313d">UAV-11, UAV-12 (IR-Y)</text>
+<text x="834" y="334" font-family="Helvetica, Arial, sans-serif" font-size="10.2" text-anchor="start" fill="#24313d">USV-6, USV-7 (radar-Z)</text>
+<text x="834" y="392" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="start" fill="#4a5a6a">three root classes: EO-X, IR-Y, radar-Z</text>
+<rect x="1034" y="226" width="112" height="44" rx="8" ry="8" fill="#e8f0e4" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="1090.0" y="245.735" font-family="Helvetica, Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#24313d">USV-6</text>
+<text x="1090.0" y="257.615" font-family="Helvetica, Arial, sans-serif" font-size="9" text-anchor="middle" fill="#24313d">designated gateway</text>
+<path d="M 660 120 L 1090 226" fill="none" stroke="#4a5a6a" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#arrn)"/>
+<rect x="540.6" y="150.4" width="118.9" height="13.0" fill="white" stroke="none"/>
+<text x="600" y="160" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">backhauls (untrusted)</text>
+<path d="M 380 312 L 430 312" fill="none" stroke="#4a5a6a" stroke-width="1.2" stroke-dasharray="5 4"/>
+<path d="M 770 312 L 820 312" fill="none" stroke="#4a5a6a" stroke-width="1.2" stroke-dasharray="5 4"/>
+<rect x="40" y="438" width="340" height="98" rx="8" ry="8" fill="#eef2f7" stroke="#4a5a6a" stroke-width="1.2"/>
+<text x="210.0" y="471.84200000000004" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#24313d">Command ship (optional)</text>
+<text x="210.0" y="484.51400000000007" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">runs the same agent; belongs to no group;</text>
+<text x="210.0" y="497.18600000000004" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">carries no sensor counted in fusion;</text>
+<text x="210.0" y="509.85800000000006" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">may host a second operator console</text>
+<path d="M 210 410 L 210 438" fill="none" stroke="#4a5a6a" stroke-width="1.2" stroke-dasharray="5 4"/>
+<rect x="430" y="438" width="730" height="98" rx="10" ry="10" fill="white" stroke="#7a8794" stroke-width="1.2"/>
+<text x="446" y="462.0" font-family="Helvetica, Arial, sans-serif" font-size="10" font-weight="bold" text-anchor="start" fill="#24313d">Mesh and agents</text>
+<text x="446" y="475.0" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="start" fill="#24313d">802.11n ad hoc mesh; every frame is a MAC broadcast of an overlay over UDP.</text>
+<text x="446" y="488.0" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="start" fill="#24313d">Every node runs the same agent of eight modules (Fig. 3.1). Each group plans</text>
+<text x="446" y="501.0" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="start" fill="#24313d">its own work; a component keeps deciding when it is cut off.</text>
+<path d="M 470 120 L 470 176" fill="none" stroke="#2f6f3a" stroke-width="1.2" marker-end="url(#arrg)"/>
+<path d="M 500 176 L 500 120" fill="none" stroke="#2f6f3a" stroke-width="1.2" marker-end="url(#arrg)"/>
+<text x="300" y="146.0" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="start" fill="#2f6f3a">provisioning package (pre-mission)</text>
+<text x="508" y="146.0" font-family="Helvetica, Arial, sans-serif" font-size="9.4" text-anchor="start" fill="#2f6f3a">load receipts</text>
+<rect x="40" y="600" width="360" height="92" rx="8" ry="8" fill="#f4f1fa" stroke="#5b4b8a" stroke-width="1.2"/>
+<text x="220.0" y="630.842" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#24313d">Simulation harness (M-SIM)</text>
+<text x="220.0" y="643.514" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">scenario controller: channel, mobility, synthetic</text>
+<text x="220.0" y="656.186" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">sensor outputs, injected attacks and faults;</text>
+<text x="220.0" y="668.858" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">ground-truth store and event log</text>
+<rect x="430" y="600" width="340" height="92" rx="8" ry="8" fill="#f4f1fa" stroke="#5b4b8a" stroke-width="1.2"/>
+<text x="600.0" y="630.842" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#24313d">SIMDIS viewer and bridge</text>
+<text x="600.0" y="643.514" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">displays computed events only and derives</text>
+<text x="600.0" y="656.186" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">no state; allow-listed requests go to the</text>
+<text x="600.0" y="668.858" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">scenario controller only</text>
+<rect x="800" y="600" width="360" height="92" rx="8" ry="8" fill="#f4f1fa" stroke="#5b4b8a" stroke-width="1.2"/>
+<text x="980.0" y="630.842" font-family="Helvetica, Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#24313d">Post-mission analysis scripts</text>
+<text x="980.0" y="643.514" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">read the event log after the run and cite</text>
+<text x="980.0" y="656.186" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">record identifiers; nothing they produce</text>
+<text x="980.0" y="668.858" font-family="Helvetica, Arial, sans-serif" font-size="9.6" text-anchor="middle" fill="#24313d">influences a mission decision</text>
+<path d="M 160 600 L 160 566" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<rect x="92.6" y="574.8" width="134.8" height="12.4" fill="white" stroke="none"/>
+<text x="160" y="584" font-family="Helvetica, Arial, sans-serif" font-size="9.2" text-anchor="middle" fill="#24313d">channel, sensors, attacks</text>
+<path d="M 320 600 L 320 570" fill="none" stroke="#b42318" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#teer)"/>
+<rect x="327.0" y="582.8" width="98.7" height="12.4" fill="white" stroke="none"/>
+<text x="330" y="592" font-family="Helvetica, Arial, sans-serif" font-size="9.2" text-anchor="start" fill="#b42318">ground truth (MD9)</text>
+<path d="M 600 566 L 600 600" fill="none" stroke="#4a5a6a" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#arrn)"/>
+<rect x="560.9" y="574.8" width="78.1" height="12.4" fill="white" stroke="none"/>
+<text x="600" y="584" font-family="Helvetica, Arial, sans-serif" font-size="9.2" text-anchor="middle" fill="#24313d">display events</text>
+<path d="M 430 646 L 400 646" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<path d="M 300 692 L 300 716 L 980 716 L 980 692" fill="none" stroke="#4a5a6a" stroke-width="1.2" marker-end="url(#arrn)"/>
+<rect x="635.2" y="710.8" width="129.6" height="12.4" fill="white" stroke="none"/>
+<text x="700" y="720" font-family="Helvetica, Arial, sans-serif" font-size="9.2" text-anchor="middle" fill="#24313d">event log, after the run</text>
+</svg>
