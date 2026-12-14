@@ -1,5 +1,5 @@
 {
-  "description": "Dependency rules of the TULPAR agent, checked by tools/check_static.py. Sources: docs/rsd/TULPAR_RSD.md, Section 2.1, Table 4.25 (internal interfaces) and Table 5.1 (MD1, MD5, MD9, MD14, MD19). Modules exchange data only through the interfaces of Table 4.25, which the agent root wires together; a module never includes another module's headers, except the services of M-CRY (I6). Botan (third_party) is built, linked and included only as botan_build describes (RSD-CRY-01e), and contains no generator that seeds itself (RSD-SIM-01c).",
+  "description": "Dependency rules of the TULPAR agent, checked by tools/check_static.py. Sources: docs/rsd/TULPAR_RSD.md, RSD-ARC-02, Table 4.25 (internal interfaces) and Table 5.2 (MD1, MD5, MD9, MD19). Modules exchange data only through the interfaces of Table 4.25, which the agent root wires together; a module never includes another module's headers, except the services of M-CRY (I6) and, for M-COM and M-DEL, SimNetworkAdapter (RSD-ARC-02a). Botan (third_party) is built, linked and included only as botan_build describes (RSD-KEY-01a), and contains no generator that seeds itself (RSD-KEY-07a).",
   "parts": {
     "common": "module/common",
     "cry": "module/agent/cry",
@@ -64,36 +64,36 @@
   },
   "harness_ns3_headers": ["ns3/tulpar-scenario.h", "ns3/tulpar-module.h"],
   "rule_ids": {
-    "harness": "MD9 / RSD-SIM-02a: agent code must not reach the simulation harness or the ground truth",
-    "lsc": "MD19: the LSC links no agent module and no record decoder",
-    "sec_motion": "MD5: security has only need and state interfaces to mission",
-    "module": "RSD Table 4.25: modules exchange data only through the agent root's wiring and M-CRY services",
-    "wall_clock": "RSD-SIM-01a: no wall-clock call is reachable from agent code",
-    "mesh_core": "RSD-NET-01a: the mesh core target has no transport dependencies",
-    "delivery_boundary": "RSD-NET-03a: M-DEL has no direct dependency on M-EVS or M-SEC",
-    "routing": "RSD-NET-01a: overlay frames go through UDP sockets and no ns-3 routing protocol is installed",
-    "crypto": "RSD-CRY-01e: Botan 3.13.0 is built from third_party and linked into the simulation only through the M-CRY crypto core, which alone includes it",
-    "crypto_rng": "RSD-SIM-01c: the vendored Botan contains no generator that seeds itself",
-    "bridge": "RSD-SIM-03c / RSD-SIM-03d: the bridge has no project dependencies",
-    "viewer": "RSD-SIM-03a: the viewer includes no agent or simulator interfaces",
-    "lsc_disable": "RSD-SAF-01b: other modules reach the LSC only through I14, I17 and I22 (RSD Table 4.25), so no interface from M-SEC or M-MIS can disable the LSC"
+    "harness": "MD9 / RSD-ARC-02d: agent code must not reach the simulation harness or the ground truth",
+    "lsc": "MD19 / RSD-ARC-02c: the LSC links no agent module and no record decoder",
+    "sec_motion": "MD5 / RSD-ARC-06c: security reaches mission only through the permission view (I11) and never reaches M-LSC",
+    "module": "RSD-ARC-02a, RSD-ARC-02b and Table 4.25: modules exchange data only through the agent root's wiring and M-CRY services",
+    "wall_clock": "RSD-ARC-03b: no wall-clock call is reachable from agent code",
+    "mesh_core": "RSD-COM-01d: the mesh core target has no transport dependencies; the target is v1.1 code that RSD v2.0 withdraws",
+    "delivery_boundary": "MD1 and Table 4.25: M-DEL has no direct dependency on M-EVS or M-SEC",
+    "routing": "RSD-COM-01a and RSD-COM-01d: routing is the ns-3 OLSR model installed by M-SIM; agent code installs no routing protocol, adds no route and enables no forwarding",
+    "crypto": "RSD-KEY-01a and RSD-KEY-01c: Botan 3.13.0 is built from third_party and linked into the simulation only through the M-CRY crypto core, which alone includes it",
+    "crypto_rng": "RSD-KEY-07a: the vendored Botan contains no generator that seeds itself",
+    "bridge": "RSD-VIS-01b: the v1.1 bridge has no project dependencies; RSD v2.0 has no live bridge",
+    "viewer": "RSD-ARC-01d and RSD-VIS-08: the viewer includes no agent or simulator interfaces",
+    "lsc_disable": "RSD-LSC-03 and MD19: other modules reach the LSC only through I14 and I17 (RSD Table 4.25), so no interface from M-SEC or M-MIS can disable the LSC"
   },
   "bridge": {
-    "description": "RSD-SIM-03c and RSD-SIM-03d: the bridge message schema carries display events and allow-listed test requests only, and has no reference to agent classes. Every bridge source includes only standard-library headers: an angle-bracket include without a path that names no project header.",
+    "description": "RSD-VIS-01b (the v1.1 bridge, kept until it is removed): the bridge message schema carries display events and allow-listed test requests only, and has no reference to agent classes. Every bridge source includes only standard-library headers: an angle-bracket include without a path that names no project header.",
     "dir": "module/examples/simdis-i01/bridge"
   },
   "viewer": {
-    "description": "RSD-SIM-03a: the viewer derives no state from simulation interfaces. A viewer source outside the bridge includes no ns-3 header, no project header and no file under project_root outside its own tree.",
+    "description": "RSD-ARC-01d and RSD-VIS-08b: the viewer derives no state from simulation interfaces. A viewer source outside the bridge includes no ns-3 header, no project header and no file under project_root outside its own tree.",
     "dir": "module/examples/simdis-i01",
     "exclude_dirs": ["module/examples/simdis-i01/bridge"],
     "project_root": "module",
     "forbidden_path_parts": ["ns3"]
   },
   "lsc_reach": {
-    "description": "RSD-SAF-01b and RSD Table 4.25. The interfaces that touch M-LSC are I14 (M-MIS -> M-LSC, waypoint), I17 (M-LSC -> M-MIS, local reply) and I22 (M-MIS -> M-LSC, heartbeat). Only the agent root holds the LSC. The root calls on the LSC only the members listed under these interfaces and under code_members, and starts and stops it only together with every other module, through module_list inside lifecycle_functions. A name is added only for a member that implements I14, I17 or I22 of RSD Table 4.25, once that interface type exists (TULPAR-488), with the approval of the owner of this file.",
+    "description": "RSD-LSC-03 and RSD Table 4.25. The interfaces that touch M-LSC are I14 (M-MIS -> M-LSC, execution request) and I17 (M-LSC -> M-MIS, reply); I22 is retired. Only the agent root holds the LSC. The root calls on the LSC only the members listed under these interfaces and under code_members, and starts and stops it only together with every other module, through module_list inside lifecycle_functions. A name is added only for a member that implements I14 or I17 of RSD Table 4.25, once that interface type exists (TULPAR-488), with the approval of the owner of this file.",
     "class": "LscModule",
     "holder_parts": ["root", "lsc"],
-    "interfaces": {"I14": [], "I17": [], "I22": []},
+    "interfaces": {"I14": [], "I17": []},
     "code_members": ["Code"],
     "lifecycle_members": ["Start", "Stop"],
     "lifecycle_functions": ["StartApplication", "StopApplication", "DoDispose"],
@@ -126,10 +126,16 @@
     "\\bget_high_resolution_clock\\b",
     "\\bget_cpu_cycle_counter\\b"
   ],
+  "routing_harness": {
+    "description": "RSD-COM-01a: M-SIM installs the ns-3 OLSR model. In the harness directory only, a match of a routing pattern is allowed when it also matches one of these patterns; agent code may use none of them (RSD-COM-01d).",
+    "dir": "module/sim",
+    "allowed": ["\\bOlsrHelper\\b", "\\bIpv4ListRoutingHelper\\b", "\"IpForward\"\\s*,\\s*BooleanValue\\s*\\(\\s*true"]
+  },
   "routing_patterns": [
     "\\bIpv4GlobalRoutingHelper\\b",
     "\\bIpv4ListRoutingHelper\\b",
-    "\\b(Olsr|Aodv|Dsdv|Dsr|Nix\\w*)Helper\\b",
+    "\\bOlsrHelper\\b",
+    "\\b(Aodv|Dsdv|Dsr|Nix\\w*)Helper\\b",
     "\\b(Populate|Recompute)RoutingTables\\s*\\(",
     "\\bAdd(HostRouteTo|NetworkRouteTo|MulticastRoute)\\s*\\(",
     "\\bSetDefaultRoute\\s*\\(",
