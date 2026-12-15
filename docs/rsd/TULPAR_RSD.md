@@ -1638,7 +1638,7 @@ M-SIM owns the scenario, the scheduling of inputs, the network and mobility mode
 | RSD-EXP-16e | The digest of a file shall be the SHA-384 digest of its exact bytes. | **T.** Unit test of the digest function. |
 | RSD-EXP-16f | A run whose outputs are incomplete shall not receive a completion mark. | **T.** Covered by RSD-EXP-12d. |
 | RSD-EXP-17 | @G Ground-truth isolation (a–b). |  |
-| RSD-EXP-17a | The ground-truth store and the oracle shall be readable only by M-SIM and by the evaluator. | **S.** Include scan and link graph (invariant MD9). |
+| RSD-EXP-17a | The ground-truth store shall be readable only by M-SIM and by the evaluator, and the oracle only by the evaluator. | **S.** Include scan and link graph: no target other than the evaluator opens oracle.json (invariant MD9). |
 | RSD-EXP-17b | The evaluator shall have no write path to agent state or agent inputs. | **S.** The evaluator reads files only. |
 | RSD-EXP-18 | @G Policy file and model constants (a–c). |  |
 | RSD-EXP-18a | Policy values shall be loaded at run time from policy.json rather than compiled into agent code. | **S, T.** The static checker finds no policy constant in agent code; a changed policy value changes the loaded value. |
