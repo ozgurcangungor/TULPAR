@@ -4,19 +4,20 @@
 """Static checks of the TULPAR agent code (gate G0 and every pull request).
 
 Checks, with the requirement each one serves:
-  harness     MD9 / RSD-SIM-02a  no agent file includes a harness or ground-truth header
-  module      RSD Table 4.25     a module includes only its own, common and M-CRY headers
-  delivery_boundary RSD-NET-03a no direct M-DEL dependency on M-EVS or M-SEC
-  lsc         MD19               the LSC includes and links no other agent module
-  wall_clock  RSD-SIM-01a        no wall-clock or unseeded random call in agent code
+  harness     MD9 / RSD-ARC-02d  no agent file includes a harness or ground-truth header
+  module      RSD-ARC-02a        a module includes only its own, common and M-CRY headers
+  delivery_boundary MD1          no direct M-DEL dependency on M-EVS or M-SEC
+  lsc         MD19 / RSD-ARC-02c the LSC includes and links no other agent module
+  wall_clock  RSD-ARC-03b        no wall-clock or unseeded random call in agent code
   cmake       all of the above   the static targets link only what the rules allow
-  routing     RSD-NET-01a        no ns-3 routing protocol is installed: every InternetStackHelper gets static
-                                 routing with no route added, and no routing helper or route call appears
-  crypto      RSD-CRY-01e        Botan 3.13.0 is built from third_party and linked into the simulation only
+  routing     RSD-COM-01a/01d    every InternetStackHelper gets an explicit routing helper; only M-SIM may
+                                 install the ns-3 OLSR model and enable forwarding; no other routing helper
+                                 or route call appears, and agent code uses none of them
+  crypto      RSD-KEY-01a        Botan 3.13.0 is built from third_party and linked into the simulation only
                                  through the M-CRY crypto core, the only code that includes it
-  crypto_rng  RSD-SIM-01c        the vendored Botan has no generator that seeds itself
-  viewer      RSD-SIM-03a        the viewer includes project code only from its own display tree
-  lsc_disable RSD-SAF-01b        other modules reach the LSC only through I14, I17 and I22 (RSD Table 4.25):
+  crypto_rng  RSD-KEY-07a        the vendored Botan has no generator that seeds itself
+  viewer      RSD-ARC-01d        the viewer includes project code only from its own display tree
+  lsc_disable RSD-LSC-03         other modules reach the LSC only through I14 and I17 (RSD Table 4.25):
                                  only the root holds the LSC; it calls only the LSC members listed for these
                                  interfaces and stops the LSC only with the whole agent; no other module
                                  holds a module handle or stops the simulation
@@ -287,34 +288,39 @@ class Checker:
 
 
     def check_routing(self):
-        """RSD-NET-01a: routing between nodes belongs to the overlay; IPv4 keeps only local delivery."""
+        """RSD-COM-01a and RSD-COM-01d: M-SIM installs OLSR; agent code installs no routing of its own."""
         base = self.root / 'module'
+        harness = self.rules['routing_harness']
+        harness_dir = self.root / harness['dir']
         for path in sorted(base.rglob('*')):
             if path.suffix not in SOURCE_SUFFIXES:
                 continue
             rel = path.relative_to(self.root)
             code = strip_comments(path.read_text(encoding='utf-8', errors='replace'))
+            in_harness = harness_dir in path.parents
             for pattern in self.rules['routing_patterns']:
                 for m in re.finditer(pattern, code):
+                    if in_harness and any(re.match(a, code[m.start():]) for a in harness['allowed']):
+                        continue
                     self.fail('routing', f'{rel}:{code.count(chr(10), 0, m.start()) + 1}', f'matches {pattern!r}')
             for m in re.finditer(r'\bInternetStackHelper\s+(\w+)\s*;', code):
                 var, line = m.group(1), code.count('\n', 0, m.start()) + 1
                 install = re.search(r'\b' + var + r'\s*\.\s*Install\s*\(', code[m.end():])
-                static = re.search(r'\b' + var + r'\s*\.\s*SetRoutingHelper\s*\(\s*Ipv4StaticRoutingHelper\s*\(',
+                static = re.search(r'\b' + var + r'\s*\.\s*SetRoutingHelper\s*\(',
                                    code[m.end():])
                 if install and not (static and static.start() < install.start()):
                     self.fail('routing', f'{rel}:{line}',
-                              f'{var} is installed without SetRoutingHelper(Ipv4StaticRoutingHelper()) first')
+                              f'{var} is installed without an explicit SetRoutingHelper first')
 
     def check_lsc_disable(self):
-        """RSD-SAF-01b: other modules reach the LSC only through I14, I17 and I22 (RSD Table 4.25).
+        """RSD-LSC-03: other modules reach the LSC only through I14 and I17 (RSD Table 4.25).
 
         Rules in tools/deps_rules.json, section lsc_reach:
-          1. The LSC class declares in its public section only the members listed under I14, I17
-             and I22, code_members and lifecycle_members.
+          1. The LSC class declares in its public section only the members listed under I14 and I17,
+             code_members and lifecycle_members.
           2. Only holder_parts (the agent root and the LSC itself) name the LSC class.
           3. In the root, a handle to the LSC is used only to call the members listed under I14,
-             I17, I22 and code_members, to be captured by a lambda, to give a raw LSC pointer, or
+             I17 and code_members, to be captured by a lambda, to give a raw LSC pointer, or
              to be moved into module_list.
           4. In the root, module_list is used only inside lifecycle_functions, outside every lambda,
              and only to add, iterate and clear the modules; a stop call appears only inside
@@ -336,7 +342,7 @@ class Checker:
 
         def fail(path, code, pos, message):
             self.fail('lsc_disable', f'{path.relative_to(self.root)}:{code.count(chr(10), 0, pos) + 1}',
-                      f'RSD-SAF-01b: {message}')
+                      f'RSD-LSC-03: {message}')
 
         # 1. Public members of the LSC class.
         for path, code in sources('lsc'):
@@ -357,7 +363,7 @@ class Checker:
                             if prefix.endswith(('::', '.', '->', '=', 'using', 'operator')):
                                 continue
                             fail(path, code, seg_start + d.start(),
-                                 f'the LSC offers {name}(), which is not listed under I14, I17 or I22')
+                                 f'the LSC offers {name}(), which is not listed under I14 or I17')
                     access, seg_start = next_access, cut_end
 
         # 2. Only the holders name the LSC class.
@@ -414,7 +420,7 @@ class Checker:
                             continue
                         if call.group(1) not in callable_members:
                             fail(path, code, m.start(), f'the root calls {h}->{call.group(1)}(), which is not '
-                                 'listed under I14, I17 or I22')
+                                 'listed under I14 or I17')
                         continue
                     if re.search(r'\b' + cls + r'\b\s*>?\s*[*&]*\s*(?:const\s*)?[*&]*$', before) or \
                             re.search(r'\b(?:auto|const\s+auto)\s*[*&]*$', before):

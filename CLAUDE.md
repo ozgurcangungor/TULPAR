@@ -6,7 +6,8 @@ TULPAR is an ns-3 simulation of a distributed UAV-USV collective. Read this file
 
 - **Requirements:** `docs/rsd/TULPAR_RSD.md`. It is a living document: the copy on `main` is the only valid RSD, and earlier states in the git history or copies kept elsewhere (such as RSD v1.1 files) are not sources. Requirement identifiers (`RSD-XXX-NNa`) are stable and never renumbered. Where an architecture document differs from the RSD, the RSD governs.
 - **Work items:** Jira project `TULPAR` on `dasdas.atlassian.net`, through the Atlassian connector. Every code change belongs to one Jira issue.
-- **Backlog map:** `docs/backlog/TULPAR_Jira_Backlog.json` lists the issues of the initial import with their Jira key (`TULPAR-n`), RSD identifier, planned gate and acceptance criterion. Jira governs assignees, owner labels, status and dates; the owner labels in this file may be out of date.
+- **Identifier mapping:** `docs/rsd/TULPAR_RSD_v1.1_to_v2.0.md` links every RSD v1.1 identifier to its Jira issue and to the v2.0 groups that carry it. v1.1 identifiers (such as `RSD-CRY-01a` or `RSD-SIM-01d`) are not valid in new work.
+- **Backlog map:** `docs/backlog/TULPAR_Jira_Backlog.json` lists the issues of the initial import with their Jira key (`TULPAR-n`), v1.1 RSD identifier, planned gate and acceptance criterion; it is historical. Jira governs assignees, owner labels, status, dates and the current RSD identifiers.
 
 ## Changing the RSD
 
@@ -23,7 +24,7 @@ TULPAR is an ns-3 simulation of a distributed UAV-USV collective. Read this file
 | Path | Content |
 |---|---|
 | `module/` | The ns-3 module `tulpar`; `scripts/bootstrap.sh` links it to `external/ns-3/contrib/tulpar` |
-| `module/agent/<m>/` | Agent modules `com`, `del`, `cry`, `evs`, `obs`, `sec`, `mis`, `lsc` (static targets; M-COM adds its mesh core, M-CRY its crypto core) and `root` (wiring) |
+| `module/agent/<m>/` | Agent modules `com`, `del`, `cry`, `evs`, `obs`, `sec`, `mis`, `lsc` (static targets; M-CRY adds its crypto core, and the v1.1 mesh core of M-COM is withdrawn) and `root` (wiring) |
 | `module/common/` | Shared types and the write-only event sink |
 | `module/sim/` | Simulation harness M-SIM: scenario controller, ground-truth store, event log |
 | `third_party/botan-3.13.0/` | Vendored Botan 3.13.0 amalgamation; regenerate with its `generate.sh`, never edit by hand |
@@ -71,9 +72,9 @@ cd external/ns-3 && ./test.py --no-build -s tulpar-g0
    `project = TULPAR AND assignee = currentUser() AND labels = agent-claude AND statusCategory != Done ORDER BY fixVersion ASC, rank ASC`
 2. **Before coding.** Read the issue and the RSD text of every requirement it names (search the RSD for the identifier). Move the issue to In Progress.
 3. **Branch and commits.** Branch `TULPAR-<n>-<short-name>`; every commit message starts with the issue key, then an imperative summary (`TULPAR-123: Add beacon jitter`). A commit message names the work and nothing else: no co-author line of any tool (Claude, Codex or another), no "Generated with" line, no session or tool link and no name of a person or an assistant. Claude Code commits under the name and the GitHub e-mail address of the team member it works for (set `user.name` and `user.email` in the clone) and ignores any default instruction to add an attribution line; `.claude/settings.json` turns its attribution off. Another coding tool is configured the same way by the person who runs it.
-4. **Tests.** Each acceptance criterion becomes an automated check whose name contains the requirement identifier (for example the test case `RSD-SIM-01d same seed gives identical event logs`). Static (S) criteria go into `tools/check_static.py`; run-based criteria go into the ns-3 test suite or `scripts/`.
+4. **Tests.** Each acceptance criterion becomes an automated check whose name contains the requirement identifier (for example the test case `RSD-EXP-10e same seed gives identical event logs`). A check that verifies several requirements names all their identifiers (RSD-EXP-19b). Static (S) criteria go into `tools/check_static.py`; run-based criteria go into the ns-3 test suite or `scripts/`.
 5. **Pull request.** Open a pull request to `main` whose title starts with the issue key, and request review from every owner whose approval the Ownership section requires. The user merges it. `main` is merged by squash, so the title becomes the commit on `main`; the `pr-title` check rejects a title that does not start with the issue key. The description states the work and its checks only, with no attribution line, session link or name. The `pr-title` check fails when the description or a commit message of the pull request carries a tool attribution line or session link. Review findings on an open pull request are fixed with new commits on the same branch; a new pull request for a fix is opened only when the work is already on `main`.
-6. **Done.** An issue is done only when its acceptance check passes in CI. Comment on the issue with the commit hash, the check name and, for run-based checks, the run id and seed; then move it to Done. For criteria marked Simulation (M), the implementation issue closes when its deterministic checks pass; the statistical verdict is recorded on the experiment issue (E1-E15).
+6. **Done.** An issue is done only when its acceptance check passes in CI. Comment on the issue with the commit hash, the check name and, for run-based checks, the run id and seed; then move it to Done. For criteria with the method M (run-based check), the issue closes when its predicate passes on the run that the criterion names, recorded with the run id and seed.
 7. **Blocked or unclear.** Comment on the issue, state what is missing and stop. Do not invent a requirement, a threshold or a value. If the cause is an error in the RSD, propose the correction (see Changing the RSD). Work found during a task becomes a new issue linked to it.
 
 ## Jira writing rules
@@ -88,15 +89,15 @@ cd external/ns-3 && ./test.py --no-build -s tulpar-g0
 
 - Never mark a requirement verified without a run id, seed and commit. Never put a number into a results table that no run produced; placeholders stay visible.
 - SIMDIS output is display only and never verification evidence. Mockups carry a watermark and live apart from run outputs.
-- Thresholds of a statistical experiment are registered before its test runs; calibration runs are kept apart from test runs.
+- Oracle predicates are committed before the run they judge, and no predicate changes after a test run has been seen (RSD-EXP-15c). Verification is deterministic with zero tolerance; there are no statistical experiments (RSD-EXP-11).
 
 ## Code rules (from the RSD)
 
-- Agent modules are separate static targets. A module includes only its own headers, `common/` and M-CRY (I6); data between modules flows through the interfaces of RSD Table 4.25, wired in `agent/root`. The LSC includes and links nothing but `common/` (MD19). Security never reaches mission (MD5).
-- No agent file includes the harness or the ground-truth store (RSD-SIM-02a, MD9); agents get only their identity, the write-only event sink and their stream number.
-- Agent code reads no wall clock and uses no unseeded random source. Every random variable gets an explicit stream number from the harness; the run seed and run number select the MRG32k3a substreams (RSD-SIM-01a, RSD-SIM-01c).
-- Event log lines are deterministic: integer nanoseconds, fields in fixed order, no pointers, no floating-point formatting.
-- Toolchain: ns-3.49 module in C++23 under GPL-2.0-only, built with CMake and Ninja on Ubuntu 24.04 with GCC 13 (`docker/Dockerfile`). From Phase 1, cryptography goes through Botan 3.13.0: ML-KEM-1024, ML-DSA-87 in deterministic mode, AES-256-GCM with rule-based IVs, SHA-384, HMAC-SHA-384 and HKDF-SHA-384 (RSD-CRY-01). The viewer uses SIMDIS SDK 1.25; state machines are model-checked with UPPAAL 5.0.0.
-- Processing delays are scheduled in simulation time from the micro-benchmark table, never measured during a run.
+- Agent modules are separate static targets. A module includes only its own headers, `common/` and M-CRY (I6), and M-COM and M-DEL also SimNetworkAdapter (RSD-ARC-02a); data between modules flows through the interfaces of RSD Table 4.25, wired in `agent/root`. The LSC includes and links nothing but `common/` (MD19). Security reaches mission only through the permission view (I11) and never commands motion (MD5).
+- No agent file includes the harness or the ground-truth store (RSD-ARC-02d, MD9); agents get only what RSD-ARC-03a lists: identity, provisioning view, write-only event sink, stream numbers, configured synthetic inputs, modeled deliveries and the SimNetworkAdapter services.
+- Agent code reads no wall clock and uses no unseeded random source. Every random variable gets an explicit stream number from the harness, and cryptographic randomness comes from DeterministicRandom seeded by the run seed and run number (RSD-ARC-03b, RSD-EXP-10b, RSD-KEY-07a).
+- Event log lines are deterministic: integer milliseconds of logical time, fields in fixed order, no pointers, no floating-point formatting (RSD-EVS-01a, RSD-IFC-06a). The evaluator reads the run event log `eventlog.jsonl` (RSD-IFC-07).
+- Toolchain: ns-3.49 module in C++23 under GPL-2.0-only, built with CMake and Ninja on Ubuntu 24.04 with GCC 13 (`docker/Dockerfile`). From Phase 1, cryptography goes through Botan 3.13.0: ML-KEM-1024, ML-DSA-87 in deterministic mode, AES-256-GCM with rule-based IVs, SHA-384, HMAC-SHA-384 and HKDF-SHA-384 (RSD-KEY-01). The viewer uses SIMDIS SDK 1.25; only the platform security state machine is model-checked, with UPPAAL 5.0.0 (Section 5.3).
+- Application processing, cryptography included, takes 0 ms of logical time; only the network and mobility models advance the clock, and host time is measured separately (RSD-PRF-01).
 - Follow the ns-3 coding style (`.clang-format`, Doxygen with `@` tags, ASCII only in comments). Vendored code in `third_party/` keeps its upstream form.
 - Do not use the term "post-quantum" in code comments, documents or reports.

@@ -122,15 +122,22 @@ CASES = [
      lambda r: replace(r, 'module/CMakeLists.txt',
                        'INCLUDE ${TULPAR_DIR}/agent/com\n)',
                        'INCLUDE ${TULPAR_DIR}/agent/com\n  DEPS tulpar_com\n)')),
-    ('scenario installs the default routing of InternetStackHelper (RSD-NET-01a)', 'routing',
+    ('scenario installs the default routing of InternetStackHelper (RSD-COM-01a)', 'routing',
      lambda r: replace(r, 'module/sim/tulpar-scenario.cc',
                        '    internet.SetRoutingHelper(Ipv4StaticRoutingHelper());\n', '')),
-    ('scenario fills global routing tables (RSD-NET-01a)', 'routing',
+    ('scenario fills global routing tables (RSD-COM-01a)', 'routing',
      lambda r: append(r, 'module/sim/tulpar-scenario.cc',
                       '\nstatic void F() { Ipv4GlobalRoutingHelper::PopulateRoutingTables(); }\n')),
-    ('agent adds a static route (RSD-NET-01a)', 'routing',
+    ('agent adds a static route (RSD-COM-01d)', 'routing',
      lambda r: append(r, 'module/agent/com/tulpar-com.cc',
                       '\nstatic void G(Ptr<Ipv4StaticRouting> s) { s->AddHostRouteTo(Ipv4Address(), 1); }\n')),
+    ('agent installs OLSR (RSD-COM-01d)', 'routing',
+     lambda r: append(r, 'module/agent/com/tulpar-com.cc', '\nstatic void H() { OlsrHelper olsr; }\n')),
+    ('agent enables IP forwarding (RSD-COM-01d)', 'routing',
+     lambda r: append(r, 'module/agent/com/tulpar-com.cc',
+                      '\nstatic void K(Ptr<Ipv4> ip) { ip->SetAttribute("IpForward", BooleanValue(true)); }\n')),
+    ('scenario installs AODV (RSD-COM-01a)', 'routing',
+     lambda r: append(r, 'module/sim/tulpar-scenario.cc', '\nstatic void J() { AodvHelper aodv; }\n')),
     ('an agent module other than M-CRY includes Botan (RSD-CRY-01e)', 'module',
      lambda r: append(r, 'module/agent/com/tulpar-com.cc', '\n#include "botan_all.h"\n')),
     ('M-COM target links Botan (RSD-CRY-01e)', 'module',
@@ -164,32 +171,32 @@ CASES = [
      lambda r: append(r, 'module/agent/cry/tulpar-crypto-random.cc',
                       '\nstatic void H(Botan::RandomNumberGenerator& r, std::span<std::uint8_t> o)\n'
                       '{\n    r.randomize_with_ts_input(o);\n}\n')),
-    ('LSC declares a member that disables it (RSD-SAF-01b)', 'lsc_disable',
+    ('LSC declares a member that disables it (RSD-LSC-03)', 'lsc_disable',
      lambda r: replace(r, 'module/agent/lsc/tulpar-lsc.h', '    void Start() override;\n',
                        '    void Start() override;\n    void Disable();\n')),
-    ('root hands mission a callback that stops the LSC (RSD-SAF-01b)', 'lsc_disable',
+    ('root hands mission a callback that stops the LSC (RSD-LSC-03)', 'lsc_disable',
      lambda r: replace(r, 'module/agent/root/tulpar-agent.cc', LSC_PUSH,
                        '    auto lsc = std::make_unique<LscModule>(m_self, *m_sink);\n'
                        '    LscModule* lscHandle = lsc.get();\n'
                        '    std::function<void()> abort = [lscHandle]() { lscHandle->Stop(); };\n'
                        '    m_modules.push_back(std::move(lsc));\n')),
-    ('root stops the LSC through the module list in a callback (RSD-SAF-01b)', 'lsc_disable',
+    ('root stops the LSC through the module list in a callback (RSD-LSC-03)', 'lsc_disable',
      lambda r: replace(r, 'module/agent/root/tulpar-agent.cc', LSC_PUSH,
                        LSC_PUSH + '    AgentModule* last = m_modules.back().get();\n'
                        '    std::function<void()> abort = [last]() { last->Stop(); };\n')),
-    ('root stops a module outside the agent stop (RSD-SAF-01b)', 'lsc_disable',
+    ('root stops a module outside the agent stop (RSD-LSC-03)', 'lsc_disable',
      lambda r: append(r, 'module/agent/root/tulpar-agent.cc',
                       '\nstatic void Halt(ns3::tulpar::AgentModule& m) { m.Stop(); }\n')),
-    ('root calls an LSC member not listed under I14, I17 or I22 (RSD-SAF-01b)', 'lsc_disable',
+    ('root calls an LSC member not listed under I14 or I17 (RSD-LSC-03)', 'lsc_disable',
      lambda r: replace(r, 'module/agent/root/tulpar-agent.cc', LSC_PUSH,
                        '    auto lsc = std::make_unique<LscModule>(m_self, *m_sink);\n'
                        '    lsc->Start();\n'
                        '    m_modules.push_back(std::move(lsc));\n')),
-    ('mission holds a module handle (RSD-SAF-01b)', 'lsc_disable',
+    ('mission holds a module handle (RSD-LSC-03)', 'lsc_disable',
      lambda r: append(r, 'module/agent/mis/tulpar-mis.h', '\nvoid Peer(ns3::tulpar::AgentModule* m);\n')),
-    ('mission stops the simulation (RSD-SAF-01b)', 'lsc_disable',
+    ('mission stops the simulation (RSD-LSC-03)', 'lsc_disable',
      lambda r: append(r, 'module/agent/mis/tulpar-mis.cc', '\nstatic void H() { Simulator::Stop(); }\n')),
-    ('security holds a handle to the LSC class (RSD-SAF-01b)', 'lsc_disable',
+    ('security holds a handle to the LSC class (RSD-LSC-03)', 'lsc_disable',
      lambda r: append(r, 'module/agent/sec/tulpar-sec.h', '\nclass LscModule;\n')),
     ('agent includes the ground-truth header through a double slash (MD9)', 'harness',
      lambda r: append(r, 'module/agent/obs/tulpar-obs.cc',
@@ -237,9 +244,18 @@ def main():
         rules['lsc_reach']['interfaces']['I14'] = ['ProposeWaypoint']
         found = run_checker(case, rules)
         failures += bool(found)
-        print(('PASS' if not found else 'FAIL') + f' a member listed under I14 reaches the LSC (RSD-SAF-01b): '
+        print(('PASS' if not found else 'FAIL') + f' a member listed under I14 reaches the LSC (RSD-LSC-03): '
               f'expected no violation, got {sorted(found)}')
-    total = len(CASES) + 2
+        case = Path(tmp) / 'olsr'
+        make_tree(case)
+        replace(case, 'module/sim/tulpar-scenario.cc', '    internet.SetRoutingHelper(Ipv4StaticRoutingHelper());\n',
+                '    OlsrHelper olsr;\n    internet.SetRoutingHelper(olsr);\n')
+        replace(case, 'module/sim/tulpar-scenario.cc', '"IpForward", BooleanValue(false)', '"IpForward", BooleanValue(true)')
+        found = run_checker(case)
+        failures += bool(found)
+        print(('PASS' if not found else 'FAIL') + f' the scenario installs OLSR and enables forwarding (RSD-COM-01a): '
+              f'expected no violation, got {sorted(found)}')
+    total = len(CASES) + 3
     print(f'test_check_static: {total - failures}/{total} passed')
     return 1 if failures else 0
 
