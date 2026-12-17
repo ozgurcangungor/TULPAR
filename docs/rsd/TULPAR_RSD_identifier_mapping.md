@@ -1,24 +1,24 @@
-# RSD v1.1 to v2.0 identifier mapping
+# RSD identifier mapping
 
-RSD v2.0 restates the requirements of the DSD of 11 December 2026 with new area codes (ARC, COM, KEY, EVS, FUS, SAS, MSN, HTL, LSC, EXP, VIS, IFC, PRF), numbered from 01. No v1.1 identifier is used in v2.0, and none will be reused. This file links every requirement identifier of RSD v1.1 (git tag `rsd-v1.1`) to the Jira issue that tracks it and to the v2.0 requirement groups that now carry its obligation.
+The RSD restates the requirements of the DSD of 11 December 2026 with new area codes (ARC, COM, KEY, EVS, FUS, SAS, MSN, HTL, LSC, EXP, VIS, IFC, PRF), numbered from 01. No identifier of the earlier RSD is used in the RSD, and none will be reused. This file links every requirement identifier of the earlier RSD (git tag `rsd-v1.1`, called v1.1 below) to the Jira issue that tracks it and to the RSD requirement groups that now carry its obligation.
 
-The mapping is at group level. A v2.0 group is the place where the continuing part of an old obligation is now stated; it does not mean that the old and the new text are equivalent, and no check verified against v1.1 counts for v2.0 until it passes against the v2.0 text (RSD Section 5.6).
+The mapping is at group level. An RSD group is the place where the continuing part of an old obligation is now stated; it does not mean that the old and the new text are equivalent, and no check verified against v1.1 counts until it passes against the current RSD text (RSD Section 5.6).
 
 **Dispositions.**
 
 | Disposition | Meaning |
 |---|---|
 | Continued, text changed | The obligation continues in the listed groups with new text, values or acceptance criteria |
-| Continued, verify again | The obligation continues; work done against v1.1 must be verified again against v2.0 |
+| Continued, verify again | The obligation continues; work done against v1.1 must be verified again against the RSD |
 | Remapped | The behavior continues unchanged in substance under the listed groups |
 | Split | Part of the obligation continues in the listed groups; the rest is withdrawn |
-| Withdrawn | The obligation is outside the scope of v2.0 (RSD Section 6.5) |
-| Withdrawn, closed work kept as history | As Withdrawn; the completed work stays closed and does not count for v2.0 |
+| Withdrawn | The obligation is outside the scope of the RSD (RSD Section 6.5) |
+| Withdrawn, closed work kept as history | As Withdrawn; the completed work stays closed and does not count for the RSD |
 | Kept | A process or repository rule outside the requirement set |
 
 **Summary.** 327 v1.1 identifiers: 161 continued, text changed, 112 withdrawn, 19 remapped, 15 split, 13 continued, verify again, 5 withdrawn, closed work kept as history, 2 kept.
 
-| v1.1 identifier | Jira | Disposition | v2.0 groups |
+| v1.1 identifier | Jira | Disposition | RSD groups |
 |---|---|---|---|
 | RSD-ORG-01 | TULPAR-33 | Continued, text changed | RSD-EXP-03, RSD-KEY-02 |
 | RSD-ORG-01a | TULPAR-171 | Continued, verify again | RSD-EXP-03, RSD-KEY-02 |
