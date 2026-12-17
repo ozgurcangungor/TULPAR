@@ -8,7 +8,7 @@ Advisor: Prof. Dr. Ahmet Hasan Koltuksuz
 
 **Requirements Specification Document**
 
-14.12.2026
+17.12.2026
 
 By:
 
@@ -212,7 +212,7 @@ A requirement may use more than one method (79 do). Demonstration is not used as
 
 **Status.** Every requirement in Chapter 4 is a CORE requirement of this version; Section 5.6 records approval and verification separately.
 
-**Document maintenance.** This document is kept as a single file, docs/rsd/TULPAR_RSD.md, in the project repository and is changed only through pull requests. The copy on the main branch is the only valid version. A copy sent outside the repository is identified by a version tag; this version carries the tag rsd-v2.0. An architecture document or design note that differs from this document does not change it.
+**Document maintenance.** This document is kept as a single file, docs/rsd/TULPAR_RSD.md, in the project repository and is changed only through pull requests. The copy on the main branch is the only valid version. A copy sent outside the repository is identified by the date on its title page and the commit it was taken from. An architecture document or design note that differs from this document does not change it.
 
 ## 1.6 Terms and abbreviations
 

@@ -6,7 +6,7 @@ TULPAR is an ns-3 simulation of a distributed UAV-USV collective. Read this file
 
 - **Requirements:** `docs/rsd/TULPAR_RSD.md`. It is a living document: the copy on `main` is the only valid RSD, and earlier states in the git history or copies kept elsewhere (such as RSD v1.1 files) are not sources. Requirement identifiers (`RSD-XXX-NNa`) are stable and never renumbered. Where an architecture document differs from the RSD, the RSD governs.
 - **Work items:** Jira project `TULPAR` on `dasdas.atlassian.net`, through the Atlassian connector. Every code change belongs to one Jira issue.
-- **Identifier mapping:** `docs/rsd/TULPAR_RSD_v1.1_to_v2.0.md` links every RSD v1.1 identifier to its Jira issue and to the v2.0 groups that carry it. v1.1 identifiers (such as `RSD-CRY-01a` or `RSD-SIM-01d`) are not valid in new work.
+- **Identifier mapping:** `docs/rsd/TULPAR_RSD_identifier_mapping.md` links every RSD v1.1 identifier to its Jira issue and to the RSD groups that carry it. v1.1 identifiers (such as `RSD-CRY-01a` or `RSD-SIM-01d`) are not valid in new work.
 - **Backlog map:** `docs/backlog/TULPAR_Jira_Backlog.json` lists the issues of the initial import with their Jira key (`TULPAR-n`), v1.1 RSD identifier, planned gate and acceptance criterion; it is historical. Jira governs assignees, owner labels, status, dates and the current RSD identifiers.
 
 ## Changing the RSD
@@ -16,7 +16,7 @@ TULPAR is an ns-3 simulation of a distributed UAV-USV collective. Read this file
 - Correct text that is wrong, outdated or ambiguous. Never rewrite a requirement because the implementation cannot meet it: keep the requirement and record the gap in Section 6.3 (Known limitations), or move it explicitly to Section 6.6 (Optional items and future work).
 - Identifiers are never renumbered or reused. A new obligation gets a new identifier and a new Jira issue; a removed requirement is marked withdrawn.
 - When the text of an atomic requirement changes, update the quoted requirement and acceptance criterion in its Jira issue. A requirement verified before the change is verified again against the new text.
-- A copy of the RSD sent outside the repository is identified by a git tag on its commit (`rsd-v1.1`, `rsd-v1.2`, ...).
+- The document is called the RSD, without a version number. A copy sent outside the repository is identified by the date on its title page and the commit it was taken from; the earlier copy sent to the advisor stays under the git tag `rsd-v1.1`.
 - Departing from an architecture document where the RSD is silent is not an RSD change: record it with its reason in the design document (for example `docs/design/encodings.md`, Section 9).
 
 ## Repository layout
