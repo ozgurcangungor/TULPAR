@@ -16,6 +16,8 @@ jobs:
           python3 tools/test_check_static.py
       - name: Observation generator (RSD-EXP-02a, RSD-EXP-14b, RSD-EXP-14c, RSD-EXP-14d, RSD-EXP-14e)
         run: python3 scripts/test_make_observations.py
+      - name: Run identity in Python (RSD-EXP-16c, RSD-EXP-16e)
+        run: python3 scripts/test_run_identity.py
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -62,6 +64,9 @@ jobs:
       - name: Run input test suite tulpar-inputs (RSD-EXP-01a, RSD-EXP-01c, RSD-EXP-02d, RSD-EXP-13a, RSD-EXP-13b, RSD-EXP-13c, RSD-EXP-13d, RSD-EXP-13f)
         working-directory: external/ns-3
         run: ./ns3 run --no-build "test-runner --test-name=tulpar-inputs --verbose"
+      - name: Manifest test suite tulpar-manifest (RSD-EXP-16a, RSD-EXP-16c, RSD-EXP-16e)
+        working-directory: external/ns-3
+        run: ./ns3 run --no-build "test-runner --test-name=tulpar-manifest --verbose"
       - name: Upload G0 evidence
         if: always()
         uses: actions/upload-artifact@v4

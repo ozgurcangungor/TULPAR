@@ -74,18 +74,20 @@
     "routing": "RSD-COM-01a and RSD-COM-01d: routing is the ns-3 OLSR model installed by M-SIM; agent code installs no routing protocol, adds no route and enables no forwarding",
     "crypto": "RSD-KEY-01a and RSD-KEY-01c: Botan 3.13.0 is built from third_party and linked into the simulation only through the M-CRY crypto core, which alone includes it",
     "crypto_rng": "RSD-KEY-07a: the vendored Botan contains no generator that seeds itself",
-    "viewer": "RSD-ARC-01d, RSD-VIS-01b and RSD-VIS-08b: the viewer includes no agent or simulator interfaces, links no simulation library and opens no network connection",
+    "viewer": "RSD-ARC-01d, RSD-VIS-01b, RSD-VIS-01d, RSD-VIS-08a and RSD-VIS-08b: the viewer includes no agent or simulator interfaces, links no simulation library, opens no network connection, writes no file and does not read the test results",
     "oracle": "RSD-EXP-17a and MD9: only M-SIM includes the ground-truth store, and only the evaluator opens the oracle",
     "evaluator": "RSD-EXP-17b: the evaluator reads files only and has no write path to agent state or agent inputs",
     "lsc_disable": "RSD-LSC-03 and MD19: other modules reach the LSC only through I14 and I17 (RSD Table 4.25), so no interface from M-SEC or M-MIS can disable the LSC"
   },
   "viewer": {
-    "description": "RSD-ARC-01d, RSD-VIS-01b and RSD-VIS-08b: the dataset is the only interface from the simulation to the viewer. A viewer source includes no ns-3 header, no project header, no file under project_root outside its own tree and no network header, and names no library in a pragma. A viewer target links only the libraries of may_link.",
+    "description": "RSD-ARC-01d, RSD-VIS-01b and RSD-VIS-08b: the dataset is the only interface from the simulation to the viewer. A viewer source includes no ns-3 header, no project header, no file under project_root outside its own tree and no network header, and names no library in a pragma. A viewer target links only the libraries of may_link. RSD-VIS-08a and RSD-VIS-01d: a viewer source names nothing of file_writers and no file of unread_files.",
     "dirs": ["module/examples/simdis-i00", "module/examples/simdis-i01"],
     "project_root": "module",
     "forbidden_path_parts": ["ns3"],
     "network_headers": "^(winsock2?|ws2tcpip|mswsock|wininet|winhttp|netdb|sys/socket|sys/un|curl/.*|(boost/)?asio.*|netinet/.*|arpa/.*)(\\.h|\\.hpp)?$",
-    "may_link": ["VSI::simVis", "VSI::simUtil", "${OSGTEXT_LIBRARY}"]
+    "may_link": ["VSI::simVis", "VSI::simUtil", "osgEarth::osgEarthImGui", "${OSGTEXT_LIBRARY}"],
+    "file_writers": "(?<!<)\\b(w?ofstream|w?fstream|w?filebuf|_?w?fopen(_s)?|_?w?freopen(_s)?|_?w?open|_?creat|CreateFile[AW2]?|WriteFile(Ex)?|_?w?rename|_?w?remove|_?w?unlink|copy_file|resize_file|create_director(y|ies)|remove_all)\\s*[({]|(?<!<)\\b(w?ofstream|w?fstream|w?filebuf)\\b",
+    "unread_files": ["test_results.json"]
   },
   "oracle": {
     "description": "RSD-EXP-17a and invariant MD9. No file under scan names the oracle outside comments, except the evaluator, the static checks themselves and the files of may_name. Those hold the name as data only, because the input manifest records the digest of every input file (RSD-EXP-16a) and the schemas refuse fields of the oracle (RSD-EXP-13f): a source of may_name in store_dir opens no file at all, and in another source no statement with the name matches open_pattern. No source outside store_dir includes the header of the ground-truth store.",

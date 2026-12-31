@@ -123,7 +123,7 @@ class Checker:
                     self.fail('wall_clock', f'{rel}:{line}', f'matches {pattern!r}')
 
     def check_viewer(self):
-        """RSD-ARC-01d, RSD-VIS-01b, RSD-VIS-08b: the viewer reads datasets only."""
+        """RSD-ARC-01d, RSD-VIS-01b, RSD-VIS-01d, RSD-VIS-08a, RSD-VIS-08b: the viewer only reads datasets."""
         rule = self.rules['viewer']
         module = (self.root / rule['project_root']).resolve()
         for directory in rule['dirs']:
@@ -155,6 +155,11 @@ class Checker:
                 fail(match, f'viewer includes the network header {name}')
         for match in re.finditer(r'\bpragma\s+comment\s*\(\s*lib\b', code):
             fail(match, 'viewer names a library in a pragma')
+        for match in re.finditer(rule['file_writers'], code):
+            fail(match, f'viewer can write a file with {match.group(0).strip()}')
+        for name in rule['unread_files']:
+            for match in re.finditer(re.escape(name), code):
+                fail(match, f'viewer names {name}')
 
     def check_viewer_links(self, path, rule):
         """RSD-VIS-01b: no simulation library and no network library is linked."""
