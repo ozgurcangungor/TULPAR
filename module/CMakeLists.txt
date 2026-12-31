@@ -103,6 +103,7 @@ build_lib(
                sim/tulpar-json-schema.cc
                sim/tulpar-scenario-input.cc
                sim/tulpar-observation-input.cc
+               sim/tulpar-harness-input.cc
                sim/tulpar-scenario.cc
                sim/tulpar-ground-truth.cc
                sim/tulpar-event-log.cc
@@ -111,6 +112,7 @@ build_lib(
                sim/tulpar-json-schema.h
                sim/tulpar-scenario-input.h
                sim/tulpar-observation-input.h
+               sim/tulpar-harness-input.h
                sim/tulpar-scenario.h
                sim/tulpar-display-bridge.h
   LIBRARIES_TO_LINK ${libcore}
