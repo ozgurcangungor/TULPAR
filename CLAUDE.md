@@ -83,7 +83,7 @@ cd external/ns-3 && ./test.py --no-build -s tulpar-g0
 - Discussions, questions and small notes stay out of Jira. The only other comment is the one that records why work is blocked.
 - Issue descriptions are in Turkish. Requirement statements, acceptance criteria and any other text quoted from the RSD or the architecture stay in English, word for word. Issue summaries are not translated. In Turkish text, write İHA and İDA.
 - Never change the status, labels, assignee or dates of an issue assigned to someone else.
-- A closed requirement issue carries one label that states why it was closed: `rsd-transferred` (moved into the work package named in its description, not finished), `rsd-withdrawn` (out of scope, not done), `verify-again` (done, to be verified again against the current RSD) or `rsd-v1-history` (done, no longer in scope). Set-up tasks carry none of them.
+- A closed requirement issue carries one label that states why it was closed: `rsd-transferred` (moved into the work package named in its description, not finished), `rsd-withdrawn` (out of scope, not done), `verify-again` (done, to be verified again against the current RSD) or `rsd-v1-history` (done, no longer in scope). Set-up tasks and the two requirements kept as repository rules (TULPAR-212 and TULPAR-461) carry none of them.
 - A new issue gets labels chosen for that issue, never copied from another: `owner-<owner>` and the assignee name the owner of the area, not the creator; then `gate-g<n>`, `area-<area>` and, where needed, `method-<m>`. Link it to the issue it came from, put it under its epic and give it start and due dates in its gate month.
 
 ## Evidence rules (from the RSD)
