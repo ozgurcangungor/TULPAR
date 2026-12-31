@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "scenarioId": "small",
+  "channel": {"bandGhz": 2.4, "channelWidthMhz": 20, "txPowerDbm": 30, "antennaGainDbi": 5, "unicastMode": "HtMcs0", "broadcastRateMbps": 6, "connectedLossDb": 80, "otherLossDb": 200},
+  "links": [["UAV-1", "UAV-2"], ["UAV-2", "UAV-5"], ["UAV-5", "USV-3"]],
+  "linkChanges": [],
+  "satcom": {"oneWayDelayMs": 270, "rateKbps": 2000, "platformIds": ["UAV-1", "UAV-2", "UAV-5", "USV-3"], "changes": []},
+  "experimentTypes": [],
+  "scriptedFindings": [],
+  "signedFixtures": []
+}
