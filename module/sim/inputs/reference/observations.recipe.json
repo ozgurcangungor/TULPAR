@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "scenarioId": "reference",
+  "timed": [
+    {"claimId": "K1.exists", "platformIds": ["UAV-2", "UAV-3", "USV-1"], "outcome": "D", "from": "01:00", "to": "03:00"},
+    {"claimId": "K1.type", "platformIds": ["UAV-2", "UAV-3", "USV-1"], "outcome": "T", "from": "01:00", "to": "03:00"},
+    {"claimId": "K1.exists", "platformIds": ["USV-2"], "outcome": "D", "from": "14:10", "to": "14:50"},
+    {"claimId": "K2.exists", "platformIds": ["UAV-5", "UAV-7", "USV-5"], "outcome": "D", "from": "02:00", "to": "08:00"},
+    {"claimId": "K2.type", "platformIds": ["UAV-5", "UAV-7", "USV-5"], "outcome": "O", "from": "02:00", "to": "08:00"},
+    {"claimId": "K2.exists", "platformIds": ["UAV-6"], "outcome": "N", "from": "05:00", "to": "06:30"},
+    {"claimId": "K2.exists", "platformIds": ["UAV-6"], "outcome": "D", "from": "06:30", "to": "08:00"},
+    {"claimId": "K3.exists", "platformIds": ["UAV-6"], "outcome": "D", "from": "05:00", "to": "06:30"},
+    {"claimId": "K3.exists", "platformIds": ["UAV-5", "UAV-7", "USV-3", "USV-5"], "outcome": "N", "from": "05:00", "to": "06:30"},
+    {"claimId": "K3.type", "platformIds": ["UAV-6"], "outcome": "U", "from": "05:00", "to": "06:30"},
+    {"claimId": "K5.exists", "platformIds": ["UAV-9", "UAV-11"], "outcome": "D", "from": "04:00", "to": "06:00"},
+    {"claimId": "K6.exists", "platformIds": ["UAV-1", "UAV-10"], "outcome": "D", "from": "05:30", "to": "06:30"},
+    {"claimId": "K7.exists", "platformIds": ["UAV-12", "USV-6"], "outcome": "D", "from": "16:00", "to": "16:30"}
+  ],
+  "single": [
+    {"claimId": "K4.exists", "platformIds": ["USV-1"], "outcome": "D", "at": "03:00"},
+    {"claimId": "K5.exists", "platformIds": ["UAV-11"], "outcome": "D", "at": "15:30"}
+  ],
+  "opportunities": [
+    {"opportunityId": "OPP-V1", "outcome": "U"},
+    {"opportunityId": "OPP-V2", "outcome": "U"},
+    {"opportunityId": "OPP-V3", "outcome": "U"}
+  ]
+}

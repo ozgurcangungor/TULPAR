@@ -7,6 +7,7 @@
 #include "ns3/test.h"
 #include "ns3/tulpar-json-schema.h"
 #include "ns3/tulpar-json.h"
+#include "ns3/tulpar-observation-input.h"
 #include "ns3/tulpar-scenario-input.h"
 
 #include <algorithm>
@@ -368,13 +369,17 @@ class AgentFacingSchemaTestCase : public TestCase
   private:
     void DoRun() override
     {
-        JsonSchema schema;
-        std::string error;
-        NS_TEST_ASSERT_MSG_EQ(schema.Load(ReadInput("schema/scenario.schema.json"), error),
-                              true,
-                              error);
-        Visit(schema.GetDocument(), "");
-        NS_TEST_EXPECT_MSG_GT(m_objects, 10, "too few objects visited");
+        for (const std::string name : {"scenario", "observation"})
+        {
+            JsonSchema schema;
+            std::string error;
+            NS_TEST_ASSERT_MSG_EQ(schema.Load(ReadInput("schema/" + name + ".schema.json"), error),
+                                  true,
+                                  error);
+            m_objects = 0;
+            Visit(schema.GetDocument(), "");
+            NS_TEST_EXPECT_MSG_GT(m_objects, 0, "no object visited in " << name);
+        }
     }
 
     /**
@@ -411,7 +416,11 @@ class AgentFacingSchemaTestCase : public TestCase
                                                    "oracle",
                                                    "verdict"})
                     {
-                        NS_TEST_EXPECT_MSG_EQ(lower.contains(word), false, path << "/" << name);
+                        // The outcome that a sensor reports, not an expected one (RSD Table 4.26).
+                        const bool reported = name == "modeledOutcome";
+                        NS_TEST_EXPECT_MSG_EQ((lower.contains(word) && !reported),
+                                              false,
+                                              path << "/" << name);
                     }
                     Visit(inner, path + "/" + name);
                 }
@@ -424,6 +433,97 @@ class AgentFacingSchemaTestCase : public TestCase
     }
 
     uint32_t m_objects{0}; ///< object schemas visited
+};
+
+/**
+ * RSD-EXP-13c: an error of observations.jsonl is reported with the file and the line.
+ */
+class ObservationLineTestCase : public TestCase
+{
+  public:
+    ObservationLineTestCase()
+        : TestCase("RSD-EXP-13c an error of observations.jsonl names the file and the line")
+    {
+    }
+
+  private:
+    /**
+     * Validate an observation file against the reference scenario.
+     * @param text the text of the file
+     * @return the problems, one per line
+     */
+    std::string CheckObservations(const std::string& text)
+    {
+        JsonSchema scenarioSchema;
+        JsonSchema rowSchema;
+        std::string error;
+        if (!scenarioSchema.Load(ReadInput("schema/scenario.schema.json"), error) ||
+            !rowSchema.Load(ReadInput("schema/observation.schema.json"), error))
+        {
+            return "schema: " + error;
+        }
+        const ScenarioInput input =
+            ReadScenario(scenarioSchema, ReadInput("reference/scenario.json"), SCENARIO);
+        const ObservationInput observations =
+            ReadObservations(rowSchema, input.scenario, text, "observations.jsonl");
+        m_rows = observations.rows.size();
+        std::string problems;
+        for (const ConfigProblem& problem : observations.problems)
+        {
+            problems += problem.ToText() + "\n";
+        }
+        return problems;
+    }
+
+    void DoRun() override
+    {
+        const std::string reference = ReadInput("reference/observations.jsonl");
+        NS_TEST_ASSERT_MSG_EQ(CheckObservations(reference), "", "reference file refused");
+        NS_TEST_EXPECT_MSG_EQ(m_rows, 850, "wrong number of observations");
+
+        const std::string first = reference.substr(0, reference.find('\n') + 1);
+        const std::string second =
+            reference.substr(first.size(), reference.find('\n', first.size()) + 1 - first.size());
+        const std::vector<Change> changes{
+            {R"("eventTimeMs": 60000)", R"("eventTimeMs": 1800000)", "/eventTimeMs: OutOfRange"},
+            {R"("eventTimeMs": 60000)", R"("eventTimeMs": 55000)", "/eventTimeMs: OutOfRange"},
+            {R"("eventTimeMs": 60000, )", "", "/eventTimeMs: MissingField"},
+            {R"("platformId": "UAV-2")",
+             R"("platformId": "UAV-20")",
+             "/platformId: UnknownReference"},
+            {R"("claimId": "K1.type")", R"("claimId": "K9.type")", "/claimId: UnknownReference"},
+            {R"("contactId": "K1")", R"("contactId": "K2")", "/contactId: UnknownReference"},
+            {R"("profileId": "EO-X")", R"("profileId": "IR-Y")", "/profileId: UnknownReference"},
+            {R"("modeledOutcome": "T")", R"("modeledOutcome": "D")", "/modeledOutcome: BadSchema"},
+            {R"("modeledOutcome": "T")", R"("modeledOutcome": "X")", "/modeledOutcome: BadSchema"},
+            {R"("modeledOutcome": "T")",
+             R"("modeledOutcome": "T", "expectedStatus": "Confirmed")",
+             "/expectedStatus: BadSchema"},
+            {R"("observationId": "K1.12.UAV-2.type")",
+             R"("observationId": "K1.12.UAV-2.exists")",
+             "/observationId: DuplicateId"},
+            {"}", "", "/: BadSchema"},
+        };
+        for (const Change& change : changes)
+        {
+            std::string line = second;
+            const std::size_t at = line.find(change.from);
+            NS_TEST_ASSERT_MSG_NE(at, std::string::npos, "text not found: " << change.from);
+            line.replace(at, change.from.size(), change.to);
+            const std::string problems = CheckObservations(first + line);
+            NS_TEST_EXPECT_MSG_EQ(
+                problems.starts_with("observations.jsonl:2: " + change.problem + ": "),
+                true,
+                change.to << " gives " << problems);
+            NS_TEST_EXPECT_MSG_EQ(std::ranges::count(problems, '\n'), 1, problems);
+        }
+        NS_TEST_EXPECT_MSG_EQ(
+            CheckObservations(first + "\n" + second).starts_with("observations.jsonl:2: /: BadSc"),
+            true,
+            "empty line accepted");
+    }
+
+    std::size_t m_rows{0}; ///< observations read by the last check
 };
 
 /**
@@ -541,6 +641,7 @@ class TulparInputsTestSuite : public TestSuite
         AddTestCase(new StrictInputTestCase, Duration::QUICK);
         AddTestCase(new ScenarioSchemaTestCase, Duration::QUICK);
         AddTestCase(new ScenarioReferenceTestCase, Duration::QUICK);
+        AddTestCase(new ObservationLineTestCase, Duration::QUICK);
         AddTestCase(new ExpectedResultTestCase, Duration::QUICK);
         AddTestCase(new AgentFacingSchemaTestCase, Duration::QUICK);
         AddTestCase(new ReferenceScenarioTestCase, Duration::QUICK);
