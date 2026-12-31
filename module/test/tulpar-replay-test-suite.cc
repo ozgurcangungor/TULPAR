@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: GPL-2.0-only
  */
 
+#include "../examples/simdis-i01/replay-coordinates.h"
+
 #include "ns3/nstime.h"
 #include "ns3/simulator.h"
 #include "ns3/test.h"
@@ -316,8 +318,66 @@ class RefusalTestCase : public ReplayTestCase
     }
 };
 
+/// RSD-VIS-03: display coordinates of the viewer.
+class CoordinatesTestCase : public TestCase
+{
+  public:
+    CoordinatesTestCase()
+        : TestCase("RSD-VIS-03a RSD-VIS-03b RSD-VIS-03c display coordinates of the viewer")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        using namespace tulpar_viewer;
+
+        // Expected values: exact conversion of the tangent plane through geocentric coordinates.
+        struct Example
+        {
+            int64_t xMm;         ///< to the east
+            int64_t yMm;         ///< to the north
+            double latitudeDeg;  ///< expected latitude
+            double longitudeDeg; ///< expected longitude
+            double toleranceDeg; ///< permitted difference
+        };
+
+        const GeodeticPosition origin{40.6, 27.6, 0.0}; // display origin of the reference scenario
+        for (const Example& example :
+             {Example{0, 0, 40.6, 27.6, 1e-12},
+              Example{100000, 0, 40.5999999940, 27.6011814498, 1e-8},
+              Example{0, 100000, 40.6009005261, 27.6000000000, 1e-8},
+              Example{1000000, 1000000, 40.6090046506, 27.6118160839, 1e-5}})
+        {
+            const GeodeticPosition uav =
+                ToGeodetic(origin, example.xMm, example.yMm, 150000, false);
+            NS_TEST_EXPECT_MSG_EQ_TOL(uav.latitudeDeg,
+                                      example.latitudeDeg,
+                                      example.toleranceDeg,
+                                      "latitude");
+            NS_TEST_EXPECT_MSG_EQ_TOL(uav.longitudeDeg,
+                                      example.longitudeDeg,
+                                      example.toleranceDeg,
+                                      "longitude");
+            NS_TEST_EXPECT_MSG_EQ(uav.heightM, 150.0, "height of a UAV");
+            NS_TEST_EXPECT_MSG_EQ(ToGeodetic(origin, example.xMm, example.yMm, 2000, true).heightM,
+                                  0.0,
+                                  "a USV is displayed at the sea surface");
+        }
+
+        for (const auto& [mm, text] : std::map<int64_t, std::string>{{380000, "380 m"},
+                                                                     {0, "0 m"},
+                                                                     {1050, "1.05 m"},
+                                                                     {-500, "-0.5 m"},
+                                                                     {12345, "12.345 m"}})
+        {
+            NS_TEST_EXPECT_MSG_EQ(ToMeterText(mm), text, "meters");
+        }
+    }
+};
+
 /**
- * Test suite of the replay log of M-SIM.
+ * Test suite of the replay log of M-SIM and of the viewer code that needs no SIMDIS SDK.
  */
 class TulparReplayTestSuite : public TestSuite
 {
@@ -329,6 +389,7 @@ class TulparReplayTestSuite : public TestSuite
         AddTestCase(new StateTestCase, Duration::QUICK);
         AddTestCase(new OrderTestCase, Duration::QUICK);
         AddTestCase(new RefusalTestCase, Duration::QUICK);
+        AddTestCase(new CoordinatesTestCase, Duration::QUICK);
     }
 };
 

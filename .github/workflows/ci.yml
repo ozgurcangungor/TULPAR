@@ -72,7 +72,7 @@ jobs:
       - name: Run life cycle test suite tulpar-life-cycle (RSD-EXP-12a to RSD-EXP-12e, RSD-EXP-16f)
         working-directory: external/ns-3
         run: ./ns3 run --no-build "test-runner --test-name=tulpar-life-cycle --verbose"
-      - name: Run replay log test suite tulpar-replay (RSD-VIS-04a, RSD-VIS-04b, RSD-VIS-04c)
+      - name: Run replay log test suite tulpar-replay (RSD-VIS-03a to RSD-VIS-03c, RSD-VIS-04a to RSD-VIS-04c)
         working-directory: external/ns-3
         run: ./ns3 run --no-build "test-runner --test-name=tulpar-replay --verbose"
       - name: Upload G0 evidence
