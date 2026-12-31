@@ -74,6 +74,17 @@ EVALUATOR = 'scripts/evaluator/evaluator.py'
 LSC_PUSH = '    m_modules.push_back(std::make_unique<LscModule>(m_self, *m_sink));\n'
 
 CASES = [
+    ('M-SIM reads the host clock (RSD-EVS-01c)', 'host_time',
+     lambda r: append(r, 'module/sim/tulpar-scenario.cc',
+                      '\nstatic auto t0 = std::chrono::steady_clock::now();\n')),
+    ('M-SIM reads the host clock through an alias (RSD-EVS-01c)', 'host_time',
+     lambda r: append(r, 'module/sim/tulpar-scenario.cc',
+                      '\nusing Clock = std::chrono::system_clock;\n')),
+    ('an example reads the calendar time (RSD-EVS-01c)', 'host_time',
+     lambda r: append(r, 'module/examples/tulpar-g0.cc', '\nstatic auto t0 = std::time(nullptr);\n')),
+    ('a test reads the ns-3 wall clock (RSD-EVS-01c)', 'host_time',
+     lambda r: append(r, 'module/test/tulpar-sim-test-suite.cc',
+                      '\nstatic ns3::SystemWallClockMs g_clock;\n')),
     ('an agent opens the oracle (RSD-EXP-17a)', 'oracle',
      lambda r: append(r, 'module/agent/obs/tulpar-obs.cc',
                       '\nstatic std::ifstream truth("oracle.json");\n')),
