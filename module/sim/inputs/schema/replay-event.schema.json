@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "One line of events.jsonl",
+  "description": "Envelope of a replay event (RSD-VIS-02). A reader checks each line against this schema and then against the entry of $defs that event_type names. The entries state only what the RSD defines; the payload of the other types is any object. Order, time bounds and references between lines are checked by scripts/check_replay.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "sequence", "sim_time", "event_type", "reason_refs", "payload"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "run_id": {"description": "RunId in 96 lowercase hexadecimal characters (RSD Table 4.24).", "type": "string", "pattern": "^[0-9a-f]{96}$"},
+    "sequence": {"description": "Unique and strictly increasing in file order (RSD-VIS-02c).", "type": "integer", "minimum": 0},
+    "sim_time": {"description": "Logical time in ms from the start of the run (RSD-VIS-02c).", "type": "integer", "minimum": 0},
+    "event_type": {
+      "description": "Event catalog of RSD-VIS-02b.",
+      "enum": [
+        "PlatformSample",
+        "LocalSecurityAssessment",
+        "ChannelStateChange",
+        "ObservationEvaluation",
+        "BacklogUpdate",
+        "MissionOutcome",
+        "GuestOutcome",
+        "ConnectivityLog",
+        "SatcomEvent",
+        "OperatorInput",
+        "OperatorOutcome",
+        "SafetyDecision",
+        "HistoryCorrection",
+        "Diagnostic"
+      ]
+    },
+    "platform_id": {"$ref": "#/$defs/id"},
+    "observer_id": {"$ref": "#/$defs/id"},
+    "subject_id": {"$ref": "#/$defs/id"},
+    "policy_version": {"description": "Present in every decision event (RSD-VIS-02f).", "$ref": "#/$defs/text"},
+    "reason_refs": {
+      "description": "References of the decision basis without a fixed limit (RSD-EVS-13); empty if there is none. A record is named by its RecordId, a decision event by its sequence number.",
+      "type": "array",
+      "items": {"pattern": "^[0-9a-f]{96}$", "minimum": 0}
+    },
+    "payload": {"type": "object"}
+  },
+  "$defs": {
+    "id": {"description": "Identifier defined by the scenario; absent if it does not apply and never empty (RSD-VIS-02e).", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"},
+    "text": {"type": "string", "pattern": "."},
+    "PlatformSample": {
+      "description": "Executed position and heading of a platform (RSD-VIS-02g, RSD-VIS-03a). x points east, y north; the height of a USV is its model height (RSD-VIS-03c).",
+      "type": "object",
+      "required": ["platform_id"],
+      "properties": {
+        "payload": {
+          "type": "object",
+          "required": ["xMm", "yMm", "heightMm", "headingMdeg"],
+          "properties": {
+            "xMm": {"type": "integer"},
+            "yMm": {"type": "integer"},
+            "heightMm": {"type": "integer"},
+            "headingMdeg": {"description": "Heading in thousandths of a degree, clockwise from north.", "type": "integer", "minimum": 0, "maximum": 359999}
+          }
+        }
+      }
+    },
+    "LocalSecurityAssessment": {
+      "description": "Decision of an observer about a subject (RSD-VIS-02f, RSD-VIS-06).",
+      "type": "object",
+      "required": ["observer_id", "subject_id", "policy_version"]
+    },
+    "ChannelStateChange": {"type": "object"},
+    "ObservationEvaluation": {
+      "description": "Decision event of a claim (RSD-EVS-10d, RSD-FUS-04c).",
+      "type": "object",
+      "required": ["policy_version"]
+    },
+    "BacklogUpdate": {"type": "object"},
+    "MissionOutcome": {"type": "object"},
+    "GuestOutcome": {"type": "object"},
+    "ConnectivityLog": {"type": "object"},
+    "SatcomEvent": {"type": "object"},
+    "OperatorInput": {"type": "object"},
+    "OperatorOutcome": {"type": "object"},
+    "SafetyDecision": {
+      "description": "Decision of M-LSC (RSD-LSC-04a); its time is sim_time. The reason belongs to a refusal (RSD Table 4.24).",
+      "type": "object",
+      "required": ["policy_version"],
+      "properties": {
+        "payload": {
+          "type": "object",
+          "required": ["requestId", "result"],
+          "properties": {
+            "requestId": {"$ref": "#/$defs/text"},
+            "result": {"$ref": "#/$defs/text"},
+            "reason": {"enum": ["OutsideArea", "OnLand", "RestrictedZone", "Malformed"]}
+          }
+        }
+      }
+    },
+    "HistoryCorrection": {
+      "description": "Changed past result (RSD-EVS-10d) with the sequence number of the earlier event it corrects (RSD-VIS-02g).",
+      "type": "object",
+      "properties": {
+        "payload": {
+          "type": "object",
+          "required": ["correctedSequence", "window", "previousValue", "correctedValue"],
+          "properties": {
+            "correctedSequence": {"type": "integer", "minimum": 0},
+            "window": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+            "previousValue": {},
+            "correctedValue": {}
+          }
+        }
+      }
+    },
+    "Diagnostic": {"type": "object"}
+  }
+}
