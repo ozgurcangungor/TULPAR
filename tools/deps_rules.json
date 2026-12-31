@@ -99,7 +99,8 @@
       "module/sim/inputs/schema/input-manifest.schema.json",
       "module/sim/tulpar-run-identity.cc",
       "module/test/tulpar-inputs-test-suite.cc",
-      "module/test/tulpar-manifest-test-suite.cc"
+      "module/test/tulpar-manifest-test-suite.cc",
+      "module/test/tulpar-replay-test-suite.cc"
     ],
     "open_pattern": "\\b(i?fstream|filebuf|f?open|freopen|ReadFile|ReadInput)\\b",
     "store_header": "tulpar-ground-truth.h",
