@@ -23,6 +23,9 @@ namespace tulpar
  */
 std::string Sha384Hex(std::string_view bytes);
 
+/// @return the version of the linked Botan library (RSD-KEY-01c), for the result manifest
+std::string GetCryptoLibraryVersion();
+
 } // namespace tulpar
 } // namespace ns3
 
