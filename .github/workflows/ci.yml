@@ -33,21 +33,29 @@ jobs:
   build-and-g0:
     runs-on: ubuntu-24.04
     needs: static-checks
+    env:
+      CCACHE_MAXSIZE: 500M
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain (Ubuntu 24.04, GCC 13, CMake, Ninja)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends g++-13 cmake ninja-build python3
-      - name: Cache ns-3.49 build
+          sudo apt-get install -y --no-install-recommends g++-13 cmake ninja-build python3 ccache
+      # ns-3 enables ccache when it is installed. ccache compares file contents, so ns-3 compiles once
+      # and later runs reuse its objects.
+      - name: Cache compiled objects (ccache)
         uses: actions/cache@v4
         with:
-          path: external/ns-3
-          key: ns3-3.49-${{ runner.os }}-${{ hashFiles('scripts/bootstrap.sh') }}
+          path: ~/.cache/ccache
+          key: ccache-ns3.49-${{ runner.os }}-${{ hashFiles('scripts/bootstrap.sh', 'module/**', 'third_party/**') }}
+          restore-keys: ccache-ns3.49-${{ runner.os }}-
       - name: Bootstrap ns-3.49 with the TULPAR module
         run: scripts/bootstrap.sh
       - name: Build
-        run: scripts/build.sh
+        run: |
+          ccache --zero-stats
+          scripts/build.sh
+          ccache --show-stats
       - name: Gate G0 checks
         run: scripts/g0_checks.sh
       - name: Link-state sequence (RSD-NET-02e)
