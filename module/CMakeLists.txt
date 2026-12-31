@@ -92,19 +92,39 @@ tulpar_static_target(tulpar_lsc
 # Agent root: wires the eight modules of one vehicle together.
 tulpar_static_target(tulpar_agent
   SOURCES ${TULPAR_DIR}/agent/root/tulpar-agent.cc
+          ${TULPAR_DIR}/agent/root/tulpar-digest.cc
   INCLUDE ${TULPAR_DIR}/agent/root
   DEPS tulpar_common tulpar_cry tulpar_com tulpar_del tulpar_evs tulpar_obs
        tulpar_sec tulpar_mis tulpar_lsc ${libnetwork}
 )
 
+# Versions for the result manifest (RSD-EXP-16b)
+file(STRINGS ${PROJECT_SOURCE_DIR}/VERSION TULPAR_NS3_VERSION LIMIT_COUNT 1)
+set_source_files_properties(sim/tulpar-result-manifest.cc PROPERTIES COMPILE_DEFINITIONS
+  "TULPAR_NS3_VERSION=\"${TULPAR_NS3_VERSION}\";TULPAR_CMAKE_VERSION=\"${CMAKE_VERSION}\"")
+
 build_lib(
   LIBNAME tulpar
-  SOURCE_FILES sim/tulpar-scenario.cc
+  SOURCE_FILES sim/tulpar-json.cc
+               sim/tulpar-json-schema.cc
+               sim/tulpar-scenario-input.cc
+               sim/tulpar-observation-input.cc
+               sim/tulpar-harness-input.cc
+               sim/tulpar-result-manifest.cc
+               sim/tulpar-run-identity.cc
+               sim/tulpar-run-life-cycle.cc
+               sim/tulpar-scenario.cc
                sim/tulpar-ground-truth.cc
                sim/tulpar-event-log.cc
-               sim/tulpar-display-bridge.cc
-  HEADER_FILES sim/tulpar-scenario.h
-               sim/tulpar-display-bridge.h
+  HEADER_FILES sim/tulpar-json.h
+               sim/tulpar-json-schema.h
+               sim/tulpar-scenario-input.h
+               sim/tulpar-observation-input.h
+               sim/tulpar-harness-input.h
+               sim/tulpar-result-manifest.h
+               sim/tulpar-run-identity.h
+               sim/tulpar-run-life-cycle.h
+               sim/tulpar-scenario.h
   LIBRARIES_TO_LINK ${libcore}
                     ${libnetwork}
                     ${libinternet}
@@ -121,6 +141,12 @@ build_lib(
 # library with the plain signature of target_link_libraries, which later calls must also use.
 if(TARGET tulpar-test)
   target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-com-test-suite.cc)
+  target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-inputs-test-suite.cc)
+  target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-manifest-test-suite.cc)
+  target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-life-cycle-test-suite.cc)
+  target_compile_definitions(tulpar-test PRIVATE
+    TULPAR_INPUT_DIR="${TULPAR_DIR}/sim/inputs"
+    TULPAR_VECTOR_FILE="${TULPAR_DIR}/test/tulpar-run-identity-vectors.json")
   target_link_libraries(tulpar-test tulpar_mesh_core tulpar_hop_retry)
   target_link_libraries(tulpar-test tulpar_crypto)
   target_link_libraries(tulpar-test tulpar_del)
