@@ -93,7 +93,7 @@
     "description": "RSD-LSC-03 and RSD Table 4.25. The interfaces that touch M-LSC are I14 (M-MIS -> M-LSC, execution request) and I17 (M-LSC -> M-MIS, reply); I22 is retired. Only the agent root holds the LSC. The root calls on the LSC only the members listed under these interfaces and under code_members, and starts and stops it only together with every other module, through module_list inside lifecycle_functions. A name is added only for a member that implements I14 or I17 of RSD Table 4.25, once that interface type exists (TULPAR-488), with the approval of the owner of this file.",
     "class": "LscModule",
     "holder_parts": ["root", "lsc"],
-    "interfaces": {"I14": [], "I17": []},
+    "interfaces": {"I14": ["Decide"], "I17": ["Decide"]},
     "code_members": ["Code"],
     "lifecycle_members": ["Start", "Stop"],
     "lifecycle_functions": ["StartApplication", "StopApplication", "DoDispose"],

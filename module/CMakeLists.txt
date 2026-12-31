@@ -135,6 +135,8 @@ if(TARGET tulpar-test)
   target_link_libraries(tulpar-test tulpar_mesh_core tulpar_hop_retry)
   target_link_libraries(tulpar-test tulpar_crypto)
   target_link_libraries(tulpar-test tulpar_del)
+  target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-lsc-test-suite.cc)
+  target_link_libraries(tulpar-test tulpar_lsc)
 endif()
 
 # Linked privately: the agent targets stay inside libtulpar and out of the ns-3

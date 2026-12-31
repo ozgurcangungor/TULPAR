@@ -62,7 +62,7 @@ def replace(root, rel, old, new):
     path.write_text(content.replace(old, new, 1), encoding='utf-8')
 
 
-LSC_PUSH = '    m_modules.push_back(std::make_unique<LscModule>(m_self, *m_sink));\n'
+LSC_PUSH = '    m_modules.push_back(std::make_unique<LscModule>(m_self, *m_sink, SafetyMap{}));\n'
 
 CASES = [
     ('viewer includes the agent state source (RSD-SIM-03a)', 'viewer',
@@ -176,7 +176,7 @@ CASES = [
                        '    void Start() override;\n    void Disable();\n')),
     ('root hands mission a callback that stops the LSC (RSD-LSC-03)', 'lsc_disable',
      lambda r: replace(r, 'module/agent/root/tulpar-agent.cc', LSC_PUSH,
-                       '    auto lsc = std::make_unique<LscModule>(m_self, *m_sink);\n'
+                       '    auto lsc = std::make_unique<LscModule>(m_self, *m_sink, SafetyMap{});\n'
                        '    LscModule* lscHandle = lsc.get();\n'
                        '    std::function<void()> abort = [lscHandle]() { lscHandle->Stop(); };\n'
                        '    m_modules.push_back(std::move(lsc));\n')),
@@ -189,7 +189,7 @@ CASES = [
                       '\nstatic void Halt(ns3::tulpar::AgentModule& m) { m.Stop(); }\n')),
     ('root calls an LSC member not listed under I14 or I17 (RSD-LSC-03)', 'lsc_disable',
      lambda r: replace(r, 'module/agent/root/tulpar-agent.cc', LSC_PUSH,
-                       '    auto lsc = std::make_unique<LscModule>(m_self, *m_sink);\n'
+                       '    auto lsc = std::make_unique<LscModule>(m_self, *m_sink, SafetyMap{});\n'
                        '    lsc->Start();\n'
                        '    m_modules.push_back(std::move(lsc));\n')),
     ('mission holds a module handle (RSD-LSC-03)', 'lsc_disable',
@@ -215,7 +215,7 @@ def plant_listed_interface(root):
     replace(root, 'module/agent/lsc/tulpar-lsc.h', '    void Start() override;\n',
             '    void Start() override;\n    void ProposeWaypoint(int waypoint);\n')
     replace(root, 'module/agent/root/tulpar-agent.cc', LSC_PUSH,
-            '    auto lsc = std::make_unique<LscModule>(m_self, *m_sink);\n'
+            '    auto lsc = std::make_unique<LscModule>(m_self, *m_sink, SafetyMap{});\n'
             '    LscModule* lscHandle = lsc.get();\n'
             '    std::function<void(int)> waypoints = [lscHandle](int w) { lscHandle->ProposeWaypoint(w); };\n'
             '    m_modules.push_back(std::move(lsc));\n')
