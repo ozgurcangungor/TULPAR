@@ -115,6 +115,7 @@ build_lib(
                test/tulpar-cry-test-suite.cc
                test/tulpar-del-test-suite.cc
                test/tulpar-sim-test-suite.cc
+               test/tulpar-time-test-suite.cc
 )
 
 # The crypto and delivery suites call their respective modules directly. ns-3 links the test
