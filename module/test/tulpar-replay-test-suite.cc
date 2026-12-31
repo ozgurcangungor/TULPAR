@@ -6,16 +6,20 @@
 
 #include "../examples/simdis-i01/replay-coordinates.h"
 
+#include "ns3/constant-velocity-mobility-model.h"
 #include "ns3/nstime.h"
 #include "ns3/simulator.h"
 #include "ns3/test.h"
+#include "ns3/tulpar-exporter.h"
 #include "ns3/tulpar-json.h"
 #include "ns3/tulpar-replay-log.h"
 
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -376,6 +380,189 @@ class CoordinatesTestCase : public TestCase
     }
 };
 
+/// RSD-VIS-02g, RSD-VIS-03a: samples of the executed movement in whole millimeters, with heading.
+class PlatformSamplerTestCase : public ReplayTestCase
+{
+  public:
+    PlatformSamplerTestCase()
+        : ReplayTestCase("RSD-VIS-02g RSD-VIS-03a RSD-VIS-04a position samples of moving platforms")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        const auto mobility = CreateObject<ConstantVelocityMobilityModel>();
+        mobility->SetPosition(Vector(100.0, 200.0, 150.0));
+        PlatformSampler sampler;
+        sampler.Add("UAV-1", mobility);
+        ReplayLog log(m_schema, RUN_ID, 6000);
+        ScheduleSamples(6000, [&] { sampler.Record(log); });
+        const std::vector<Vector> velocities{Vector(0.0, 25.0, 0.0),
+                                             Vector(25.0, 0.0, 0.0),
+                                             Vector(0.0, -8.0, 0.0),
+                                             Vector(-1.0, 1.0, 0.0),
+                                             Vector(0.0, 0.0, 0.0)};
+        for (std::size_t i = 0; i < velocities.size(); ++i)
+        {
+            Simulator::Schedule(MilliSeconds(500 + 1000 * i),
+                                [=] { mobility->SetVelocity(velocities[i]); });
+        }
+        Simulator::Run();
+        Simulator::Destroy();
+
+        std::string text;
+        for (const JsonValue& event : Events(log))
+        {
+            const JsonValue& payload = event.At("payload");
+            text += event.At("platform_id").GetString() + " " +
+                    std::to_string(event.At("sim_time").GetInteger());
+            for (const char* name : {"xMm", "yMm", "heightMm", "headingMdeg"})
+            {
+                text += " " + std::to_string(payload.At(name).GetInteger());
+            }
+            text += "\n";
+        }
+        NS_TEST_EXPECT_MSG_EQ(text,
+                              "UAV-1 0 100000 200000 150000 0\n"
+                              "UAV-1 1000 100000 212500 150000 0\n"
+                              "UAV-1 2000 112500 225000 150000 90000\n"
+                              "UAV-1 3000 125000 221000 150000 180000\n"
+                              "UAV-1 4000 124500 217500 150000 315000\n"
+                              "UAV-1 5000 124000 218000 150000 315000\n"
+                              "UAV-1 6000 124000 218000 150000 315000\n",
+                              "samples");
+    }
+};
+
+/// RSD-VIS-01a, RSD-VIS-01c: files of the replay dataset.
+class DatasetTestCase : public ReplayTestCase
+{
+  public:
+    DatasetTestCase()
+        : ReplayTestCase("RSD-VIS-01a RSD-VIS-01c a dataset has its files and the manifest last")
+    {
+    }
+
+  private:
+    /**
+     * @param path a file
+     * @return its bytes
+     */
+    static std::string Read(const std::filesystem::path& path)
+    {
+        std::ifstream file(path, std::ios::binary);
+        return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    }
+
+    /**
+     * @param directory a directory
+     * @return the names of its files; empty if it does not exist
+     */
+    static std::set<std::string> Names(const std::filesystem::path& directory)
+    {
+        std::set<std::string> names;
+        if (std::filesystem::exists(directory))
+        {
+            for (const auto& entry : std::filesystem::directory_iterator(directory))
+            {
+                names.insert(entry.path().filename().string());
+            }
+        }
+        return names;
+    }
+
+    /**
+     * @param directory the output directory
+     * @param dataset the files
+     * @param manifest the manifest
+     * @return the error of the export, or "" if it succeeds
+     */
+    std::string Export(const std::filesystem::path& directory,
+                       const ReplayDataset& dataset,
+                       const std::string& manifest = "{}") const
+    {
+        try
+        {
+            ExportDataset(directory, m_scenarioSchema, dataset, manifest);
+            return "";
+        }
+        catch (const std::runtime_error& error)
+        {
+            return error.what();
+        }
+    }
+
+    void DoRun() override
+    {
+        const std::filesystem::path inputs(TULPAR_INPUT_DIR);
+        std::string error;
+        NS_TEST_ASSERT_MSG_EQ(
+            m_scenarioSchema.Load(Read(inputs / "schema/scenario.schema.json"), error),
+            true,
+            error);
+        ReplayLog log(m_schema, RUN_ID, 1000);
+        log.Record(Sample(0, "UAV-1"));
+        const ReplayDataset valid{Read(inputs / "reference/scenario.json"), log.GetText(), "{}"};
+        const std::filesystem::path root = CreateTempDirFilename("");
+
+        NS_TEST_ASSERT_MSG_EQ(Export(root / "valid", valid, "{\"schemaVersion\": 1}"), "", "valid");
+        // The evaluator, which runs after M-SIM, adds test_results.json.
+        const std::set<std::string> files{"events.jsonl",
+                                          "manifest.json",
+                                          "metrics.json",
+                                          "scenario.json"};
+        NS_TEST_EXPECT_MSG_EQ((Names(root / "valid") == files), true, "files of the dataset");
+        NS_TEST_EXPECT_MSG_EQ(Read(root / "valid/scenario.json"), valid.scenario, "scenario");
+        NS_TEST_EXPECT_MSG_EQ(Read(root / "valid/events.jsonl"), valid.events, "events");
+        NS_TEST_EXPECT_MSG_EQ(Read(root / "valid/metrics.json"), valid.metrics, "metrics");
+        NS_TEST_EXPECT_MSG_EQ(Read(root / "valid/manifest.json"),
+                              "{\"schemaVersion\": 1}",
+                              "manifest");
+        NS_TEST_EXPECT_MSG_NE(Export(root / "valid", valid), "", "a dataset is not overwritten");
+
+        ReplayDataset oracle = valid;
+        oracle.scenario.insert(oracle.scenario.find('{') + 1, "\"oracle\": {},");
+        NS_TEST_EXPECT_MSG_NE(Export(root / "oracle", oracle).find("/oracle"),
+                              std::string::npos,
+                              "a field of the oracle is refused");
+        ReplayDataset metrics = valid;
+        metrics.metrics = "{";
+        NS_TEST_EXPECT_MSG_NE(Export(root / "metrics", metrics), "", "incomplete metrics");
+        NS_TEST_EXPECT_MSG_NE(Export(root / "manifest", valid, ""), "", "empty manifest");
+        for (const char* name : {"oracle", "metrics", "manifest"})
+        {
+            NS_TEST_EXPECT_MSG_EQ(Names(root / name).size(), 0, name);
+        }
+
+        // An event file that cannot be written interrupts the export.
+        std::filesystem::create_directories(root);
+        std::ofstream(root / "file") << "x";
+        NS_TEST_EXPECT_MSG_EQ(ExportThrows(root / "file", valid), true, "no directory");
+        NS_TEST_EXPECT_MSG_EQ(Read(root / "file"), "x", "the other file is unchanged");
+    }
+
+    /**
+     * @param directory the output directory
+     * @param dataset the files
+     * @return true if the export ends with any exception
+     */
+    bool ExportThrows(const std::filesystem::path& directory, const ReplayDataset& dataset) const
+    {
+        try
+        {
+            ExportDataset(directory, m_scenarioSchema, dataset, "{}");
+            return false;
+        }
+        catch (const std::exception&)
+        {
+            return true;
+        }
+    }
+
+    JsonSchema m_scenarioSchema; ///< schema of scenario.json
+};
+
 /**
  * Test suite of the replay log of M-SIM and of the viewer code that needs no SIMDIS SDK.
  */
@@ -390,6 +577,8 @@ class TulparReplayTestSuite : public TestSuite
         AddTestCase(new OrderTestCase, Duration::QUICK);
         AddTestCase(new RefusalTestCase, Duration::QUICK);
         AddTestCase(new CoordinatesTestCase, Duration::QUICK);
+        AddTestCase(new PlatformSamplerTestCase, Duration::QUICK);
+        AddTestCase(new DatasetTestCase, Duration::QUICK);
     }
 };
 

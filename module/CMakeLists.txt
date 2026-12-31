@@ -105,7 +105,8 @@ set_source_files_properties(sim/tulpar-result-manifest.cc PROPERTIES COMPILE_DEF
 
 build_lib(
   LIBNAME tulpar
-  SOURCE_FILES sim/tulpar-json.cc
+  SOURCE_FILES sim/tulpar-exporter.cc
+               sim/tulpar-json.cc
                sim/tulpar-json-schema.cc
                sim/tulpar-scenario-input.cc
                sim/tulpar-observation-input.cc
@@ -117,7 +118,8 @@ build_lib(
                sim/tulpar-scenario.cc
                sim/tulpar-ground-truth.cc
                sim/tulpar-event-log.cc
-  HEADER_FILES sim/tulpar-json.h
+  HEADER_FILES sim/tulpar-exporter.h
+               sim/tulpar-json.h
                sim/tulpar-json-schema.h
                sim/tulpar-scenario-input.h
                sim/tulpar-observation-input.h
