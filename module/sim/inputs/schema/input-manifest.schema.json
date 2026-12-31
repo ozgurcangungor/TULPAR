@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "input_manifest.json",
+  "description": "Schema versions and digests of all input files of a run (RSD-EXP-16a).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "files"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "files": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "schemaVersion", "sha384"],
+        "properties": {
+          "name": {"enum": ["harness.json", "observations.jsonl", "operator_trace.jsonl", "oracle.json", "policy.json", "scenario.json"]},
+          "schemaVersion": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+          "sha384": {"type": "string", "pattern": "^[0-9a-f]{96}$"}
+        }
+      }
+    }
+  }
+}
