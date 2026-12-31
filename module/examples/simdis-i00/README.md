@@ -19,10 +19,10 @@ powershell -ExecutionPolicy Bypass -File scripts\i00_windows.ps1 -OutputDir <run
 powershell -ExecutionPolicy Bypass -File scripts\i00_windows.ps1 -OutputDir <run-dir> -RunId <run-id>
 ```
 
-`-SdkRoot` defaults to `%USERPROFILE%\Desktop\SimdisSDK` and holds `sdk`, `build`, `install`, `data` and `downloads`. The I-01 and I-02 viewer (`module/examples/simdis-i01`) is built against the same installed SDK by `scripts/i01_windows.ps1 -Build`.
+`-SdkRoot` defaults to `%USERPROFILE%\Desktop\SimdisSDK` and holds `sdk`, `build`, `install`, `data` and `downloads`. The offline viewer prototype (`module/examples/simdis-i01`) is built and run against the same installed SDK with `-Program simdis-i01`; it plays its synthetic position file and opens no network connection.
 
 The program opens a native 800 x 600 window with an empty scene and renders for 8 s. It exits with 0 when the window realizes, the scene holds no drawable and at least 12 frames are rendered. The run fails if the SDK is not at the pinned commit.
 
 ## Run records
 
-`records/<run-id>.json` holds the gate, the SDK version and commit, the exit code, the program output and the SHA-256 of the built program and of `main.cpp`. Viewer output is display only and never verification evidence (RSD-SIM-03).
+`records/<run-id>.json` holds the program (the gate in the record of 1 December 2026), the SDK version and commit, the exit code, the program output and the SHA-256 of the built program and of `main.cpp`. Viewer output is display only and never verification evidence.

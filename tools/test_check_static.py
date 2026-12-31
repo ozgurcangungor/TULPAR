@@ -23,8 +23,9 @@ BOTAN_HEADER = f"{RULES['botan_build']['dir']}/botan_all.h"
 
 
 def make_tree(dst):
-    """Copy what the checker reads: the module and the vendored Botan header."""
+    """Copy what the checker reads: the module, the scripts and the vendored Botan header."""
     shutil.copytree(ROOT / 'module', dst / 'module')
+    shutil.copytree(ROOT / 'scripts', dst / 'scripts')
     (dst / BOTAN_HEADER).parent.mkdir(parents=True)
     shutil.copy2(ROOT / BOTAN_HEADER, dst / BOTAN_HEADER)
 
@@ -41,6 +42,13 @@ def run_checker(root, rules=None):
 def append(root, rel, text):
     path = Path(root) / rel
     path.write_text(path.read_text(encoding='utf-8') + text, encoding='utf-8')
+
+
+def extend(root, rel, text):
+    """Append to a file, or create it."""
+    path = Path(root) / rel
+    path.write_text((path.read_text(encoding='utf-8') if path.exists() else '') + text,
+                    encoding='utf-8')
 
 
 def add_mesh_core_source(root, filename, separate_call=False):
@@ -62,21 +70,81 @@ def replace(root, rel, old, new):
     path.write_text(content.replace(old, new, 1), encoding='utf-8')
 
 
+EVALUATOR = 'scripts/evaluator/evaluator.py'
 LSC_PUSH = '    m_modules.push_back(std::make_unique<LscModule>(m_self, *m_sink));\n'
 
 CASES = [
-    ('viewer includes the agent state source (RSD-SIM-03a)', 'viewer',
+    ('M-SIM reads the host clock (RSD-EVS-01c)', 'host_time',
+     lambda r: append(r, 'module/sim/tulpar-scenario.cc',
+                      '\nstatic auto t0 = std::chrono::steady_clock::now();\n')),
+    ('M-SIM reads the host clock through an alias (RSD-EVS-01c)', 'host_time',
+     lambda r: append(r, 'module/sim/tulpar-scenario.cc',
+                      '\nusing Clock = std::chrono::system_clock;\n')),
+    ('an example reads the calendar time (RSD-EVS-01c)', 'host_time',
+     lambda r: append(r, 'module/examples/tulpar-g0.cc', '\nstatic auto t0 = std::time(nullptr);\n')),
+    ('a test reads the ns-3 wall clock (RSD-EVS-01c)', 'host_time',
+     lambda r: append(r, 'module/test/tulpar-sim-test-suite.cc',
+                      '\nstatic ns3::SystemWallClockMs g_clock;\n')),
+    ('an agent opens the oracle (RSD-EXP-17a)', 'oracle',
+     lambda r: append(r, 'module/agent/obs/tulpar-obs.cc',
+                      '\nstatic std::ifstream truth("oracle.json");\n')),
+    ('M-SIM opens the oracle (RSD-EXP-17a)', 'oracle',
+     lambda r: append(r, 'module/sim/tulpar-scenario.cc',
+                      '\nstatic std::ifstream truth("oracle.json");\n')),
+    ('the input manifest code opens a file (RSD-EXP-17a)', 'oracle',
+     lambda r: extend(r, 'module/sim/tulpar-run-identity.cc',
+                      '\nstatic const char* g_name = "oracle.json";\n'
+                      'static std::ifstream g_file(g_name);\n')),
+    ('a test that may name the oracle opens it (RSD-EXP-17a)', 'oracle',
+     lambda r: extend(r, 'module/test/tulpar-inputs-test-suite.cc',
+                      '\nstatic int g_a;\nstatic std::ifstream g_file("oracle.json");\n')),
+    ('a script other than the evaluator opens the oracle (RSD-EXP-17a)', 'oracle',
+     lambda r: append(r, 'scripts/g0_analyze.py', "\nopen('out/oracle.json')\n")),
+    ('an example includes the ground-truth store (RSD-EXP-17a)', 'oracle',
+     lambda r: append(r, 'module/examples/tulpar-g0.cc',
+                      '\n#include "../sim/tulpar-ground-truth.h"\n')),
+    ('the evaluator opens a file for writing (RSD-EXP-17b)', 'evaluator',
+     lambda r: append(r, EVALUATOR, "\nopen('scenario.json', 'w')\n")),
+    ('the evaluator opens a path for appending (RSD-EXP-17b)', 'evaluator',
+     lambda r: append(r, EVALUATOR, "\nPath('scenario.json').open(mode='a')\n")),
+    ('the evaluator opens a file in a computed mode (RSD-EXP-17b)', 'evaluator',
+     lambda r: append(r, EVALUATOR, "\nopen('scenario.json', sys.argv[1])\n")),
+    ('the evaluator opens a file through another name (RSD-EXP-17b)', 'evaluator',
+     lambda r: append(r, EVALUATOR, "\nwrite = open\nwrite('scenario.json', 'w')\n")),
+    ('the evaluator writes text to a path (RSD-EXP-17b)', 'evaluator',
+     lambda r: append(r, EVALUATOR, "\nPath('scenario.json').write_text('')\n")),
+    ('the evaluator imports a module that starts processes (RSD-EXP-17b)', 'evaluator',
+     lambda r: append(r, EVALUATOR, '\nimport subprocess\n')),
+    ('the evaluator is missing (RSD-EXP-17b)', 'evaluator',
+     lambda r: (r / EVALUATOR).unlink()),
+    ('viewer includes the agent state source (RSD-ARC-01d)', 'viewer',
      lambda r: append(r, 'module/examples/simdis-i01/viewer.cpp',
                       '\n#include "../../agent/evs/tulpar-evs.h"\n')),
-    ('viewer includes the simulator position source (RSD-SIM-03a)', 'viewer',
+    ('viewer includes the simulator position source (RSD-VIS-01b)', 'viewer',
      lambda r: append(r, 'module/examples/simdis-i01/viewer.cpp',
                       '\n#include <ns3/mobility-model.h>\n')),
-    ('bridge includes the evidence store (RSD-SIM-03c)', 'bridge',
-     lambda r: append(r, 'module/examples/simdis-i01/bridge/tulpar-i02-request.h',
-                      '\n#include "../../../agent/evs/tulpar-evs.h"\n')),
-    ('bridge includes an agent class (RSD-SIM-03d)', 'bridge',
-     lambda r: append(r, 'module/examples/simdis-i01/bridge/tulpar-i02-request.h',
-                      '\n#include "ns3/tulpar-agent.h"\n')),
+    ('viewer opens a network connection (RSD-VIS-01b)', 'viewer',
+     lambda r: append(r, 'module/examples/simdis-i01/viewer.cpp', '\n#include <WinSock2.h>\n')),
+    ('viewer names a network library in a pragma (RSD-VIS-01b)', 'viewer',
+     lambda r: append(r, 'module/examples/simdis-i00/main.cpp',
+                      '\n#pragma comment(lib, "ws2_32.lib")\n')),
+    ('viewer links a network library (RSD-VIS-01b)', 'viewer',
+     lambda r: append(r, 'module/examples/simdis-i01/CMakeLists.txt',
+                      '\ntarget_link_libraries(tulpar_viewer_prototype PRIVATE ws2_32)\n')),
+    ('viewer links the simulation library (RSD-VIS-01b)', 'viewer',
+     lambda r: append(r, 'module/examples/simdis-i01/CMakeLists.txt',
+                      '\ntarget_link_libraries(tulpar_viewer_prototype PRIVATE ${libtulpar})\n')),
+    ('viewer writes a file (RSD-VIS-08a)', 'viewer',
+     lambda r: append(r, 'module/examples/simdis-i01/viewer.cpp',
+                      '\nvoid Save() { std::ofstream file("events.jsonl"); }\n')),
+    ('viewer deletes a file (RSD-VIS-08a)', 'viewer',
+     lambda r: append(r, 'module/examples/simdis-i01/viewer.cpp',
+                      '\nvoid Drop() { std::filesystem::remove("events.jsonl"); }\n')),
+    ('viewer reads the test results (RSD-VIS-01d)', 'viewer',
+     lambda r: append(r, 'module/examples/simdis-i01/viewer.cpp',
+                      '\nconst char* results = "test_results.json";\n')),
+    ('viewer directory is missing (RSD-VIS-01b)', 'viewer',
+     lambda r: shutil.rmtree(r / 'module/examples/simdis-i01')),
     ('agent includes the ground-truth header by name (RSD-SIM-02a)', 'harness',
      lambda r: append(r, 'module/agent/sec/tulpar-sec.cc', '\n#include "tulpar-ground-truth.h"\n')),
     ('agent includes the ground-truth header by relative path (MD9)', 'harness',
