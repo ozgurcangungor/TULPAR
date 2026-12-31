@@ -1,73 +1,69 @@
 # TULPAR
 
-TULPAR is a distributed security and mission architecture for collectives of unmanned aerial vehicles (UAVs) and unmanned surface vehicles (USVs) that explore a maritime area together. It is built and evaluated in the ns-3 network simulator, and a viewer based on the SIMDIS SDK displays the computed results.
+TULPAR is a simulation study of a distributed collective of unmanned aerial vehicles (UAVs) and unmanned surface vehicles (USVs). The vehicles share synthetic observations of a maritime area, assess one another locally and carry out a fixed mission under recorded human supervision. The study runs in the ns-3 network simulator, and a viewer based on the SIMDIS SDK replays the completed run offline.
 
 Graduation project, Department of Computer Engineering, Yaşar University, 2026–2027. Advisor: Prof. Dr. Ahmet Hasan Koltuksuz.
 
 ## The problem
 
-The vehicles work in autonomous groups. They detect and classify surface contacts and keep a shared picture of what they have seen and how certain each conclusion is. Their links appear and disappear as they move, and islands and coastlines block links and lines of sight, so partitions and delayed delivery are a normal operating state rather than an exception.
+A team of vehicles depends on wireless links that appear and disappear, and on members that report what they observe. A member whose software is compromised still signs with its own valid key: cryptography shows who sent a message and that it arrived intact, but not that its content is true.
 
-The project addresses two problems:
-
-- **Sound conclusions without a leader.** The collective must agree on what is on the sea surface while its network keeps splitting and merging.
-- **A compromised member.** A compromised vehicle signs with its own valid key, so cryptography alone cannot show that it still behaves like a member.
-
-TULPAR answers both with evidence that every agent evaluates in the same deterministic way, so agreement comes from converging evidence rather than from a central authority. Operators supervise the mission through designated gateways with a small, closed set of mission commands, and headquarters holds no security authority during the mission.
+TULPAR asks whether independent agents can reach justified conclusions about the area and about each other without a central authority. Every agent evaluates the information it has received in the same deterministic way, but keeps its own view, because in a partitioned network the agents do not hold the same information at the same time. Operators affect mission permissions only, never security states or local safety.
 
 ## Scope
 
-- Mission configurations of up to 20 nodes in three groups. The configuration sets the vehicles and their sensor profiles, the groups, the operating area, the mission length and the gateways.
-- A reference scenario demonstrates the architecture: a 30-minute exploration of the waters around Marmara Island by twelve UAVs and seven USVs in three groups. The architecture is not tied to this scenario.
-- Simulation only: no real hardware or radios. Cryptography uses real algorithms through Botan.
+- One reference configuration: 12 UAVs and 7 USVs in three fixed groups, in a 30-minute run evaluated in 5 s steps.
+- Seven controlled experiment types of faulty or malicious behavior (S1 to S7), a network partition, a supervision link outage and a recorded human session with the commands HOLD, RESUME, ABORT and SUPPORT.
+- Simulation only: no physical vehicle, sensor, radio or satellite. Cryptography uses real algorithms through Botan.
+- The viewer shows a completed run near Marmara Island. The placement is a display choice, and the viewer has no live connection to the simulation.
 
-The requirements are specified in the [Requirements Specification Document (RSD)](docs/rsd/TULPAR_RSD.md): baseline requirements decomposed into atomic requirements, each with a verification method and an acceptance criterion. The RSD is a living document; its copy on `main` is the only valid version.
+The requirements are specified in the [Requirements Specification Document (RSD)](docs/rsd/TULPAR_RSD.md): requirement groups decomposed into atomic requirements, each with a verification method and an acceptance criterion. The RSD is a living document; its copy on `main` is the only valid version. Section 6.5 lists what is excluded.
 
 ## Architecture
 
-Every vehicle, and the optional command ship, runs the same agent. The agent consists of eight modules:
+Each of the 19 platforms runs the same agent. The agent consists of eight modules:
 
 | Module | Responsibility |
 |---|---|
-| M-COM Communication & Routing | Neighbor discovery, hop sessions, link-state records, Network Graph and path computation; ingress boundary and jamming indicator |
-| M-DEL Reliable Delivery & DTN | Delivery protocol, receipts, hop acknowledgments, bundle store and retries |
-| M-CRY Cryptographic Identity & Trust | Certificates, sessions, signing, bundle encryption and key epochs |
-| M-EVS Evidence Store | Signed record chains, bundles, digest and pull, root classes and taint |
-| M-OBS Observation & Fusion | Association, track initiation, statistical fusion, coverage and uncertainty |
-| M-SEC Distributed Security | Evidence layers, evidence strengths, response selection and enforcement lists |
-| M-MIS Mission & Cooperation | Mission state machine, task auction, connectivity repair, Verification Backlog, support contracts and operator commands |
-| M-LSC Local Safety Controller | Safety-envelope enforcement; acceptance or rejection of every waypoint |
+| M-COM Communication | UDP messages over the ns-3 Wi-Fi ad hoc network with OLSR routing; the read-only copy of the OLSR tables and the connectivity classes |
+| M-DEL Delivery | Bounded delivery: message states, acknowledgments, retries, queues and expiry |
+| M-CRY Cryptography | Provisioned identities, pairwise sessions, signatures with signing roles, and deterministic random input |
+| M-EVS Evidence store | Immutable signed records, window bundles, digests, reconciliation and late records |
+| M-OBS Observation fusion | Fusion of synthetic observations by independence root, claim statuses and the verification backlog |
+| M-SEC Security assessment | Findings F1 to F3, channel and platform states, permissions, recovery and quarantine |
+| M-MIS Mission | The fixed mission plan, guest participation, operator commands and the Return phase |
+| M-LSC Local safety controller | Accepts or refuses each movement segment against the area, the land square and the timed zones |
 
-The simulation harness (M-SIM) supplies the channel, mobility, synthetic sensor outputs and injected attacks, keeps the ground truth and writes the event log. No agent can read the ground truth.
+The simulation harness (M-SIM) loads the scenario, schedules the inputs, owns the network and mobility models and writes the event log. An evaluator outside M-SIM compares the event log of the run with the oracle. No agent can read the ground truth or the oracle.
 
-Each module is a separate static build target, so a module can use only what its target links. `tools/check_static.py` checks the include and link graph against RSD Table 4.25 and the architectural invariants: for example, security never reaches mission, the local safety controller links nothing but the shared types, and no agent code reaches the ground truth.
+Each module is a separate static build target, so a module can use only what its target links. `tools/check_static.py` checks the include and link graph against RSD Table 4.25 and the architectural invariants: for example, security reaches mission only through the permission view, the local safety controller links nothing but the shared types, and no agent code reaches the ground truth.
 
 ## Team
 
 | Member | Area |
 |---|---|
-| Cemre Karabulut | Communication and delivery; jamming indicator, gateways and backhaul |
+| Cemre Karabulut | Communication and delivery |
 | Özgür Can Güngör | Cryptography and the evidence store |
 | Berkan Mursal | Observation fusion and distributed security |
 | Berra Senem Mıynat | Mission management and operator commands |
-| Çağlar Mesci | Local safety controller; simulation infrastructure, SIMDIS viewer, operator console and post-mission analysis |
+| Çağlar Mesci | Local safety controller; simulation infrastructure, SIMDIS viewer, operator console and evaluator |
 
 Folder ownership and the working rules are in `CLAUDE.md`.
 
 ## Roadmap
 
-The work is built in stages, with a gate at the end of each month (RSD Section 5.4).
+The work is built in stages, each closed by an integration gate (RSD Section 5.4). Jira holds the current status of every work package.
 
-| Gate | Month | Content | Status |
-|---|---|---|---|
-| G0 | November 2026 | Simulation skeleton: module targets, seeded runs, event log and the G0 checks | In progress ([report](docs/g0/G0_report.md)) |
-| G1 | December 2026 | Mesh and delivery | Planned |
-| G2 | January 2027 | Evidence store; sessions and keys | Planned |
-| G3 | February 2027 | Observation fusion, completing the minimum working system | Planned |
-| G4 | March 2027 | Distributed security (Core tier) | Planned |
-| G5 | April 2027 | Group autonomy (Target tier) | Planned |
-| G6 | May 2027 | Experiments and visualization | Planned |
-| Final report | June 2027 | | Planned |
+| Gate | Target | Content |
+|---|---|---|
+| G0 | 15 January 2027 | Environment: toolchain, build targets, static checks, deterministic log format and CI |
+| G1 | 29 January 2027 | Schemas, record encoding, provisioning and a small scenario through the evaluation cycle |
+| G2 | 26 February 2027 | Network, delivery, reconciliation and SATCOM model; a sample dataset in the viewer |
+| G3 | 19 March 2027 | Independent module tests |
+| G4 | 26 March 2027 | Policy, reference scenario and oracle fixed; formal verification |
+| G5 | 16 April 2027 | Integration: the reference run and its predicates |
+| G6 | 30 April 2027 | Demonstration: the recorded human session and its replay |
+| Final report | 30 April 2027 | |
 
 ## Getting started
 
@@ -97,11 +93,12 @@ cd external/ns-3
 | `module/examples/`, `module/test/` | Scenarios and the ns-3 test suites |
 | `tools/` | Static dependency and wall-clock checks |
 | `scripts/` | Bootstrap, build and gate checks |
-| `docs/` | RSD, gate reports and the Jira backlog map |
+| `docs/rsd/` | The RSD and the mapping of the earlier requirement identifiers |
+| `docs/design/`, `docs/g0/`, `docs/backlog/` | Design documents, the G0 report and the historical Jira backlog map; where they differ from the RSD, the RSD governs |
 
 ## How we work
 
-- **Jira.** All work is tracked in the Jira project `TULPAR`. Every issue names the RSD requirements it covers, and [`docs/backlog/TULPAR_Jira_Backlog.json`](docs/backlog/TULPAR_Jira_Backlog.json) maps the issues to requirements, gates and owners.
+- **Jira.** All work is tracked in the Jira project `TULPAR`. The open work packages carry the label `work-package`, and each one lists its RSD requirements and acceptance criteria. The labels of closed issues are explained in [`CLAUDE.md`](CLAUDE.md).
 - **Branches.** One short-lived branch per Jira issue, created from `main` and named `TULPAR-<n>-<short-name>`. Every commit message starts with the issue key, for example `TULPAR-123: Add beacon jitter`.
 - **Pull requests.** Changes reach `main` only through pull requests, and a pull request is merged only when CI passes: static checks, code style, build, ns-3 test suites and gate checks.
 - **Evidence.** A requirement is marked verified only with a run id, a seed and a commit. Numbers that no run produced never appear in results.
