@@ -82,6 +82,67 @@ class TulparTransportValidityTestCase : public TestCase
     }
 };
 
+/// Checks when the last window's bundle can still be sent and received.
+class TulparWindowEvidenceValidityTestCase : public TestCase
+{
+  public:
+    /// Register the transport portion of the drain boundary requirement.
+    TulparWindowEvidenceValidityTestCase()
+        : TestCase("RSD-COM-04e C3 window evidence stays valid until the drain ends")
+    {
+    }
+
+  private:
+    /// Exercise the reference run's final bundle at creation, before expiry and at expiry.
+    void DoRun() override
+    {
+        constexpr std::uint64_t missionEndMs = 1800000;
+        constexpr std::uint64_t drainEndMs = 1805000;
+        const auto bundle = TransportValidity::WindowEvidence(missionEndMs, missionEndMs);
+        const auto digest = TransportValidity::WindowEvidence(1795000, missionEndMs);
+        NS_TEST_ASSERT_MSG_EQ(bundle.has_value(), true, "The last window bundle has no validity");
+        NS_TEST_ASSERT_MSG_EQ(digest.has_value(), true, "The window digest has no validity");
+        NS_TEST_EXPECT_MSG_EQ(bundle->ExpiresMs(), drainEndMs, "The drain ended at the wrong time");
+        NS_TEST_EXPECT_MSG_EQ(bundle->IsValidAt(missionEndMs - 1), false, "Sent before creation");
+        NS_TEST_EXPECT_MSG_EQ(bundle->IsValidAt(missionEndMs), true, "Expired at mission end");
+        NS_TEST_EXPECT_MSG_EQ(bundle->IsValidAt(drainEndMs - 1), true, "Expired before drain end");
+        NS_TEST_EXPECT_MSG_EQ(bundle->IsValidAt(drainEndMs), false, "Sent at drain end");
+        NS_TEST_EXPECT_MSG_EQ(digest->IsValidAt(drainEndMs - 1), true, "Digest expired too early");
+        NS_TEST_EXPECT_MSG_EQ(digest->IsValidAt(drainEndMs), false, "Digest sent at drain end");
+
+        TransportReassembly receiver;
+        const auto validate = [](std::span<const std::uint8_t> bytes) {
+            return bytes.size() == 1 && bytes.front() == 0xA5;
+        };
+        const TransportFragment fragment{0, 1, {0xA5}};
+        const auto received = receiver.Accept({"UAV-1", "window-359"},
+                                              bundle->ExpiresMs(),
+                                              drainEndMs - 1,
+                                              fragment,
+                                              validate);
+        NS_TEST_EXPECT_MSG_EQ((received.status == TransportReassembly::Status::Complete),
+                              true,
+                              "Final bundle received before drain end was rejected");
+        const auto expired = receiver.Accept({"UAV-2", "window-359"},
+                                             bundle->ExpiresMs(),
+                                             drainEndMs,
+                                             fragment,
+                                             validate);
+        NS_TEST_EXPECT_MSG_EQ((expired.status == TransportReassembly::Status::Expired),
+                              true,
+                              "Final bundle received at drain end was accepted");
+
+        const auto shortMission = TransportValidity::WindowEvidence(120000, 120000);
+        NS_TEST_ASSERT_MSG_EQ(shortMission.has_value(), true, "Short mission has no drain");
+        NS_TEST_EXPECT_MSG_EQ(shortMission->ExpiresMs(), 125000, "Drain used a fixed end time");
+        const auto maximum = std::numeric_limits<std::uint64_t>::max();
+        NS_TEST_EXPECT_MSG_EQ(
+            TransportValidity::WindowEvidence(maximum - 4999, maximum - 4999).has_value(),
+            false,
+            "Drain time wrapped");
+    }
+};
+
 /// Checks the transport scheduler's three ordering keys.
 class TulparReadyTransportQueueTestCase : public TestCase
 {
@@ -1282,6 +1343,7 @@ class TulparDelTestSuite : public TestSuite
         : TestSuite("tulpar-del", Type::UNIT)
     {
         AddTestCase(new TulparTransportValidityTestCase, Duration::QUICK);
+        AddTestCase(new TulparWindowEvidenceValidityTestCase, Duration::QUICK);
         AddTestCase(new TulparReadyTransportQueueTestCase, Duration::QUICK);
         AddTestCase(new TulparTransportSplitTestCase, Duration::QUICK);
         AddTestCase(new TulparTransportReassemblyTestCase, Duration::QUICK);

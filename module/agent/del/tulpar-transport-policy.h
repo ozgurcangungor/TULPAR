@@ -27,7 +27,7 @@ enum class TransportClass
     C0,
 };
 
-/** Logical validity of a C1 or C2 message (RSD-COM-04c and RSD-COM-04d). */
+/** Logical validity of C1, C2 and C3 window messages (RSD-COM-04c to RSD-COM-04e). */
 class TransportValidity
 {
   public:
@@ -69,6 +69,23 @@ class TransportValidity
                                                     std::uint64_t missionEndMs)
     {
         return Until(createdMs, missionEndMs);
+    }
+
+    /**
+     * @param createdMs Creation time of a C3 window bundle or digest.
+     * @param missionEndMs Configured end of the mission.
+     * @return Validity through the drain, excluding its end, or no result for invalid times.
+     */
+    static std::optional<TransportValidity> WindowEvidence(std::uint64_t createdMs,
+                                                           std::uint64_t missionEndMs)
+    {
+        constexpr std::uint64_t drainDurationMs = 5000;
+        const auto drain = ForDuration(missionEndMs, drainDurationMs);
+        if (!drain)
+        {
+            return std::nullopt;
+        }
+        return Until(createdMs, drain->ExpiresMs());
     }
 
     /**
