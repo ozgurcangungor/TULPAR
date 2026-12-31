@@ -124,7 +124,7 @@ class Checker:
                     self.fail('wall_clock', f'{rel}:{line}', f'matches {pattern!r}')
 
     def check_viewer(self):
-        """RSD-ARC-01d, RSD-VIS-01b, RSD-VIS-08b: the viewer reads datasets only."""
+        """RSD-ARC-01d, RSD-VIS-01b, RSD-VIS-01d, RSD-VIS-08a, RSD-VIS-08b: the viewer only reads datasets."""
         rule = self.rules['viewer']
         module = (self.root / rule['project_root']).resolve()
         for directory in rule['dirs']:
@@ -156,6 +156,11 @@ class Checker:
                 fail(match, f'viewer includes the network header {name}')
         for match in re.finditer(r'\bpragma\s+comment\s*\(\s*lib\b', code):
             fail(match, 'viewer names a library in a pragma')
+        for match in re.finditer(rule['file_writers'], code):
+            fail(match, f'viewer can write a file with {match.group(0).strip()}')
+        for name in rule['unread_files']:
+            for match in re.finditer(re.escape(name), code):
+                fail(match, f'viewer names {name}')
 
     def check_viewer_links(self, path, rule):
         """RSD-VIS-01b: no simulation library and no network library is linked."""
@@ -189,6 +194,7 @@ class Checker:
         """RSD-EXP-17a, MD9: include scan for the ground-truth store and name scan for the oracle."""
         rule = self.rules['oracle']
         exempt = [(self.root / p).resolve() for p in rule['exempt']]
+        may_name = [(self.root / p).resolve() for p in rule['may_name']]
         store = (self.root / rule['store_dir']).resolve()
         for base in rule['scan']:
             for path in sorted((self.root / base).rglob('*')):
@@ -201,6 +207,12 @@ class Checker:
                 code = strip_comments(text) if source else re.sub(r'(?m)^\s*#.*$', '', text)
                 where = path.relative_to(self.root)
                 for m in re.finditer(rule['pattern'], code, re.I):
+                    if full in may_name:
+                        # The whole file in M-SIM, elsewhere the statement around the name
+                        begin = 0 if store in full.parents else code.rfind(';', 0, m.start()) + 1
+                        end = len(code) if begin == 0 else code.find(';', m.start())
+                        if not source or not re.search(rule['open_pattern'], code[begin:end]):
+                            continue
                     self.fail('oracle', f'{where}:{code.count(chr(10), 0, m.start()) + 1}',
                               'names the oracle outside the evaluator')
                 if source and store not in full.parents:

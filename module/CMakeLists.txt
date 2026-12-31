@@ -92,6 +92,7 @@ tulpar_static_target(tulpar_lsc
 # Agent root: wires the eight modules of one vehicle together.
 tulpar_static_target(tulpar_agent
   SOURCES ${TULPAR_DIR}/agent/root/tulpar-agent.cc
+          ${TULPAR_DIR}/agent/root/tulpar-digest.cc
   INCLUDE ${TULPAR_DIR}/agent/root
   DEPS tulpar_common tulpar_cry tulpar_com tulpar_del tulpar_evs tulpar_obs
        tulpar_sec tulpar_mis tulpar_lsc ${libnetwork}
@@ -99,13 +100,22 @@ tulpar_static_target(tulpar_agent
 
 build_lib(
   LIBNAME tulpar
-  SOURCE_FILES sim/tulpar-scenario.cc
+  SOURCE_FILES sim/tulpar-json.cc
+               sim/tulpar-json-schema.cc
+               sim/tulpar-scenario-input.cc
+               sim/tulpar-observation-input.cc
+               sim/tulpar-harness-input.cc
+               sim/tulpar-run-identity.cc
+               sim/tulpar-scenario.cc
                sim/tulpar-ground-truth.cc
                sim/tulpar-event-log.cc
-               sim/tulpar-reference-config.cc
-               sim/tulpar-land-mask.cc
-               sim/tulpar-land-mask-data.cc
-  HEADER_FILES sim/tulpar-scenario.h
+  HEADER_FILES sim/tulpar-json.h
+               sim/tulpar-json-schema.h
+               sim/tulpar-scenario-input.h
+               sim/tulpar-observation-input.h
+               sim/tulpar-harness-input.h
+               sim/tulpar-run-identity.h
+               sim/tulpar-scenario.h
   LIBRARIES_TO_LINK ${libcore}
                     ${libnetwork}
                     ${libinternet}
@@ -121,6 +131,11 @@ build_lib(
 # library with the plain signature of target_link_libraries, which later calls must also use.
 if(TARGET tulpar-test)
   target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-com-test-suite.cc)
+  target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-inputs-test-suite.cc)
+  target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-manifest-test-suite.cc)
+  target_compile_definitions(tulpar-test PRIVATE
+    TULPAR_INPUT_DIR="${TULPAR_DIR}/sim/inputs"
+    TULPAR_VECTOR_FILE="${TULPAR_DIR}/test/tulpar-run-identity-vectors.json")
   target_link_libraries(tulpar-test tulpar_mesh_core tulpar_hop_retry)
   target_link_libraries(tulpar-test tulpar_crypto)
   target_link_libraries(tulpar-test tulpar_del)

@@ -10,7 +10,6 @@
 #   3. same seed in two processes                  RSD-SIM-01d, gate I-07
 #   4. same seed on a loaded and an idle host      RSD-SIM-01a
 #   5. hidden attacker label in two processes      RSD-SIM-02b (hidden-label part)
-#   6. ns-3 test suite tulpar-reference-config     RSD-ORG-01a to RSD-ORG-01d, RSD-CMC-05b (TULPAR-156)
 # Writes logs, hashes and a summary to out/g0/. Exit status 0 only if all pass.
 set -euo pipefail
 
@@ -46,15 +45,6 @@ else
     record "FAIL test suite tulpar-g0"; status=1
 fi
 
-record "== ns-3 test suite tulpar-reference-config (TULPAR-156)"
-if ./test.py --no-build -s tulpar-reference-config > "$OUT/test_suite_config.txt" 2>&1 &&
-   grep -q "1 of 1 tests passed (1 passed, 0 skipped, 0 failed, 0 crashed" "$OUT/test_suite_config.txt" &&
-   ./ns3 run --no-build "test-runner --test-name=tulpar-reference-config --verbose" > "$OUT/test_cases_config.txt" 2>&1; then
-    record "PASS test suite tulpar-reference-config ($(grep -c '^  PASS' "$OUT/test_cases_config.txt" || true) of 5 test cases passed)"
-else
-    record "FAIL test suite tulpar-reference-config"; status=1
-fi
-
 run_g0() {  # name, extra args...
     local name="$1"; shift
     ./ns3 run --no-build "tulpar-g0 --runId=$RUN_ID --seed=$SEED --run=$RUN --duration=$DURATION \
@@ -67,7 +57,14 @@ trace_hash() {
     sed -nE 's/.* trace_hash=([0-9a-f]{16})([[:space:]].*)?$/\1/p' "$1"
 }
 
-record "== same seed, two processes (RSD-SIM-01d, I-07)"
+record "== log comparison tool (RSD-EXP-10e)"
+if python3 "$ROOT/scripts/test_compare_logs.py" | tee "$OUT/test_compare_logs.txt"; then
+    record "PASS log comparison tool"
+else
+    record "FAIL log comparison tool"; status=1
+fi
+
+record "== same seed, two processes (RSD-SIM-01d, RSD-EXP-10e, I-07)"
 run_g0 same-a
 run_g0 same-b
 if python3 "$ROOT/scripts/g0_analyze.py" "$OUT/same-a.events.log" > "$OUT/same-a.analysis.json" &&
@@ -77,10 +74,11 @@ if python3 "$ROOT/scripts/g0_analyze.py" "$OUT/same-a.events.log" > "$OUT/same-a
 else
     record "FAIL analysis failed or results differ (I-07)"; status=1
 fi
-if cmp -s "$OUT/same-a.events.log" "$OUT/same-b.events.log" && [ -s "$OUT/same-a.events.log" ]; then
-    record "PASS identical event logs, sha256 $(cat "$OUT/same-a.events.sha256")"
+if python3 "$ROOT/scripts/compare_logs.py" "$OUT/same-a.events.log" "$OUT/same-b.events.log" |
+   tee "$OUT/same.difference.txt"; then
+    record "PASS identical event logs (RSD-EXP-10e), sha256 $(cat "$OUT/same-a.events.sha256")"
 else
-    record "FAIL event logs differ"; status=1
+    record "FAIL event logs differ (RSD-EXP-10e): $(grep -m 1 differ "$OUT/same.difference.txt" || true)"; status=1
 fi
 trace_a="$(trace_hash "$OUT/same-a.stdout.txt")"
 trace_b="$(trace_hash "$OUT/same-b.stdout.txt")"
@@ -108,7 +106,7 @@ done
 run_g0 loaded
 kill "${burners[@]}" 2>/dev/null || true
 burners=()
-if cmp -s "$OUT/same-a.events.log" "$OUT/loaded.events.log"; then
+if python3 "$ROOT/scripts/compare_logs.py" "$OUT/same-a.events.log" "$OUT/loaded.events.log"; then
     record "PASS loaded-host log identical to idle-host log"
 else
     record "FAIL loaded-host log differs"; status=1
@@ -117,7 +115,7 @@ fi
 record "== hidden attacker label (RSD-SIM-02b, hidden-label part)"
 run_g0 label-none --attacker=none
 run_g0 label-uav1 --attacker=UAV-1
-if cmp -s "$OUT/label-none.events.log" "$OUT/label-uav1.events.log" &&
+if python3 "$ROOT/scripts/compare_logs.py" "$OUT/label-none.events.log" "$OUT/label-uav1.events.log" &&
    ! cmp -s "$OUT/label-none.truth.log" "$OUT/label-uav1.truth.log"; then
     record "PASS agent logs identical, ground-truth logs differ"
 else

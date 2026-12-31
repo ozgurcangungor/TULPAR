@@ -44,6 +44,13 @@ def append(root, rel, text):
     path.write_text(path.read_text(encoding='utf-8') + text, encoding='utf-8')
 
 
+def extend(root, rel, text):
+    """Append to a file, or create it."""
+    path = Path(root) / rel
+    path.write_text((path.read_text(encoding='utf-8') if path.exists() else '') + text,
+                    encoding='utf-8')
+
+
 def add_mesh_core_source(root, filename, separate_call=False):
     """Add a transport-dependent file with an arbitrary name to the mesh core target."""
     (root / 'module/agent/com' / filename).write_text('#include <ns3/socket.h>\n', encoding='utf-8')
@@ -84,6 +91,13 @@ CASES = [
     ('M-SIM opens the oracle (RSD-EXP-17a)', 'oracle',
      lambda r: append(r, 'module/sim/tulpar-scenario.cc',
                       '\nstatic std::ifstream truth("oracle.json");\n')),
+    ('the input manifest code opens a file (RSD-EXP-17a)', 'oracle',
+     lambda r: extend(r, 'module/sim/tulpar-run-identity.cc',
+                      '\nstatic const char* g_name = "oracle.json";\n'
+                      'static std::ifstream g_file(g_name);\n')),
+    ('a test that may name the oracle opens it (RSD-EXP-17a)', 'oracle',
+     lambda r: extend(r, 'module/test/tulpar-inputs-test-suite.cc',
+                      '\nstatic int g_a;\nstatic std::ifstream g_file("oracle.json");\n')),
     ('a script other than the evaluator opens the oracle (RSD-EXP-17a)', 'oracle',
      lambda r: append(r, 'scripts/g0_analyze.py', "\nopen('out/oracle.json')\n")),
     ('an example includes the ground-truth store (RSD-EXP-17a)', 'oracle',
@@ -120,6 +134,15 @@ CASES = [
     ('viewer links the simulation library (RSD-VIS-01b)', 'viewer',
      lambda r: append(r, 'module/examples/simdis-i01/CMakeLists.txt',
                       '\ntarget_link_libraries(tulpar_viewer_prototype PRIVATE ${libtulpar})\n')),
+    ('viewer writes a file (RSD-VIS-08a)', 'viewer',
+     lambda r: append(r, 'module/examples/simdis-i01/viewer.cpp',
+                      '\nvoid Save() { std::ofstream file("events.jsonl"); }\n')),
+    ('viewer deletes a file (RSD-VIS-08a)', 'viewer',
+     lambda r: append(r, 'module/examples/simdis-i01/viewer.cpp',
+                      '\nvoid Drop() { std::filesystem::remove("events.jsonl"); }\n')),
+    ('viewer reads the test results (RSD-VIS-01d)', 'viewer',
+     lambda r: append(r, 'module/examples/simdis-i01/viewer.cpp',
+                      '\nconst char* results = "test_results.json";\n')),
     ('viewer directory is missing (RSD-VIS-01b)', 'viewer',
      lambda r: shutil.rmtree(r / 'module/examples/simdis-i01')),
     ('agent includes the ground-truth header by name (RSD-SIM-02a)', 'harness',
