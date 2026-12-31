@@ -88,10 +88,18 @@
     "may_link": ["VSI::simVis", "VSI::simUtil", "${OSGTEXT_LIBRARY}"]
   },
   "oracle": {
-    "description": "RSD-EXP-17a and invariant MD9. No file under scan names the oracle outside comments, except the evaluator and the static checks themselves, and no source outside store_dir includes the header of the ground-truth store.",
+    "description": "RSD-EXP-17a and invariant MD9. No file under scan names the oracle outside comments, except the evaluator, the static checks themselves and the files of may_name. Those hold the name as data only, because the input manifest records the digest of every input file (RSD-EXP-16a) and the schemas refuse fields of the oracle (RSD-EXP-13f): a source of may_name in store_dir opens no file at all, and in another source no statement with the name matches open_pattern. No source outside store_dir includes the header of the ground-truth store.",
     "scan": ["module", "scripts", "tools", "docker", ".github"],
     "pattern": "oracle",
     "exempt": ["scripts/evaluator", "tools/check_static.py", "tools/test_check_static.py", "tools/deps_rules.json"],
+    "may_name": [
+      "module/sim/inputs/schema/harness.schema.json",
+      "module/sim/inputs/schema/input-manifest.schema.json",
+      "module/sim/tulpar-run-identity.cc",
+      "module/test/tulpar-inputs-test-suite.cc",
+      "module/test/tulpar-manifest-test-suite.cc"
+    ],
+    "open_pattern": "\\b(i?fstream|filebuf|f?open|freopen|ReadFile|ReadInput)\\b",
     "store_header": "tulpar-ground-truth.h",
     "store_dir": "module/sim"
   },

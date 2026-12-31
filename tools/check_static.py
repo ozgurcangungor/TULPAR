@@ -171,6 +171,7 @@ class Checker:
         """RSD-EXP-17a, MD9: include scan for the ground-truth store and name scan for the oracle."""
         rule = self.rules['oracle']
         exempt = [(self.root / p).resolve() for p in rule['exempt']]
+        may_name = [(self.root / p).resolve() for p in rule['may_name']]
         store = (self.root / rule['store_dir']).resolve()
         for base in rule['scan']:
             for path in sorted((self.root / base).rglob('*')):
@@ -183,6 +184,12 @@ class Checker:
                 code = strip_comments(text) if source else re.sub(r'(?m)^\s*#.*$', '', text)
                 where = path.relative_to(self.root)
                 for m in re.finditer(rule['pattern'], code, re.I):
+                    if full in may_name:
+                        # The whole file in M-SIM, elsewhere the statement around the name
+                        begin = 0 if store in full.parents else code.rfind(';', 0, m.start()) + 1
+                        end = len(code) if begin == 0 else code.find(';', m.start())
+                        if not source or not re.search(rule['open_pattern'], code[begin:end]):
+                            continue
                     self.fail('oracle', f'{where}:{code.count(chr(10), 0, m.start()) + 1}',
                               'names the oracle outside the evaluator')
                 if source and store not in full.parents:
