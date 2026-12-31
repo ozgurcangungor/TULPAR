@@ -1,0 +1,182 @@
+/*
+ * Copyright (c) 2026 TULPAR project team
+ *
+ * SPDX-License-Identifier: GPL-2.0-only
+ */
+
+#include "tulpar-replay-log.h"
+
+#include "tulpar-json.h"
+
+#include "ns3/nstime.h"
+#include "ns3/simulator.h"
+
+#include <algorithm>
+#include <stdexcept>
+
+namespace ns3
+{
+namespace tulpar
+{
+
+namespace
+{
+
+const std::string FILE_NAME = "events.jsonl"; ///< file of the events
+constexpr uint64_t SAMPLE_PERIOD_MS = 1000;   ///< period of the position samples (RSD-VIS-04a)
+
+/**
+ * @param name name of an envelope field
+ * @param value its text
+ * @return the field as JSON, or nothing if the text is empty
+ */
+std::string
+OptionalField(const std::string& name, const std::string& value)
+{
+    return value.empty() ? "" : "\"" + name + "\": " + ToJsonString(value) + ", ";
+}
+
+/**
+ * @param event an event
+ * @return its fields after event_type in the order of the envelope
+ */
+std::string
+Fields(const ReplayEvent& event)
+{
+    return OptionalField("platform_id", event.platformId) +
+           OptionalField("observer_id", event.observerId) +
+           OptionalField("subject_id", event.subjectId) +
+           OptionalField("policy_version", event.policyVersion) +
+           "\"reason_refs\": " + event.reasonRefs + ", \"payload\": " + event.payload;
+}
+
+/**
+ * @param value a JSON value
+ * @return true if it holds a number that is no integer (RSD-IFC-06a)
+ */
+bool
+HasReal(const JsonValue& value)
+{
+    switch (value.GetType())
+    {
+    case JsonValue::Type::Real:
+        return true;
+    case JsonValue::Type::Array:
+        return std::ranges::any_of(value.GetElements(), HasReal);
+    case JsonValue::Type::Object:
+        return std::ranges::any_of(value.GetMembers(), [](const JsonValue::Member& member) {
+            return HasReal(member.second);
+        });
+    default:
+        return false;
+    }
+}
+
+} // namespace
+
+ReplayLog::ReplayLog(const JsonSchema& schema, const std::string& runId, uint64_t endMs)
+    : m_schema(schema),
+      m_runId(runId),
+      m_endMs(endMs)
+{
+}
+
+uint64_t
+ReplayLog::Record(const ReplayEvent& event)
+{
+    const uint64_t sequence = m_count + 1;
+    const bool isSample = event.type == "PlatformSample";
+    const auto refuse = [&](const std::string& reason) {
+        throw std::invalid_argument(FILE_NAME + ":" + std::to_string(sequence) + ": " + reason);
+    };
+    const std::string line = "{\"schema_version\": 1, \"run_id\": " + ToJsonString(m_runId) +
+                             ", \"sequence\": " + std::to_string(sequence) +
+                             ", \"sim_time\": " + std::to_string(event.timeMs) +
+                             ", \"event_type\": " + ToJsonString(event.type) + ", " +
+                             Fields(event) + "}";
+    JsonValue value;
+    std::string error;
+    if (line.find_first_of("\r\n") != std::string::npos)
+    {
+        refuse("line break in the event");
+    }
+    if (!JsonValue::Parse(line, value, error))
+    {
+        refuse(error);
+    }
+    std::vector<ConfigProblem> problems = m_schema.Check(value, FILE_NAME, sequence);
+    if (problems.empty())
+    {
+        problems = m_schema.CheckDefinition(event.type, value, FILE_NAME, sequence);
+    }
+    if (!problems.empty())
+    {
+        throw std::invalid_argument(problems.front().ToText());
+    }
+    if (HasReal(value))
+    {
+        refuse("number that is no integer");
+    }
+    if (event.timeMs < m_lastMs || event.timeMs > m_endMs)
+    {
+        refuse("time " + std::to_string(event.timeMs) + " ms is not between " +
+               std::to_string(m_lastMs) + " ms and " + std::to_string(m_endMs) + " ms");
+    }
+    if (isSample && m_hasOther && m_lastOtherMs == event.timeMs)
+    {
+        refuse("PlatformSample after another event of its time");
+    }
+    if (event.type == "HistoryCorrection" &&
+        value.At("payload").At("correctedSequence").GetInteger() >= static_cast<int64_t>(sequence))
+    {
+        refuse("HistoryCorrection of an event that is not earlier");
+    }
+
+    m_text += line + "\n";
+    m_count = sequence;
+    m_lastMs = event.timeMs;
+    if (!isSample)
+    {
+        m_hasOther = true;
+        m_lastOtherMs = event.timeMs;
+    }
+    return sequence;
+}
+
+uint64_t
+ReplayLog::RecordState(const ReplayEvent& event, const std::string& item)
+{
+    std::string key;
+    for (const std::string& part :
+         {event.type, event.platformId, event.observerId, event.subjectId, item})
+    {
+        key += ToJsonString(part);
+    }
+    const std::string state = Fields(event);
+    const auto last = m_states.find(key);
+    if (last != m_states.end() && last->second == state)
+    {
+        return 0;
+    }
+    const uint64_t sequence = Record(event);
+    m_states[key] = state;
+    return sequence;
+}
+
+const std::string&
+ReplayLog::GetText() const
+{
+    return m_text;
+}
+
+void
+ScheduleSamples(uint64_t endMs, const std::function<void()>& sample)
+{
+    for (uint64_t timeMs = 0; timeMs <= endMs; timeMs += SAMPLE_PERIOD_MS)
+    {
+        Simulator::Schedule(MilliSeconds(timeMs) - Simulator::Now(), sample);
+    }
+}
+
+} // namespace tulpar
+} // namespace ns3
