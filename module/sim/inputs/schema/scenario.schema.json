@@ -1,0 +1,464 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "scenario.json",
+  "description": "Agent-facing scenario of a run (RSD-EXP-13). It holds no expected status, ground-truth label or experiment type; every object refuses unknown fields (RSD-EXP-13f).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "scenarioId",
+    "planEndMs",
+    "missionEndMs",
+    "areaM",
+    "landM",
+    "displayOrigin",
+    "motion",
+    "zones",
+    "groups",
+    "platforms",
+    "operatorIds",
+    "supervisionEndpointId",
+    "ungroupedVehicleIds",
+    "contacts",
+    "claims",
+    "verificationOpportunities",
+    "guestOpportunities",
+    "tasks"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "scenarioId": {
+      "$ref": "#/$defs/id"
+    },
+    "planEndMs": {
+      "$ref": "#/$defs/timeMs"
+    },
+    "missionEndMs": {
+      "$ref": "#/$defs/timeMs"
+    },
+    "areaM": {
+      "$ref": "#/$defs/rectangleM"
+    },
+    "landM": {
+      "$ref": "#/$defs/rectangleM"
+    },
+    "displayOrigin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "latitudeDeg",
+        "longitudeDeg"
+      ],
+      "properties": {
+        "latitudeDeg": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "longitudeDeg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        }
+      }
+    },
+    "motion": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "speedMps",
+          "heightM"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "UAV",
+              "USV"
+            ]
+          },
+          "speedMps": {
+            "type": "integer",
+            "exclusiveMinimum": 0
+          },
+          "heightM": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "zones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "zoneId",
+          "regionM",
+          "activeFromMs",
+          "activeToMs"
+        ],
+        "properties": {
+          "zoneId": {
+            "$ref": "#/$defs/id"
+          },
+          "regionM": {
+            "$ref": "#/$defs/rectangleM"
+          },
+          "activeFromMs": {
+            "$ref": "#/$defs/timeMs"
+          },
+          "activeToMs": {
+            "$ref": "#/$defs/timeMs"
+          }
+        }
+      }
+    },
+    "groups": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "groupId",
+          "centerM",
+          "regionM"
+        ],
+        "properties": {
+          "groupId": {
+            "$ref": "#/$defs/id"
+          },
+          "centerM": {
+            "$ref": "#/$defs/pointM"
+          },
+          "regionM": {
+            "$ref": "#/$defs/rectangleM"
+          }
+        }
+      }
+    },
+    "platforms": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "platformId",
+          "groupId",
+          "kind",
+          "profileId",
+          "buildClass",
+          "startM",
+          "returnM"
+        ],
+        "properties": {
+          "platformId": {
+            "$ref": "#/$defs/id"
+          },
+          "groupId": {
+            "$ref": "#/$defs/id"
+          },
+          "kind": {
+            "enum": [
+              "UAV",
+              "USV"
+            ]
+          },
+          "profileId": {
+            "enum": [
+              "EO-X",
+              "IR-Y",
+              "Radar-Z"
+            ]
+          },
+          "buildClass": {
+            "enum": [
+              "E",
+              "I",
+              "R"
+            ]
+          },
+          "startM": {
+            "$ref": "#/$defs/pointM"
+          },
+          "returnM": {
+            "$ref": "#/$defs/pointM"
+          }
+        }
+      }
+    },
+    "operatorIds": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/id"
+      }
+    },
+    "supervisionEndpointId": {
+      "$ref": "#/$defs/id"
+    },
+    "ungroupedVehicleIds": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/id"
+      }
+    },
+    "contacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "contactId",
+          "positionM"
+        ],
+        "properties": {
+          "contactId": {
+            "$ref": "#/$defs/id"
+          },
+          "positionM": {
+            "$ref": "#/$defs/pointM"
+          },
+          "reportedType": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      }
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "claimId",
+          "contactId",
+          "kind"
+        ],
+        "properties": {
+          "claimId": {
+            "$ref": "#/$defs/id"
+          },
+          "contactId": {
+            "$ref": "#/$defs/id"
+          },
+          "kind": {
+            "enum": [
+              "Exists",
+              "TypeIs"
+            ]
+          }
+        }
+      }
+    },
+    "verificationOpportunities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "opportunityId",
+          "claimId",
+          "platformId",
+          "firstWindow",
+          "lastWindow"
+        ],
+        "properties": {
+          "opportunityId": {
+            "$ref": "#/$defs/id"
+          },
+          "claimId": {
+            "$ref": "#/$defs/id"
+          },
+          "platformId": {
+            "$ref": "#/$defs/id"
+          },
+          "firstWindow": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          },
+          "lastWindow": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
+          }
+        }
+      }
+    },
+    "guestOpportunities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "opportunityId",
+          "hostId",
+          "guestId",
+          "targetGroupId",
+          "startMs",
+          "endMs",
+          "maxParticipationMs",
+          "meetingPointM"
+        ],
+        "properties": {
+          "opportunityId": {
+            "$ref": "#/$defs/id"
+          },
+          "hostId": {
+            "$ref": "#/$defs/id"
+          },
+          "guestId": {
+            "$ref": "#/$defs/id"
+          },
+          "targetGroupId": {
+            "$ref": "#/$defs/id"
+          },
+          "startMs": {
+            "$ref": "#/$defs/timeMs"
+          },
+          "endMs": {
+            "$ref": "#/$defs/timeMs"
+          },
+          "maxParticipationMs": {
+            "$ref": "#/$defs/timeMs"
+          },
+          "meetingPointM": {
+            "$ref": "#/$defs/pointM"
+          }
+        }
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "taskId",
+          "platformId",
+          "groupId",
+          "taskType",
+          "earliestStartMs",
+          "latestEndMs",
+          "prerequisiteTaskIds",
+          "waypoints"
+        ],
+        "properties": {
+          "taskId": {
+            "$ref": "#/$defs/id"
+          },
+          "platformId": {
+            "$ref": "#/$defs/id"
+          },
+          "groupId": {
+            "$ref": "#/$defs/id"
+          },
+          "taskType": {
+            "enum": [
+              "Own",
+              "Guest"
+            ]
+          },
+          "earliestStartMs": {
+            "$ref": "#/$defs/timeMs"
+          },
+          "latestEndMs": {
+            "$ref": "#/$defs/timeMs"
+          },
+          "prerequisiteTaskIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "waypoints": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "xM",
+                "yM",
+                "waitUntilMs"
+              ],
+              "properties": {
+                "xM": {
+                  "type": "integer"
+                },
+                "yM": {
+                  "type": "integer"
+                },
+                "waitUntilMs": {
+                  "$ref": "#/$defs/timeMs"
+                }
+              }
+            }
+          },
+          "opportunityId": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "timeMs": {
+      "description": "Logical time in ms from the start of the run (RSD-EVS-01a).",
+      "type": "integer",
+      "minimum": 0
+    },
+    "pointM": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "xM",
+        "yM"
+      ],
+      "properties": {
+        "xM": {
+          "type": "integer"
+        },
+        "yM": {
+          "type": "integer"
+        }
+      }
+    },
+    "rectangleM": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "xMinM",
+        "xMaxM",
+        "yMinM",
+        "yMaxM"
+      ],
+      "properties": {
+        "xMinM": {
+          "type": "integer"
+        },
+        "xMaxM": {
+          "type": "integer"
+        },
+        "yMinM": {
+          "type": "integer"
+        },
+        "yMaxM": {
+          "type": "integer"
+        }
+      }
+    }
+  }
+}
