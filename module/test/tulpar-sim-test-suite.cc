@@ -5,13 +5,19 @@
  */
 
 #include "ns3/constant-position-mobility-model.h"
+#include "ns3/inet-socket-address.h"
+#include "ns3/ipv4-header.h"
+#include "ns3/ipv4-l3-protocol.h"
 #include "ns3/mobility-helper.h"
 #include "ns3/node-container.h"
+#include "ns3/olsr-routing-protocol.h"
 #include "ns3/packet.h"
 #include "ns3/rng-seed-manager.h"
 #include "ns3/simulator.h"
+#include "ns3/socket.h"
 #include "ns3/test.h"
 #include "ns3/tulpar-scenario.h"
+#include "ns3/udp-socket-factory.h"
 #include "ns3/wifi-helper.h"
 
 #include <cstdint>
@@ -155,6 +161,90 @@ class TulparSeaChannelRangeTestCase : public TestCase
 
 /**
  * @ingroup tulpar-tests
+ * RSD-COM-01a, network part: OLSR of InstallAgentNetwork carries a UDP datagram over two hops.
+ * Three nodes stand 1.2 km apart on a line with antennas at 1 m, where the two-ray loss lets
+ * only neighbors hear each other. The C1 message of the criterion needs M-COM over UDP
+ * (TULPAR-52).
+ */
+class TulparOlsrTwoHopTestCase : public TestCase
+{
+  public:
+    TulparOlsrTwoHopTestCase()
+        : TestCase("RSD-COM-01a network set-up delivers UDP over a two-hop OLSR route")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        RngSeedManager::SetSeed(1);
+        RngSeedManager::SetRun(1);
+        RngSeedManager::ResetNextStreamIndex();
+
+        NodeContainer nodes;
+        nodes.Create(3);
+        MobilityHelper mobility;
+        mobility.SetMobilityModel("ns3::ConstantPositionMobilityModel");
+        mobility.Install(nodes);
+        for (uint32_t i = 0; i < nodes.GetN(); ++i)
+        {
+            nodes.Get(i)->GetObject<MobilityModel>()->SetPosition(Vector(1200.0 * i, 0.0, 1.0));
+        }
+        const NetDeviceContainer devices = InstallAgentRadio(nodes);
+        const int64_t wifiStreams = WifiHelper().AssignStreams(devices, 0);
+        const int64_t streams = InstallAgentNetwork(nodes, devices, wifiStreams);
+        NS_TEST_EXPECT_MSG_GT(streams, 0, "OLSR got no random stream");
+
+        const uint16_t port = 5000;
+        const Ipv4Address middle("10.1.0.2");
+        const Ipv4Address destination("10.1.0.3");
+        uint32_t received = 0;
+        auto receiver = Socket::CreateSocket(nodes.Get(2), UdpSocketFactory::GetTypeId());
+        receiver->Bind(InetSocketAddress(Ipv4Address::GetAny(), port));
+        receiver->SetRecvCallback([&received](Ptr<Socket> socket) {
+            while (auto packet = socket->Recv())
+            {
+                received += packet->GetSize() == 100 ? 1 : 0;
+            }
+        });
+        uint32_t forwarded = 0;
+        const Callback<void, const Ipv4Header&, Ptr<const Packet>, uint32_t> onForward(
+            [&forwarded, destination](const Ipv4Header& header, Ptr<const Packet>, uint32_t) {
+                forwarded += header.GetDestination() == destination ? 1 : 0;
+            });
+        nodes.Get(1)->GetObject<Ipv4L3Protocol>()->TraceConnectWithoutContext("UnicastForward",
+                                                                              onForward);
+
+        auto sender = Socket::CreateSocket(nodes.Get(0), UdpSocketFactory::GetTypeId());
+        uint32_t hops = 0;
+        Ipv4Address nextHop;
+        Simulator::Schedule(Seconds(20), [&] {
+            const auto olsr = DynamicCast<ns3::olsr::RoutingProtocol>(
+                nodes.Get(0)->GetObject<Ipv4>()->GetRoutingProtocol());
+            NS_TEST_ASSERT_MSG_EQ((olsr != nullptr), true, "OLSR is not the routing protocol");
+            for (const auto& entry : olsr->GetRoutingTableEntries())
+            {
+                if (entry.destAddr == destination)
+                {
+                    hops = entry.distance;
+                    nextHop = entry.nextAddr;
+                }
+            }
+            sender->SendTo(Create<Packet>(100), 0, InetSocketAddress(destination, port));
+        });
+        Simulator::Stop(Seconds(22));
+        Simulator::Run();
+        Simulator::Destroy();
+
+        NS_TEST_EXPECT_MSG_EQ(hops, 2U, "route length at the sender");
+        NS_TEST_EXPECT_MSG_EQ(nextHop, middle, "next hop at the sender");
+        NS_TEST_EXPECT_MSG_EQ(forwarded, 1U, "datagrams forwarded by the middle node");
+        NS_TEST_EXPECT_MSG_EQ(received, 1U, "datagrams received at the destination");
+    }
+};
+
+/**
+ * @ingroup tulpar-tests
  * Tests of the simulation harness M-SIM.
  */
 class TulparSimTestSuite : public TestSuite
@@ -169,6 +259,7 @@ class TulparSimTestSuite : public TestSuite
         AddTestCase(
             new TulparSeaChannelRangeTestCase("USV-USV", kUsvHeight, kUsvHeight, 14000, 15000),
             Duration::QUICK);
+        AddTestCase(new TulparOlsrTwoHopTestCase, Duration::QUICK);
     }
 };
 
