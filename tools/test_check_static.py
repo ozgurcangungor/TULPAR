@@ -23,8 +23,9 @@ BOTAN_HEADER = f"{RULES['botan_build']['dir']}/botan_all.h"
 
 
 def make_tree(dst):
-    """Copy what the checker reads: the module and the vendored Botan header."""
+    """Copy what the checker reads: the module, the scripts and the vendored Botan header."""
     shutil.copytree(ROOT / 'module', dst / 'module')
+    shutil.copytree(ROOT / 'scripts', dst / 'scripts')
     (dst / BOTAN_HEADER).parent.mkdir(parents=True)
     shutil.copy2(ROOT / BOTAN_HEADER, dst / BOTAN_HEADER)
 
@@ -62,9 +63,35 @@ def replace(root, rel, old, new):
     path.write_text(content.replace(old, new, 1), encoding='utf-8')
 
 
+EVALUATOR = 'scripts/evaluator/evaluator.py'
 LSC_PUSH = '    m_modules.push_back(std::make_unique<LscModule>(m_self, *m_sink));\n'
 
 CASES = [
+    ('an agent opens the oracle (RSD-EXP-17a)', 'oracle',
+     lambda r: append(r, 'module/agent/obs/tulpar-obs.cc',
+                      '\nstatic std::ifstream truth("oracle.json");\n')),
+    ('M-SIM opens the oracle (RSD-EXP-17a)', 'oracle',
+     lambda r: append(r, 'module/sim/tulpar-scenario.cc',
+                      '\nstatic std::ifstream truth("oracle.json");\n')),
+    ('a script other than the evaluator opens the oracle (RSD-EXP-17a)', 'oracle',
+     lambda r: append(r, 'scripts/g0_analyze.py', "\nopen('out/oracle.json')\n")),
+    ('an example includes the ground-truth store (RSD-EXP-17a)', 'oracle',
+     lambda r: append(r, 'module/examples/tulpar-g0.cc',
+                      '\n#include "../sim/tulpar-ground-truth.h"\n')),
+    ('the evaluator opens a file for writing (RSD-EXP-17b)', 'evaluator',
+     lambda r: append(r, EVALUATOR, "\nopen('scenario.json', 'w')\n")),
+    ('the evaluator opens a path for appending (RSD-EXP-17b)', 'evaluator',
+     lambda r: append(r, EVALUATOR, "\nPath('scenario.json').open(mode='a')\n")),
+    ('the evaluator opens a file in a computed mode (RSD-EXP-17b)', 'evaluator',
+     lambda r: append(r, EVALUATOR, "\nopen('scenario.json', sys.argv[1])\n")),
+    ('the evaluator opens a file through another name (RSD-EXP-17b)', 'evaluator',
+     lambda r: append(r, EVALUATOR, "\nwrite = open\nwrite('scenario.json', 'w')\n")),
+    ('the evaluator writes text to a path (RSD-EXP-17b)', 'evaluator',
+     lambda r: append(r, EVALUATOR, "\nPath('scenario.json').write_text('')\n")),
+    ('the evaluator imports a module that starts processes (RSD-EXP-17b)', 'evaluator',
+     lambda r: append(r, EVALUATOR, '\nimport subprocess\n')),
+    ('the evaluator is missing (RSD-EXP-17b)', 'evaluator',
+     lambda r: (r / EVALUATOR).unlink()),
     ('viewer includes the agent state source (RSD-ARC-01d)', 'viewer',
      lambda r: append(r, 'module/examples/simdis-i01/viewer.cpp',
                       '\n#include "../../agent/evs/tulpar-evs.h"\n')),

@@ -75,6 +75,8 @@
     "crypto": "RSD-KEY-01a and RSD-KEY-01c: Botan 3.13.0 is built from third_party and linked into the simulation only through the M-CRY crypto core, which alone includes it",
     "crypto_rng": "RSD-KEY-07a: the vendored Botan contains no generator that seeds itself",
     "viewer": "RSD-ARC-01d, RSD-VIS-01b and RSD-VIS-08b: the viewer includes no agent or simulator interfaces, links no simulation library and opens no network connection",
+    "oracle": "RSD-EXP-17a and MD9: only M-SIM includes the ground-truth store, and only the evaluator opens the oracle",
+    "evaluator": "RSD-EXP-17b: the evaluator reads files only and has no write path to agent state or agent inputs",
     "lsc_disable": "RSD-LSC-03 and MD19: other modules reach the LSC only through I14 and I17 (RSD Table 4.25), so no interface from M-SEC or M-MIS can disable the LSC"
   },
   "viewer": {
@@ -84,6 +86,21 @@
     "forbidden_path_parts": ["ns3"],
     "network_headers": "^(winsock2?|ws2tcpip|mswsock|wininet|winhttp|netdb|sys/socket|sys/un|curl/.*|(boost/)?asio.*|netinet/.*|arpa/.*)(\\.h|\\.hpp)?$",
     "may_link": ["VSI::simVis", "VSI::simUtil", "${OSGTEXT_LIBRARY}"]
+  },
+  "oracle": {
+    "description": "RSD-EXP-17a and invariant MD9. No file under scan names the oracle outside comments, except the evaluator and the static checks themselves, and no source outside store_dir includes the header of the ground-truth store.",
+    "scan": ["module", "scripts", "tools", "docker", ".github"],
+    "pattern": "oracle",
+    "exempt": ["scripts/evaluator", "tools/check_static.py", "tools/test_check_static.py", "tools/deps_rules.json"],
+    "store_header": "tulpar-ground-truth.h",
+    "store_dir": "module/sim"
+  },
+  "evaluator": {
+    "description": "RSD-EXP-17b: the evaluator reads files only. It is Python code in dir that imports only the modules listed here and its own files, opens files in a read mode only and calls none of the forbidden names. A name is added to imports only for a module that cannot write files, start processes or open connections.",
+    "dir": "scripts/evaluator",
+    "imports": ["argparse", "collections", "dataclasses", "enum", "hashlib", "json", "pathlib", "re", "sys", "typing"],
+    "read_modes": ["r", "rb", "rt"],
+    "forbidden_names": ["eval", "exec", "compile", "__import__", "getattr", "write_text", "write_bytes", "touch", "mkdir", "rmdir", "unlink", "rename", "symlink_to", "hardlink_to", "chmod", "lchmod", "FileType", "modules", "__builtins__", "__dict__"]
   },
   "lsc_reach": {
     "description": "RSD-LSC-03 and RSD Table 4.25. The interfaces that touch M-LSC are I14 (M-MIS -> M-LSC, execution request) and I17 (M-LSC -> M-MIS, reply); I22 is retired. Only the agent root holds the LSC. The root calls on the LSC only the members listed under these interfaces and under code_members, and starts and stops it only together with every other module, through module_list inside lifecycle_functions. A name is added only for a member that implements I14 or I17 of RSD Table 4.25, once that interface type exists (TULPAR-488), with the approval of the owner of this file.",

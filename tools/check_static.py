@@ -18,6 +18,8 @@ Checks, with the requirement each one serves:
   crypto_rng  RSD-KEY-07a        the vendored Botan has no generator that seeds itself
   viewer      RSD-ARC-01d        the viewer includes project code only from its own display tree
               RSD-VIS-01b        the viewer links no simulation library and opens no network connection
+  oracle      RSD-EXP-17a        only M-SIM includes the ground-truth store; only the evaluator opens the oracle
+  evaluator   RSD-EXP-17b        the evaluator reads files only
   lsc_disable RSD-LSC-03         other modules reach the LSC only through I14 and I17 (RSD Table 4.25):
                                  only the root holds the LSC; it calls only the LSC members listed for these
                                  interfaces and stops the LSC only with the whole agent; no other module
@@ -27,6 +29,7 @@ The cmake rule reads the DEPS of tulpar_static_target and every later target_lin
 Exit status 0 when no rule is violated, 1 otherwise. Rules: tools/deps_rules.json.
 """
 import argparse
+import ast
 import fnmatch
 import json
 import posixpath
@@ -164,6 +167,79 @@ class Checker:
                     line = text.count('\n', 0, pos) + 1
                     self.fail('viewer', f'{path.relative_to(self.root)}:{line}', f'viewer links {token}')
 
+    def check_oracle(self):
+        """RSD-EXP-17a, MD9: include scan for the ground-truth store and name scan for the oracle."""
+        rule = self.rules['oracle']
+        exempt = [(self.root / p).resolve() for p in rule['exempt']]
+        store = (self.root / rule['store_dir']).resolve()
+        for base in rule['scan']:
+            for path in sorted((self.root / base).rglob('*')):
+                full = path.resolve()
+                if not path.is_file() or any(e == full or e in full.parents for e in exempt) \
+                        or '__pycache__' in path.parts:
+                    continue
+                text = path.read_text(encoding='utf-8', errors='replace')
+                source = path.suffix in SOURCE_SUFFIXES
+                code = strip_comments(text) if source else re.sub(r'(?m)^\s*#.*$', '', text)
+                where = path.relative_to(self.root)
+                for m in re.finditer(rule['pattern'], code, re.I):
+                    self.fail('oracle', f'{where}:{code.count(chr(10), 0, m.start()) + 1}',
+                              'names the oracle outside the evaluator')
+                if source and store not in full.parents:
+                    for m in INCLUDE.finditer(code):
+                        if posixpath.basename(m.group(2)) == rule['store_header']:
+                            self.fail('oracle', f'{where}:{code.count(chr(10), 0, m.start()) + 1}',
+                                      f'includes {m.group(2)} outside M-SIM')
+
+    def check_evaluator(self):
+        """RSD-EXP-17b: the evaluator imports no module that writes and opens files to read only."""
+        rule = self.rules['evaluator']
+        base = self.root / rule['dir']
+        files = [p for p in sorted(base.rglob('*')) if p.is_file() and '__pycache__' not in p.parts]
+        sources = [p for p in files if p.suffix == '.py']
+        if not sources:
+            self.fail('evaluator', rule['dir'], 'the evaluator is missing')
+        own = {p.stem for p in sources}
+        for path in files:
+            where = path.relative_to(self.root)
+            if path.suffix != '.py':
+                self.fail('evaluator', str(where), 'the evaluator holds Python code only')
+                continue
+            nodes = list(ast.walk(ast.parse(path.read_text(encoding='utf-8'))))
+            called = {id(node.func) for node in nodes if isinstance(node, ast.Call)}
+            for node in nodes:
+                message = self.evaluator_violation(node, rule, own)
+                if 'open' in (getattr(node, 'id', None), getattr(node, 'attr', None)) and id(node) not in called:
+                    message = 'uses open without calling it'
+                if message:
+                    self.fail('evaluator', f'{where}:{node.lineno}', message)
+
+    @staticmethod
+    def evaluator_violation(node, rule, own):
+        """Return what the syntax node does against RSD-EXP-17b, or None."""
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or '']
+            bad = [n for n in names if n.split('.')[0] not in rule['imports'] and n not in own]
+            if bad:
+                return f'imports {bad[0]}'
+            aliases = [a.name for a in node.names if a.name in ('open', *rule['forbidden_names'])]
+            return f'imports the name {aliases[0]}' if aliases else None
+        name = {ast.Name: 'id', ast.Attribute: 'attr'}.get(type(node))
+        if name and getattr(node, name) in rule['forbidden_names']:
+            return f'uses {getattr(node, name)}'
+        if not isinstance(node, ast.Call):
+            return None
+        function = getattr(node.func, 'id', None) or getattr(node.func, 'attr', None)
+        if function != 'open':
+            return None
+        position = 1 if isinstance(node.func, ast.Name) else 0
+        if any(isinstance(a, ast.Starred) for a in node.args) or any(k.arg is None for k in node.keywords):
+            return 'opens a file with arguments that cannot be checked'
+        modes = node.args[position:position + 1] + [k.value for k in node.keywords if k.arg == 'mode']
+        if any(not isinstance(m, ast.Constant) or m.value not in rule['read_modes'] for m in modes):
+            return 'opens a file in a mode other than reading'
+        return None
+
     def check_mesh_core_sources(self):
         """RSD-NET-01a: scan every source and private header of the mesh core target."""
         cmake = self.root / 'module' / 'CMakeLists.txt'
@@ -205,6 +281,8 @@ class Checker:
                     self.check_file(path, part)
                     count += 1
         self.check_viewer()
+        self.check_oracle()
+        self.check_evaluator()
         return count
 
     def check_cmake(self):
