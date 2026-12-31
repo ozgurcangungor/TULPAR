@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: GPL-2.0-only
  */
 
+#include "tulpar-c0-telemetry.h"
 #include "tulpar-hop-retry.h"
 #include "tulpar-link-measurement-fact.h"
 #include "tulpar-mesh-core.h"
@@ -732,6 +733,48 @@ class TulparSeaOverlayReceptionTestCase : public TestCase
     }
 };
 
+/// Checks C0 freshness independently of the packet decoder and transmit schedule.
+class TulparLatestTelemetryTestCase : public TestCase
+{
+  public:
+    /// Register the receive-side freshness case.
+    TulparLatestTelemetryTestCase()
+        : TestCase("RSD-COM-04b keep only the newest C0 sample for each platform")
+    {
+    }
+
+  private:
+    /// Check samples at one-second spacing, late input and the two-second boundary.
+    void DoRun() override
+    {
+        LatestTelemetry samples;
+        NS_TEST_EXPECT_MSG_EQ(samples.Store("UAV-1", {0, {0}}, 0), true, "First sample");
+        NS_TEST_EXPECT_MSG_EQ(samples.Store("UAV-2", {1000, {3}}, 1000), true, "Other platform");
+        NS_TEST_EXPECT_MSG_EQ(samples.Store("UAV-1", {1000, {1}}, 1000), true, "Second sample");
+        NS_TEST_EXPECT_MSG_EQ(samples.Store("UAV-1", {0, {9}}, 1500),
+                              false,
+                              "Late sample replaced");
+        NS_TEST_EXPECT_MSG_EQ(samples.Store("UAV-1", {1000, {9}}, 1500),
+                              false,
+                              "Duplicate replaced");
+        NS_TEST_EXPECT_MSG_EQ(samples.Store("UAV-1", {2000, {2}}, 2000), true, "Third sample");
+        NS_TEST_EXPECT_MSG_EQ(samples.Store("UAV-1", {2100, {9}}, 2000), false, "Future sample");
+        const auto* newest = samples.Find("UAV-1", 3999);
+        NS_TEST_ASSERT_MSG_NE(newest, nullptr, "Current sample discarded early");
+        NS_TEST_EXPECT_MSG_EQ(newest->timeMs, 2000, "Incorrect sample creation time");
+        NS_TEST_EXPECT_MSG_EQ((newest->payload == std::vector<std::uint8_t>{2}),
+                              true,
+                              "Incorrect retained payload");
+        NS_TEST_EXPECT_MSG_EQ((samples.Find("UAV-2", 2999) != nullptr), true, "Platforms shared");
+        NS_TEST_EXPECT_MSG_EQ((samples.Find("UAV-2", 3000) == nullptr), true, "Other sample stale");
+        NS_TEST_EXPECT_MSG_EQ((samples.Find("UAV-1", 4000) == nullptr),
+                              true,
+                              "Deadline is exclusive");
+        samples.Expire(4000);
+        NS_TEST_EXPECT_MSG_EQ(samples.Store("UAV-1", {2000, {9}}, 4000), false, "Expired replay");
+    }
+};
+
 /** Registers the M-COM unit tests. */
 class TulparComTestSuite : public TestSuite
 {
@@ -751,6 +794,7 @@ class TulparComTestSuite : public TestSuite
         AddTestCase(new TulparHopAckMalformedBodyTestCase, Duration::QUICK);
         AddTestCase(new TulparTelemetryRoundTripTestCase, Duration::QUICK);
         AddTestCase(new TulparInvalidTelemetryTestCase, Duration::QUICK);
+        AddTestCase(new TulparLatestTelemetryTestCase, Duration::QUICK);
     }
 };
 

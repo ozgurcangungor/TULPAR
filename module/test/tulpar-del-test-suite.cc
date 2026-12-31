@@ -11,6 +11,7 @@
 #include "tulpar-tdp-ack.h"
 #include "tulpar-tdp-data-header.h"
 #include "tulpar-transport-fragments.h"
+#include "tulpar-transport-policy.h"
 
 #include "ns3/simulator.h"
 #include "ns3/test.h"
@@ -27,6 +28,93 @@
 
 namespace ns3::tulpar
 {
+
+/// Checks the absolute deadlines of mission and supervision messages.
+class TulparTransportValidityTestCase : public TestCase
+{
+  public:
+    /// Register the C1 and C2 validity cases.
+    TulparTransportValidityTestCase()
+        : TestCase("RSD-COM-04c RSD-COM-04d mission and supervision deadlines are exclusive")
+    {
+    }
+
+  private:
+    /// Check the time of creation and both sides of the deadline.
+    void DoRun() override
+    {
+        const auto mission = TransportValidity::MissionData(100);
+        const auto command = TransportValidity::Command(200, 750);
+        const auto summary = TransportValidity::Summary(300);
+        const auto receipt = TransportValidity::Receipt(400, 1800000);
+        NS_TEST_ASSERT_MSG_EQ(mission.has_value(), true, "Missing mission validity");
+        NS_TEST_ASSERT_MSG_EQ(command.has_value(), true, "Missing command validity");
+        NS_TEST_ASSERT_MSG_EQ(summary.has_value(), true, "Missing summary validity");
+        NS_TEST_ASSERT_MSG_EQ(receipt.has_value(), true, "Missing receipt validity");
+        NS_TEST_EXPECT_MSG_EQ(mission->IsValidAt(99), false, "C1 sent before creation");
+        CheckBoundary(*mission, 60100);
+        CheckBoundary(*command, 750);
+        CheckBoundary(*summary, 30300);
+        CheckBoundary(*receipt, 1800000);
+        NS_TEST_EXPECT_MSG_EQ(TransportValidity::Command(200, 199).has_value(),
+                              false,
+                              "Command expiry precedes creation");
+        const auto maximum = std::numeric_limits<std::uint64_t>::max();
+        NS_TEST_EXPECT_MSG_EQ(TransportValidity::MissionData(maximum - 59999).has_value(),
+                              false,
+                              "C1 time wrapped");
+        NS_TEST_EXPECT_MSG_EQ(TransportValidity::Summary(maximum - 29999).has_value(),
+                              false,
+                              "Summary time wrapped");
+    }
+
+    /**
+     * Verify the exact deadline for one valid message.
+     * @param validity Computed lifetime.
+     * @param expected First ineligible time in milliseconds.
+     */
+    void CheckBoundary(const TransportValidity& validity, std::uint64_t expected)
+    {
+        NS_TEST_EXPECT_MSG_EQ(validity.ExpiresMs(), expected, "Incorrect deadline");
+        NS_TEST_EXPECT_MSG_EQ(validity.IsValidAt(expected - 1), true, "Expired too early");
+        NS_TEST_EXPECT_MSG_EQ(validity.IsValidAt(expected), false, "Accepted at deadline");
+        NS_TEST_EXPECT_MSG_EQ(validity.IsValidAt(expected + 1), false, "Accepted after deadline");
+    }
+};
+
+/// Checks the transport scheduler's three ordering keys.
+class TulparReadyTransportQueueTestCase : public TestCase
+{
+  public:
+    /// Register the ordering case across all four message classes.
+    TulparReadyTransportQueueTestCase()
+        : TestCase("RSD-COM-04f order ready messages by class, creation time and message ID")
+    {
+    }
+
+  private:
+    /// Insert in mixed order, including equal creation times within a class.
+    void DoRun() override
+    {
+        ReadyTransportQueue queue;
+        queue.Enqueue({TransportClass::C0, 1, "c0", {1}});
+        queue.Enqueue({TransportClass::C1, 1, "b", {2}});
+        queue.Enqueue({TransportClass::C2, 9, "c2", {3}});
+        queue.Enqueue({TransportClass::C1, 0, "z", {4}});
+        queue.Enqueue({TransportClass::C1, 1, "a", {5}});
+        queue.Enqueue({TransportClass::C3, 10, "c3", {6}});
+
+        constexpr std::array<std::uint8_t, 6> expected{6, 3, 4, 5, 2, 1};
+        for (const auto marker : expected)
+        {
+            const auto message = queue.Dequeue();
+            NS_TEST_ASSERT_MSG_EQ(message.has_value(), true, "Missing ready message");
+            NS_TEST_ASSERT_MSG_EQ(message->payload.size(), 1, "Lost payload");
+            NS_TEST_EXPECT_MSG_EQ(+message->payload.front(), +marker, "Wrong send order");
+        }
+        NS_TEST_EXPECT_MSG_EQ(queue.Dequeue().has_value(), false, "Unexpected extra transmission");
+    }
+};
 
 /// Exercises the transport fragment payload boundary.
 class TulparTransportSplitTestCase : public TestCase
@@ -1193,6 +1281,8 @@ class TulparDelTestSuite : public TestSuite
     TulparDelTestSuite()
         : TestSuite("tulpar-del", Type::UNIT)
     {
+        AddTestCase(new TulparTransportValidityTestCase, Duration::QUICK);
+        AddTestCase(new TulparReadyTransportQueueTestCase, Duration::QUICK);
         AddTestCase(new TulparTransportSplitTestCase, Duration::QUICK);
         AddTestCase(new TulparTransportReassemblyTestCase, Duration::QUICK);
         AddTestCase(new TulparTransportDuplicateTestCase, Duration::QUICK);
