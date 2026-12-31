@@ -17,6 +17,7 @@
 #include <iterator>
 #include <map>
 #include <set>
+#include <sstream>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -953,6 +954,76 @@ class SmallScenarioTestCase : public TestCase
 };
 
 /**
+ * RSD-VIS-02a, RSD-VIS-02b, RSD-VIS-02d and RSD-VIS-02f: M-SIM reads the same replay schema and the
+ * same files as scripts/test_check_replay.py.
+ */
+class ReplaySchemaTestCase : public TestCase
+{
+  public:
+    ReplaySchemaTestCase()
+        : TestCase("RSD-VIS-02a RSD-VIS-02b RSD-VIS-02d RSD-VIS-02f the replay schema in M-SIM")
+    {
+    }
+
+  private:
+    /**
+     * Check every line of a file against the envelope and the entry of its event type.
+     * @param name name of the file
+     * @return the problems, one per line
+     */
+    std::string CheckEvents(const std::string& name)
+    {
+        std::string problems;
+        std::istringstream lines(ReadInput("../../test/replay/" + name));
+        std::string line;
+        for (uint32_t number = 1; std::getline(lines, line); ++number)
+        {
+            JsonValue event;
+            std::string error;
+            if (!JsonValue::Parse(line, event, error))
+            {
+                return name + ": " + error;
+            }
+            std::vector<ConfigProblem> found = m_schema.Check(event, name, number);
+            if (found.empty())
+            {
+                const std::string& type = event.At("event_type").GetString();
+                m_types.insert(type);
+                found = m_schema.CheckDefinition(type, event, name, number);
+            }
+            for (const ConfigProblem& problem : found)
+            {
+                problems += problem.ToText() + "\n";
+            }
+        }
+        return problems;
+    }
+
+    void DoRun() override
+    {
+        std::string error;
+        NS_TEST_ASSERT_MSG_EQ(m_schema.Load(ReadInput("schema/replay-event.schema.json"), error),
+                              true,
+                              error);
+        NS_TEST_EXPECT_MSG_EQ(CheckEvents("events.jsonl"), "", "sample refused");
+        NS_TEST_EXPECT_MSG_EQ(m_types.size(), 14, "event types in the sample");
+        const std::string unknown = CheckEvents("unknown-type.jsonl");
+        NS_TEST_EXPECT_MSG_EQ(unknown.starts_with("unknown-type.jsonl:3: /event_type: BadSchema: "),
+                              true,
+                              unknown);
+        const std::string missing = CheckEvents("missing-field.jsonl");
+        NS_TEST_EXPECT_MSG_EQ(
+            missing.starts_with("missing-field.jsonl:2: /policy_version: MissingField: "),
+            true,
+            missing);
+        NS_TEST_EXPECT_MSG_EQ(std::ranges::count(unknown + missing, '\n'), 2, unknown + missing);
+    }
+
+    JsonSchema m_schema;           ///< the replay schema
+    std::set<std::string> m_types; ///< event types of the valid lines
+};
+
+/**
  * RSD-EXP-13b: the parser and the schema checker refuse what they cannot check.
  */
 class StrictInputTestCase : public TestCase
@@ -1072,6 +1143,7 @@ class TulparInputsTestSuite : public TestSuite
         AddTestCase(new HarnessLinkTestCase, Duration::QUICK);
         AddTestCase(new HarnessFixtureTestCase, Duration::QUICK);
         AddTestCase(new SmallScenarioTestCase, Duration::QUICK);
+        AddTestCase(new ReplaySchemaTestCase, Duration::QUICK);
         AddTestCase(new ExpectedResultTestCase, Duration::QUICK);
         AddTestCase(new AgentFacingSchemaTestCase, Duration::QUICK);
         AddTestCase(new ReferenceScenarioTestCase, Duration::QUICK);
