@@ -102,6 +102,7 @@ build_lib(
   SOURCE_FILES sim/tulpar-scenario.cc
                sim/tulpar-ground-truth.cc
                sim/tulpar-event-log.cc
+               sim/tulpar-evaluation-barrier.cc
                sim/tulpar-display-bridge.cc
   HEADER_FILES sim/tulpar-scenario.h
                sim/tulpar-display-bridge.h
@@ -113,6 +114,7 @@ build_lib(
                     ${libwifi}
   TEST_SOURCES test/tulpar-g0-test-suite.cc
                test/tulpar-cry-test-suite.cc
+               test/tulpar-cycle-test-suite.cc
                test/tulpar-del-test-suite.cc
                test/tulpar-sim-test-suite.cc
                test/tulpar-time-test-suite.cc
