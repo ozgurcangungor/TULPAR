@@ -157,12 +157,17 @@ class Checker
     /**
      * @param root the schema document
      * @param file name of the checked file
-     * @param line line of a JSONL file, or 0
+     * @param value the checked value
+     * @param firstLine line of the file on which the text of the value starts
      */
-    Checker(const JsonValue& root, const std::string& file, uint32_t line)
+    Checker(const JsonValue& root,
+            const std::string& file,
+            const JsonValue& value,
+            uint32_t firstLine)
         : m_root(root),
           m_file(file),
-          m_line(line)
+          m_value(value),
+          m_firstLine(firstLine)
     {
     }
 
@@ -228,7 +233,8 @@ class Checker
      */
     void Add(ConfigError error, const std::string& path, const std::string& detail)
     {
-        m_problems.push_back({error, m_file, m_line, path, detail});
+        m_problems.push_back(
+            {error, m_file, m_firstLine + m_value.FindLine(path) - 1, path, detail});
     }
 
     /**
@@ -329,9 +335,10 @@ class Checker
         }
     }
 
-    const JsonValue& m_root; ///< the schema document
-    std::string m_file;      ///< name of the checked file
-    uint32_t m_line;         ///< line of a JSONL file, or 0
+    const JsonValue& m_root;  ///< the schema document
+    std::string m_file;       ///< name of the checked file
+    const JsonValue& m_value; ///< the checked value
+    uint32_t m_firstLine;     ///< line on which the text of the value starts
 };
 
 } // namespace
@@ -374,9 +381,9 @@ JsonSchema::Load(std::string_view text, std::string& error)
 }
 
 std::vector<ConfigProblem>
-JsonSchema::Check(const JsonValue& value, const std::string& file, uint32_t line) const
+JsonSchema::Check(const JsonValue& value, const std::string& file, uint32_t firstLine) const
 {
-    Checker checker(m_document, file, line);
+    Checker checker(m_document, file, value, firstLine);
     checker.Check(m_document, value, "");
     return checker.m_problems;
 }

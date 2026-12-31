@@ -63,7 +63,7 @@ class ScenarioChecker
      */
     void Add(ConfigError error, const std::string& path, const std::string& detail)
     {
-        m_problems.push_back({error, m_file, 0, path, detail});
+        m_problems.push_back({error, m_file, m_scenario.FindLine(path), path, detail});
     }
 
     /**

@@ -40,7 +40,7 @@ struct ConfigProblem
 {
     ConfigError error{ConfigError::BadSchema}; ///< the error
     std::string file;                          ///< name of the file
-    uint32_t line{0};                          ///< line of a JSONL file from 1, or 0
+    uint32_t line{0};                          ///< line in the file from 1, or 0 if unknown
     std::string path;                          ///< JSON pointer to the value
     std::string detail;                        ///< what is wrong
 
@@ -72,12 +72,12 @@ class JsonSchema
      * Check a value.
      * @param value the value
      * @param file name of its file, for the problems
-     * @param line its line in a JSONL file, or 0
+     * @param firstLine line of the file on which the text of the value starts
      * @return the problems in file order; empty if the value is valid
      */
     std::vector<ConfigProblem> Check(const JsonValue& value,
                                      const std::string& file,
-                                     uint32_t line = 0) const;
+                                     uint32_t firstLine = 1) const;
 
     /// @return the schema document
     const JsonValue& GetDocument() const;

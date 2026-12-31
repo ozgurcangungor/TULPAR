@@ -76,12 +76,23 @@ class JsonValue
      */
     const JsonValue& At(std::string_view name) const;
 
-    /// @return true if both values have the same kind and content; the member order does not count
+    /// @return the line of the text on which the value starts, from 1
+    uint32_t GetLine() const;
+
+    /**
+     * @param pointer JSON pointer from this value
+     * @return the line of the value, or of its closest parent if the value does not exist
+     */
+    uint32_t FindLine(std::string_view pointer) const;
+
+    /// @return true if both values have the same kind and content; the member order and the lines
+    /// do not count
     bool operator==(const JsonValue& other) const;
 
   private:
     friend class JsonParser;
 
+    uint32_t m_line{1};                ///< line on which the value starts
     Type m_type{Type::Null};           ///< kind of the value
     bool m_boolean{false};             ///< value of a boolean
     int64_t m_integer{0};              ///< value of an integer

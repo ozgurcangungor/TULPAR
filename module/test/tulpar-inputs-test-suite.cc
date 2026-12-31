@@ -68,6 +68,7 @@ struct Change
     std::string from;    ///< text that occurs once in the reference scenario
     std::string to;      ///< its replacement
     std::string problem; ///< path and error of the expected problem
+    int64_t line{0};     ///< line of the problem; 0 means the line of the change
 };
 
 } // namespace
@@ -95,10 +96,14 @@ class ScenarioChangeTestCase : public TestCase
             NS_TEST_ASSERT_MSG_EQ(reference.find(change.from, at + 1),
                                   std::string::npos,
                                   "text not unique: " << change.from);
+            const int64_t line =
+                change.line > 0 ? change.line
+                                : std::count(reference.begin(), reference.begin() + at, '\n') + 1;
             std::string text = reference;
             text.replace(at, change.from.size(), change.to);
             const std::string problems = CheckText(text);
-            NS_TEST_EXPECT_MSG_EQ(problems.starts_with(SCENARIO + ": " + change.problem + ": "),
+            NS_TEST_EXPECT_MSG_EQ(problems.starts_with(SCENARIO + ":" + std::to_string(line) +
+                                                       ": " + change.problem + ": "),
                                   true,
                                   change.to << " gives " << problems);
             NS_TEST_EXPECT_MSG_EQ(std::ranges::count(problems, '\n'),
@@ -124,7 +129,7 @@ class ScenarioSchemaTestCase : public ScenarioChangeTestCase
     {
         NS_TEST_EXPECT_MSG_EQ(CheckText(ReadInput("reference/scenario.json")), "", "refused");
         CheckChanges({
-            {R"("planEndMs": 1710000,)", "", "/planEndMs: MissingField"},
+            {R"("planEndMs": 1710000,)", "", "/planEndMs: MissingField", 1},
             {R"({"platformId": "UAV-1", )", "{", "/platforms/0/platformId: MissingField"},
             {R"("claimId": "K1.type", )", "", "/claims/1/claimId: MissingField"},
             {R"("planEndMs": 1710000)", R"("planEndMs": "28:30")", "/planEndMs: BadSchema"},
@@ -200,6 +205,9 @@ class ScenarioReferenceTestCase : public ScenarioChangeTestCase
             {R"("OPP-V2", "claimId": "K4.exists")",
              R"("OPP-V2", "claimId": "K9.exists")",
              "/verificationOpportunities/1/claimId: UnknownReference"},
+            {R"("prerequisiteTaskIds": ["T.UAV-8.1"])",
+             R"("prerequisiteTaskIds": ["T.UAV-99.1"])",
+             "/tasks/10/prerequisiteTaskIds: UnknownReference"},
             {R"("prerequisiteTaskIds": ["T.UAV-8.1"])",
              R"("prerequisiteTaskIds": ["T.UAV-7.1"])",
              "/tasks/10/prerequisiteTaskIds: UnknownReference"},

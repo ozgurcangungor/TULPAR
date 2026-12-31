@@ -130,7 +130,8 @@ class JsonParser
     {
         if (m_error.empty())
         {
-            m_error = reason + " at byte " + std::to_string(m_at);
+            m_error =
+                reason + " at line " + std::to_string(m_line) + ", byte " + std::to_string(m_at);
         }
         return false;
     }
@@ -140,6 +141,7 @@ class JsonParser
     {
         while (m_at < m_text.size() && std::string_view(" \t\n\r").contains(m_text[m_at]))
         {
+            m_line += m_text[m_at] == '\n' ? 1 : 0;
             ++m_at;
         }
     }
@@ -168,6 +170,7 @@ class JsonParser
     bool ParseValue(JsonValue& value, uint32_t depth)
     {
         SkipSpace();
+        value.m_line = m_line;
         if (depth > MAX_DEPTH)
         {
             return Fail("too many nested values");
@@ -406,6 +409,7 @@ class JsonParser
 
     std::string_view m_text; ///< the text
     std::size_t m_at{0};     ///< offset of the next byte
+    uint32_t m_line{1};      ///< line of the next byte
     std::string m_error;     ///< first failure
 };
 
@@ -481,6 +485,38 @@ JsonValue::At(std::string_view name) const
     const JsonValue* member = Find(name);
     NS_ABORT_MSG_UNLESS(member, "the JSON object has no member " << name);
     return *member;
+}
+
+uint32_t
+JsonValue::GetLine() const
+{
+    return m_line;
+}
+
+uint32_t
+JsonValue::FindLine(std::string_view pointer) const
+{
+    const JsonValue* value = this;
+    while (pointer.starts_with('/'))
+    {
+        pointer.remove_prefix(1);
+        const std::string_view step = pointer.substr(0, pointer.find('/'));
+        pointer.remove_prefix(step.size());
+        const JsonValue* next = value->Find(step);
+        std::size_t index = 0;
+        if (value->m_type == Type::Array &&
+            std::from_chars(step.data(), step.data() + step.size(), index).ec == std::errc() &&
+            index < value->m_elements.size())
+        {
+            next = &value->m_elements[index];
+        }
+        if (!next)
+        {
+            break;
+        }
+        value = next;
+    }
+    return value->m_line;
 }
 
 bool
