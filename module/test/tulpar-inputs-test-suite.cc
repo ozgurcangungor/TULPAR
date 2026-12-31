@@ -876,6 +876,83 @@ class HarnessFixtureTestCase : public HarnessTestCase
 };
 
 /**
+ * RSD-EXP-13a to RSD-EXP-13c: the files of the small scenario of RSD Section 5.1. It has four
+ * platforms of the reference scenario in a chain, lasts 120 s and has one contact that all four
+ * observe.
+ */
+class SmallScenarioTestCase : public TestCase
+{
+  public:
+    SmallScenarioTestCase()
+        : TestCase("RSD-EXP-13a RSD-EXP-13b RSD-EXP-13c the small scenario follows Section 5.1")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        JsonSchema schemas[3];
+        const std::string names[3]{"scenario", "observation", "harness"};
+        std::string error;
+        for (std::size_t i = 0; i < 3; ++i)
+        {
+            NS_TEST_ASSERT_MSG_EQ(
+                schemas[i].Load(ReadInput("schema/" + names[i] + ".schema.json"), error),
+                true,
+                error);
+        }
+        const ScenarioInput reference =
+            ReadScenario(schemas[0], ReadInput("reference/scenario.json"), SCENARIO);
+        const ScenarioInput small =
+            ReadScenario(schemas[0], ReadInput("small/scenario.json"), SCENARIO);
+        NS_TEST_ASSERT_MSG_EQ(small.problems.empty(), true, "scenario.json refused");
+        const ObservationInput observations =
+            ReadObservations(schemas[1],
+                             small.scenario,
+                             ReadInput("small/observations.jsonl"),
+                             "observations.jsonl");
+        NS_TEST_ASSERT_MSG_EQ(observations.problems.empty(), true, "observations.jsonl refused");
+        const HarnessInput harness = ReadHarness(schemas[2],
+                                                 small.scenario,
+                                                 observations.rows,
+                                                 ReadInput("small/harness.json"),
+                                                 "harness.json");
+        NS_TEST_ASSERT_MSG_EQ(harness.problems.empty(), true, "harness.json refused");
+
+        NS_TEST_EXPECT_MSG_EQ(small.scenario.At("missionEndMs").GetInteger(), 120000, "duration");
+        NS_TEST_EXPECT_MSG_EQ(small.scenario.At("contacts").GetElements().size(), 1, "contacts");
+        std::string platforms;
+        for (const JsonValue& platform : small.scenario.At("platforms").GetElements())
+        {
+            platforms += platform.At("platformId").GetString() + " " +
+                         platform.At("groupId").GetString() + "\n";
+            NS_TEST_EXPECT_MSG_EQ(
+                std::ranges::count(reference.scenario.At("platforms").GetElements(), platform),
+                1,
+                platform.At("platformId").GetString() << " differs from the reference scenario");
+        }
+        NS_TEST_EXPECT_MSG_EQ(platforms, "UAV-1 A\nUAV-2 A\nUAV-5 B\nUSV-3 B\n", "platforms");
+        std::string links;
+        for (const JsonValue& link : harness.harness.At("links").GetElements())
+        {
+            links +=
+                link.GetElements()[0].GetString() + " " + link.GetElements()[1].GetString() + "\n";
+        }
+        NS_TEST_EXPECT_MSG_EQ(links, "UAV-1 UAV-2\nUAV-2 UAV-5\nUAV-5 USV-3\n", "chain");
+        std::map<int64_t, std::set<std::string>> observers;
+        for (const JsonValue& row : observations.rows)
+        {
+            observers[row.At("eventTimeMs").GetInteger()].insert(row.At("platformId").GetString());
+        }
+        NS_TEST_EXPECT_MSG_EQ(observers.size(), 12, "observed windows");
+        for (const auto& [time, ids] : observers)
+        {
+            NS_TEST_EXPECT_MSG_EQ(ids.size(), 4, "observers at " << time << " ms");
+        }
+    }
+};
+
+/**
  * RSD-EXP-13b: the parser and the schema checker refuse what they cannot check.
  */
 class StrictInputTestCase : public TestCase
@@ -994,6 +1071,7 @@ class TulparInputsTestSuite : public TestSuite
         AddTestCase(new HarnessReferenceTestCase, Duration::QUICK);
         AddTestCase(new HarnessLinkTestCase, Duration::QUICK);
         AddTestCase(new HarnessFixtureTestCase, Duration::QUICK);
+        AddTestCase(new SmallScenarioTestCase, Duration::QUICK);
         AddTestCase(new ExpectedResultTestCase, Duration::QUICK);
         AddTestCase(new AgentFacingSchemaTestCase, Duration::QUICK);
         AddTestCase(new ReferenceScenarioTestCase, Duration::QUICK);
