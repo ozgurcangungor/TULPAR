@@ -102,6 +102,12 @@ class JsonValue
     std::vector<Member> m_members;     ///< members of an object
 };
 
+/**
+ * @param text UTF-8 text
+ * @return the text as a JSON string with its quotation marks
+ */
+std::string ToJsonString(std::string_view text);
+
 } // namespace tulpar
 } // namespace ns3
 
