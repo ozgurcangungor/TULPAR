@@ -150,6 +150,10 @@ if(TARGET tulpar-test)
   target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-manifest-test-suite.cc)
   target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-life-cycle-test-suite.cc)
   target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-replay-test-suite.cc)
+  target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-viewer-test-suite.cc
+                                     ${TULPAR_DIR}/examples/simdis-i01/replay-json.cc
+                                     ${TULPAR_DIR}/examples/simdis-i01/replay-dataset.cc
+                                     ${TULPAR_DIR}/examples/simdis-i01/replay-view.cc)
   target_compile_definitions(tulpar-test PRIVATE
     TULPAR_INPUT_DIR="${TULPAR_DIR}/sim/inputs"
     TULPAR_VECTOR_FILE="${TULPAR_DIR}/test/tulpar-run-identity-vectors.json")
