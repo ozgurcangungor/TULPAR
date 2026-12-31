@@ -114,6 +114,7 @@ build_lib(
                sim/tulpar-run-identity.cc
                sim/tulpar-run-life-cycle.cc
                sim/tulpar-scenario.cc
+               sim/tulpar-streams.cc
                sim/tulpar-ground-truth.cc
                sim/tulpar-event-log.cc
                sim/tulpar-display-bridge.cc
@@ -126,6 +127,7 @@ build_lib(
                sim/tulpar-run-identity.h
                sim/tulpar-run-life-cycle.h
                sim/tulpar-scenario.h
+               sim/tulpar-streams.h
                sim/tulpar-display-bridge.h
   LIBRARIES_TO_LINK ${libcore}
                     ${libnetwork}

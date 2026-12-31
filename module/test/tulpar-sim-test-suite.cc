@@ -17,12 +17,14 @@
 #include "ns3/socket.h"
 #include "ns3/test.h"
 #include "ns3/tulpar-scenario.h"
+#include "ns3/tulpar-streams.h"
 #include "ns3/udp-socket-factory.h"
 #include "ns3/wifi-helper.h"
 
 #include <cstdint>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace ns3
 {
@@ -191,9 +193,8 @@ class TulparOlsrTwoHopTestCase : public TestCase
             nodes.Get(i)->GetObject<MobilityModel>()->SetPosition(Vector(1200.0 * i, 0.0, 1.0));
         }
         const NetDeviceContainer devices = InstallAgentRadio(nodes);
-        const int64_t wifiStreams = WifiHelper().AssignStreams(devices, 0);
-        const int64_t streams = InstallAgentNetwork(nodes, devices, wifiStreams);
-        NS_TEST_EXPECT_MSG_GT(streams, 0, "OLSR got no random stream");
+        InstallAgentNetwork(nodes, devices);
+        AssignRandomStreams(nodes, devices);
 
         const uint16_t port = 5000;
         const Ipv4Address middle("10.1.0.2");
@@ -245,6 +246,142 @@ class TulparOlsrTwoHopTestCase : public TestCase
 
 /**
  * @ingroup tulpar-tests
+ * Random streams of two set-ups with the 19 platforms of the reference scenario, and of a run.
+ */
+class TulparStreamAssignmentTestCase : public TestCase
+{
+  public:
+    TulparStreamAssignmentTestCase()
+        : TestCase("RSD-EXP-10b two set-ups give equal assignments in the fixed ranges")
+    {
+    }
+
+  private:
+    /**
+     * Text form of the assignments.
+     * @param streams the assignments
+     * @param withCounts true to include the number of streams
+     * @return one line for each component
+     */
+    static std::string ToText(const std::vector<StreamAssignment>& streams, bool withCounts)
+    {
+        std::ostringstream text;
+        for (const auto& s : streams)
+        {
+            text << s.component << " " << s.first;
+            if (withCounts)
+            {
+                text << " " << s.count;
+            }
+            text << "\n";
+        }
+        return text.str();
+    }
+
+    /**
+     * Set up the network of 19 platforms.
+     * @return the assigned streams
+     */
+    static std::vector<StreamAssignment> SetUp()
+    {
+        NodeContainer nodes;
+        nodes.Create(19);
+        MobilityHelper mobility;
+        mobility.SetMobilityModel("ns3::ConstantPositionMobilityModel");
+        mobility.Install(nodes);
+        const NetDeviceContainer devices = InstallAgentRadio(nodes);
+        InstallAgentNetwork(nodes, devices);
+        const auto streams = AssignRandomStreams(nodes, devices);
+        Simulator::Destroy();
+        return streams;
+    }
+
+    void DoRun() override
+    {
+        const std::string firsts =
+            "Channel 0\nWi-Fi 1000\nOLSR 10000\nIP stack 20000\nAgents 21000\n";
+        const auto streams = SetUp();
+        NS_TEST_ASSERT_MSG_EQ(ToText(streams, false), firsts, "first streams of the set-up");
+        NS_TEST_EXPECT_MSG_EQ(ToText(SetUp(), true), ToText(streams, true), "second set-up");
+        NS_TEST_EXPECT_MSG_EQ(streams[0].count, 0, "the channel uses no random numbers");
+        for (std::size_t i = 1; i < 4; ++i)
+        {
+            NS_TEST_EXPECT_MSG_GT(streams[i].count, 0, streams[i].component);
+        }
+        NS_TEST_EXPECT_MSG_EQ(streams[4].count, 19, "one stream for each agent");
+
+        ScenarioConfig config;
+        config.durationS = 1;
+        const auto run = RunScenario(config).streams;
+        NS_TEST_ASSERT_MSG_EQ(ToText(run, false), firsts, "first streams of a run");
+        NS_TEST_EXPECT_MSG_EQ(run[4].count, 2, "one stream for each agent of the run");
+    }
+};
+
+/**
+ * @ingroup tulpar-tests
+ * Assignments that stop the run.
+ */
+class TulparStreamRangeTestCase : public TestCase
+{
+  public:
+    TulparStreamRangeTestCase()
+        : TestCase("RSD-EXP-10b an overlap or an overflow of a range is a problem")
+    {
+    }
+
+  private:
+    /**
+     * Check assignments.
+     * @param ranges the ranges
+     * @param assignments the assignments
+     * @return the problems, one per line
+     */
+    static std::string Check(const std::vector<StreamRange>& ranges,
+                             const std::vector<StreamAssignment>& assignments)
+    {
+        std::string text;
+        for (const auto& problem : CheckStreams(ranges, assignments))
+        {
+            text += problem + "\n";
+        }
+        return text;
+    }
+
+    void DoRun() override
+    {
+        std::string text;
+        for (const auto& r : GetStreamRanges())
+        {
+            text +=
+                r.component + " " + std::to_string(r.first) + "-" + std::to_string(r.last) + "\n";
+        }
+        NS_TEST_EXPECT_MSG_EQ(text,
+                              "Channel 0-999\nWi-Fi 1000-9999\nOLSR 10000-19999\n"
+                              "IP stack 20000-20999\nAgents 21000-21999\n",
+                              "ranges of the RSD");
+
+        const auto& ranges = GetStreamRanges();
+        NS_TEST_EXPECT_MSG_EQ(Check(ranges, {{"Channel", 0, 0}, {"Wi-Fi", 1000, 9000}}),
+                              "",
+                              "a full range");
+        NS_TEST_EXPECT_MSG_EQ(Check(ranges, {{"Wi-Fi", 1000, 9001}}),
+                              "Wi-Fi leaves its stream range\n",
+                              "overflow");
+        NS_TEST_EXPECT_MSG_EQ(Check(ranges, {{"OLSR", 9999, 1}}),
+                              "OLSR leaves its stream range\n",
+                              "start before the range");
+        NS_TEST_EXPECT_MSG_EQ(Check(ranges, {{"Radar", 0, 1}}),
+                              "Radar has no stream range\n",
+                              "component without a range");
+        NS_TEST_EXPECT_MSG_EQ(Check({{"A", 0, 10}, {"B", 11, 20}, {"C", 20, 30}}, {}),
+                              "the stream ranges of B and C overlap\n",
+                              "overlap");
+    }
+};
+
+/**
+ * @ingroup tulpar-tests
  * Tests of the simulation harness M-SIM.
  */
 class TulparSimTestSuite : public TestSuite
@@ -260,6 +397,8 @@ class TulparSimTestSuite : public TestSuite
             new TulparSeaChannelRangeTestCase("USV-USV", kUsvHeight, kUsvHeight, 14000, 15000),
             Duration::QUICK);
         AddTestCase(new TulparOlsrTwoHopTestCase, Duration::QUICK);
+        AddTestCase(new TulparStreamAssignmentTestCase, Duration::QUICK);
+        AddTestCase(new TulparStreamRangeTestCase, Duration::QUICK);
     }
 };
 
