@@ -72,6 +72,20 @@ HasReal(const JsonValue& value)
     }
 }
 
+/**
+ * @param schema the replay schema
+ * @param type an event type of the catalog
+ * @return true if its events are decisions, which name their policy (RSD-VIS-02f)
+ */
+bool
+IsDecision(const JsonSchema& schema, const std::string& type)
+{
+    const JsonValue* required = schema.GetDocument().At("$defs").At(type).Find("required");
+    return required && std::ranges::any_of(required->GetElements(), [](const JsonValue& field) {
+               return field.GetString() == "policy_version";
+           });
+}
+
 } // namespace
 
 ReplayLog::ReplayLog(const JsonSchema& schema, const std::string& runId, uint64_t endMs)
@@ -131,8 +145,21 @@ ReplayLog::Record(const ReplayEvent& event)
     {
         refuse("HistoryCorrection of an event that is not earlier");
     }
+    for (const JsonValue& reference : value.At("reason_refs").GetElements())
+    {
+        const JsonValue::Type type = reference.GetType();
+        if (type != JsonValue::Type::String &&
+            (type != JsonValue::Type::Integer || !m_decisions.contains(reference.GetInteger())))
+        {
+            refuse("reference to neither a record nor an earlier decision event");
+        }
+    }
 
     m_text += line + "\n";
+    if (IsDecision(m_schema, event.type))
+    {
+        m_decisions.insert(sequence);
+    }
     m_count = sequence;
     m_lastMs = event.timeMs;
     if (!isSample)

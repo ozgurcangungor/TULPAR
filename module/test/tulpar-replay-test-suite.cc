@@ -44,7 +44,7 @@ Sample(uint64_t timeMs, const std::string& platform)
     return {.timeMs = timeMs,
             .type = "PlatformSample",
             .platformId = platform,
-            .payload = R"({"xMm": 1000, "yMm": -2000, "heightMm": 0, "heading": 0})"};
+            .payload = R"({"xMm": 1000, "yMm": -2000, "heightMm": 0, "headingMdeg": 0})"};
 }
 
 /**
@@ -224,8 +224,8 @@ class RefusalTestCase : public ReplayTestCase
 {
   public:
     RefusalTestCase()
-        : ReplayTestCase("RSD-IFC-06a RSD-VIS-02d RSD-VIS-02e RSD-VIS-02f RSD-VIS-02g an invalid "
-                         "event is refused")
+        : ReplayTestCase("RSD-IFC-06a RSD-EVS-13c RSD-VIS-02d RSD-VIS-02e RSD-VIS-02f RSD-VIS-02g "
+                         "an invalid event is refused")
     {
     }
 
@@ -272,7 +272,7 @@ class RefusalTestCase : public ReplayTestCase
             "{\"schema_version\": 1, \"run_id\": \"" + RUN_ID +
                 "\", \"sequence\": 1, \"sim_time\": 2000, \"event_type\": \"PlatformSample\", "
                 "\"platform_id\": \"UAV-4\", \"reason_refs\": [], \"payload\": {\"xMm\": 1000, "
-                "\"yMm\": -2000, \"heightMm\": 0, \"heading\": 0}}\n"
+                "\"yMm\": -2000, \"heightMm\": 0, \"headingMdeg\": 0}}\n"
                 "{\"schema_version\": 1, \"run_id\": \"" +
                 RUN_ID +
                 "\", \"sequence\": 2, \"sim_time\": 2000, \"event_type\": "
@@ -286,6 +286,11 @@ class RefusalTestCase : public ReplayTestCase
         const ReplayEvent real{.timeMs = 2000, .type = "Diagnostic", .payload = R"({"a": [0.5]})"};
         const ReplayEvent open{.timeMs = 2000, .type = "Diagnostic", .payload = "{"};
         const ReplayEvent lines{.timeMs = 2000, .type = "Diagnostic", .payload = "{\n}"};
+        const auto referring = [](const std::string& references) {
+            ReplayEvent event = Assessment(2000, "USV-4", "Limited");
+            event.reasonRefs = references;
+            return event;
+        };
         const std::vector<std::pair<ReplayEvent, std::string>> invalid{
             {{.timeMs = 2000, .type = "RecordAdmission"}, "/event_type"},
             {Sample(3000, ""), "/platform_id"},
@@ -297,6 +302,10 @@ class RefusalTestCase : public ReplayTestCase
             {Assessment(3001, "USV-4", "Limited"), "time 3001 ms"},
             {Sample(2000, "UAV-5"), "after another event"},
             {Correction(3), "not earlier"},
+            {referring("[1]"), "neither a record"}, // a position sample
+            {referring("[3]"), "neither a record"}, // the event itself
+            {referring("[null]"), "neither a record"},
+            {referring(R"(["abc"])"), "/reason_refs/0"},
         };
         for (const auto& [event, reason] : invalid)
         {
@@ -305,6 +314,7 @@ class RefusalTestCase : public ReplayTestCase
         }
         NS_TEST_EXPECT_MSG_EQ(log.GetText(), text, "a refused event changed the log");
         NS_TEST_EXPECT_MSG_EQ(log.Record(Correction(2)), 3, "sequence after the refusals");
+        NS_TEST_EXPECT_MSG_EQ(log.Record(referring("[2, \"" + RUN_ID + "\"]")), 4, "references");
     }
 };
 
