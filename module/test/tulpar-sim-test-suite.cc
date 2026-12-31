@@ -453,7 +453,8 @@ class TulparUnsupportedNetworkTestCase : public SmallScenarioNetworkTestCase
 {
   public:
     TulparUnsupportedNetworkTestCase()
-        : SmallScenarioNetworkTestCase("RSD-EXP-12b an unsupported network set-up never reaches Running")
+        : SmallScenarioNetworkTestCase(
+              "RSD-EXP-12b an unsupported network set-up never reaches Running")
     {
     }
 
