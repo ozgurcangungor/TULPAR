@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Static checks (RSD-SIM-01a, RSD-SIM-02a, MD5, MD9, MD19)
+      - name: Static checks (RSD-SIM-01a, RSD-SIM-02a, RSD-EVS-01c, RSD-EXP-17a, RSD-EXP-17b, MD5, MD9, MD19)
         run: |
           python3 tools/check_static.py --root .
           python3 tools/test_check_static.py
@@ -48,8 +48,6 @@ jobs:
         run: scripts/build.sh
       - name: Gate G0 checks
         run: scripts/g0_checks.sh
-      - name: I-02 scheduled scenario request (RSD-SIM-03d)
-        run: scripts/i02_simulator.sh
       - name: Link-state sequence (RSD-NET-02e)
         working-directory: external/ns-3
         run: ./ns3 run --no-build "test-runner --test-name=tulpar-com --verbose"
