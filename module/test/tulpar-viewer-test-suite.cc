@@ -17,6 +17,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -562,6 +563,25 @@ class ViewerProjectionTestCase : public TestCase
     }
 };
 
+/**
+ * Write the sample dataset of scripts/make_sample_dataset.py.
+ * @param root a directory that does not exist
+ * @return the directory
+ */
+std::filesystem::path
+MakeSample(const std::filesystem::path& root)
+{
+    const std::filesystem::path inputs(TULPAR_INPUT_DIR);
+    const std::string command =
+        "python3 " + (inputs / "../../../scripts/make_sample_dataset.py").string() +
+        " --scenario " + (inputs / "reference/scenario.json").string() + " --out " + root.string();
+    if (std::system(command.c_str()) != 0)
+    {
+        throw std::runtime_error("the sample dataset was not written");
+    }
+    return root;
+}
+
 /// The sample dataset of scripts/make_sample_dataset.py.
 class ViewerSampleTestCase : public TestCase
 {
@@ -575,14 +595,7 @@ class ViewerSampleTestCase : public TestCase
   private:
     void DoRun() override
     {
-        const std::filesystem::path inputs(TULPAR_INPUT_DIR);
-        const std::filesystem::path root = CreateTempDirFilename("sample");
-        const std::string command = "python3 " +
-                                    (inputs / "../../../scripts/make_sample_dataset.py").string() +
-                                    " --scenario " + (inputs / "reference/scenario.json").string() +
-                                    " --out " + root.string();
-        NS_TEST_ASSERT_MSG_EQ(std::system(command.c_str()), 0, "the sample dataset is written");
-        const ReplayDataset dataset = LoadDataset(root);
+        const ReplayDataset dataset = LoadDataset(MakeSample(CreateTempDirFilename("sample")));
         const ReplayView view(dataset);
         const auto getRow = [&view](uint64_t timeMs, const char* observer, const char* subject) {
             const auto rows = view.GetSecurityRows({timeMs, observer});
@@ -634,6 +647,118 @@ class ViewerSampleTestCase : public TestCase
         NS_TEST_EXPECT_MSG_EQ(dataset.zones[0].zoneId, "Z1", "zone");
         NS_TEST_EXPECT_MSG_EQ(dataset.zones[0].fromMs, 1590000, "start of the zone");
         NS_TEST_EXPECT_MSG_EQ(dataset.zones[0].region.xMinM, 600.0, "western edge of the zone");
+    }
+};
+
+/// The replay checks of RSD Section 6 on the sample dataset, as gate G2 requires.
+class ViewerReplayChecksTestCase : public TestCase
+{
+  public:
+    ViewerReplayChecksTestCase()
+        : TestCase("RSD-VIS-07a, RSD-VIS-09a: replay checks R-01 to R-08 on the sample dataset")
+    {
+    }
+
+  private:
+    /**
+     * @param dataset a dataset
+     * @param timeMs a logical time
+     * @param observerId an observer
+     * @return everything that the scene and the panels show, as text
+     */
+    static std::string Project(const ReplayDataset& dataset,
+                               uint64_t timeMs,
+                               const std::string& observerId)
+    {
+        const ReplayView view(dataset);
+        std::string text;
+        for (const PlatformInfo& platform : dataset.platforms)
+        {
+            const ReplayEvent* sample = view.FindSample(platform.platformId, timeMs);
+            text += platform.platformId + " " + (sample ? ToFieldText(sample->payload) : "") + "\n";
+        }
+        for (const SecurityRow& row : view.GetSecurityRows({timeMs, observerId}))
+        {
+            text += row.subjectId + " " + ToStatusText(row) + "\n";
+        }
+        for (const EventRow& row : view.GetEventRows({timeMs, observerId}, {}))
+        {
+            text += std::to_string(row.event->sequence) + " " + row.label + "\n";
+        }
+        return text;
+    }
+
+    void DoRun() override
+    {
+        const std::filesystem::path root = MakeSample(CreateTempDirFilename("sample"));
+        const std::string manifest = Read(root / "manifest.json");
+        const std::string scenario = Read(root / "scenario.json");
+        const std::string events = Read(root / "events.jsonl");
+        const ReplayDataset dataset = LoadDataset(root);
+        const ReplayView view(dataset);
+        const auto count = [&view](uint64_t timeMs, const char* type) {
+            return view.GetEventRows({timeMs, "UAV-4"}, {type}).size();
+        };
+
+        // R-01: the event of 23:00 is absent one millisecond earlier.
+        NS_TEST_EXPECT_MSG_EQ(count(1379999, "OperatorInput"), 0, "R-01 before the event");
+        NS_TEST_EXPECT_MSG_EQ(count(1380000, "OperatorInput"), 1, "R-01 at the event");
+
+        // R-02: a seek to the end and back shows what a newly opened dataset shows.
+        PlaybackCursor cursor(dataset.endMs);
+        cursor.Seek(dataset.endMs);
+        const std::string last = Project(dataset, cursor.GetTimeMs(), "UAV-5");
+        cursor.Seek(495000);
+        const std::string back = Project(dataset, cursor.GetTimeMs(), "UAV-5");
+        NS_TEST_EXPECT_MSG_EQ((back == Project(LoadDataset(root), 495000, "UAV-5")), true, "R-02");
+        NS_TEST_EXPECT_MSG_EQ((back != last), true, "R-02 the end differs");
+
+        // R-03, R-05 and R-08: a changed file is refused.
+        NS_TEST_EXPECT_MSG_EQ(
+            LoadProblem(Replace(manifest, dataset.runId, RUN_ID), scenario, events),
+            "events.jsonl:1: run identity: run_id differs from the manifest",
+            "R-03");
+        NS_TEST_EXPECT_MSG_EQ(
+            LoadProblem(
+                manifest,
+                scenario,
+                Replace(events, "\"platform_id\": \"UAV-1\"", "\"platform_id\": \"UAV-99\"")),
+            "events.jsonl:1: platform_id names the undeclared platform UAV-99",
+            "R-05");
+        NS_TEST_EXPECT_MSG_EQ(LoadProblem("", scenario, events),
+                              "manifest.json: invalid JSON at byte 0: expected a value",
+                              "R-08");
+
+        // R-04: the two outcomes of 24:30 stand in sequence order at each seek.
+        for (int i = 0; i < 2; ++i)
+        {
+            const auto rows = view.GetEventRows({1470000, "UAV-4"}, {"MissionOutcome"});
+            NS_TEST_ASSERT_MSG_EQ(rows.size(), 2, "R-04 number of events");
+            NS_TEST_EXPECT_MSG_EQ(rows[0].event->timeMs, rows[1].event->timeMs, "R-04 equal times");
+            NS_TEST_EXPECT_MSG_LT(rows[0].event->sequence, rows[1].event->sequence, "R-04 order");
+        }
+
+        // R-06: another observer changes the projection only.
+        NS_TEST_EXPECT_MSG_EQ(
+            (Project(dataset, 960000, "UAV-4") != Project(dataset, 960000, "UAV-12")),
+            true,
+            "R-06");
+
+        // R-07: pause and resume move only the cursor.
+        cursor.Play();
+        cursor.Advance(1000.0);
+        cursor.Pause();
+        cursor.Advance(1000.0);
+        NS_TEST_EXPECT_MSG_EQ(cursor.GetTimeMs(), 496000, "R-07 pause");
+        cursor.Play();
+        cursor.Advance(1000.0);
+        NS_TEST_EXPECT_MSG_EQ(cursor.GetTimeMs(), 497000, "R-07 resume");
+
+        NS_TEST_EXPECT_MSG_EQ((Read(root / "manifest.json") == manifest &&
+                               Read(root / "scenario.json") == scenario &&
+                               Read(root / "events.jsonl") == events),
+                              true,
+                              "the files are unchanged");
     }
 };
 
@@ -697,6 +822,7 @@ class TulparViewerTestSuite : public TestSuite
         AddTestCase(new ViewerFileTestCase, Duration::QUICK);
         AddTestCase(new ViewerProjectionTestCase, Duration::QUICK);
         AddTestCase(new ViewerSampleTestCase, Duration::QUICK);
+        AddTestCase(new ViewerReplayChecksTestCase, Duration::QUICK);
         AddTestCase(new ViewerCursorTestCase, Duration::QUICK);
     }
 };
