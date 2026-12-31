@@ -1,1 +1,0 @@
-bridge connections=2 disconnections=1 snapshots=2 ticks=30
