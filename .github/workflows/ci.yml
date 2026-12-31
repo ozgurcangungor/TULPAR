@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Static checks (RSD-SIM-01a, RSD-SIM-02a, RSD-EXP-17a, RSD-EXP-17b, MD5, MD9, MD19)
+      - name: Static checks (RSD-SIM-01a, RSD-SIM-02a, RSD-EVS-01c, RSD-EXP-17a, RSD-EXP-17b, MD5, MD9, MD19)
         run: |
           python3 tools/check_static.py --root .
           python3 tools/test_check_static.py
