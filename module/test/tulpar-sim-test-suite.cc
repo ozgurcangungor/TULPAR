@@ -275,7 +275,7 @@ class TulparOlsrTwoHopTestCase : public TestCase
 /**
  * Base of the cases that use the input files of the small scenario.
  */
-class SmallScenarioTestCase : public TestCase
+class SmallScenarioNetworkTestCase : public TestCase
 {
   public:
     using TestCase::TestCase;
@@ -354,11 +354,11 @@ class SmallScenarioTestCase : public TestCase
  * RSD-COM-01a, network part, in the small scenario: the chain UAV-1, UAV-2, UAV-5, USV-3 of its
  * link table decides the routes, although all platforms stand within 1 km of each other.
  */
-class TulparSmallScenarioRouteTestCase : public SmallScenarioTestCase
+class TulparSmallScenarioRouteTestCase : public SmallScenarioNetworkTestCase
 {
   public:
     TulparSmallScenarioRouteTestCase()
-        : SmallScenarioTestCase(
+        : SmallScenarioNetworkTestCase(
               "RSD-COM-01a the small scenario delivers UDP over a two-hop OLSR route")
     {
     }
@@ -393,11 +393,11 @@ class TulparSmallScenarioRouteTestCase : public SmallScenarioTestCase
  * RSD-EXP-10c and RSD-EXP-12e: the run of the small scenario goes through its life cycle. The
  * agents take no part yet, so the run holds the OLSR traffic only.
  */
-class TulparSmallScenarioRunTestCase : public SmallScenarioTestCase
+class TulparSmallScenarioRunTestCase : public SmallScenarioNetworkTestCase
 {
   public:
     TulparSmallScenarioRunTestCase()
-        : SmallScenarioTestCase(
+        : SmallScenarioNetworkTestCase(
               "RSD-EXP-10c RSD-EXP-12e the run of the small scenario records streams and states")
     {
     }
@@ -449,11 +449,11 @@ class TulparSmallScenarioRunTestCase : public SmallScenarioTestCase
  * @ingroup tulpar-tests
  * A harness configuration that the network set-up cannot represent stops the run.
  */
-class TulparUnsupportedNetworkTestCase : public SmallScenarioTestCase
+class TulparUnsupportedNetworkTestCase : public SmallScenarioNetworkTestCase
 {
   public:
     TulparUnsupportedNetworkTestCase()
-        : SmallScenarioTestCase("RSD-EXP-12b an unsupported network set-up never reaches Running")
+        : SmallScenarioNetworkTestCase("RSD-EXP-12b an unsupported network set-up never reaches Running")
     {
     }
 
