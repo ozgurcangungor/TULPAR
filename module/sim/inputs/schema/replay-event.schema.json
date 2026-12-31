@@ -33,7 +33,11 @@
     "observer_id": {"$ref": "#/$defs/id"},
     "subject_id": {"$ref": "#/$defs/id"},
     "policy_version": {"description": "Present in every decision event (RSD-VIS-02f).", "$ref": "#/$defs/text"},
-    "reason_refs": {"description": "References of the decision basis without a fixed limit (RSD-EVS-13); empty if there is none.", "type": "array"},
+    "reason_refs": {
+      "description": "References of the decision basis without a fixed limit (RSD-EVS-13); empty if there is none. A record is named by its RecordId, a decision event by its sequence number.",
+      "type": "array",
+      "items": {"pattern": "^[0-9a-f]{96}$", "minimum": 0}
+    },
     "payload": {"type": "object"}
   },
   "$defs": {
@@ -46,12 +50,12 @@
       "properties": {
         "payload": {
           "type": "object",
-          "required": ["xMm", "yMm", "heightMm", "heading"],
+          "required": ["xMm", "yMm", "heightMm", "headingMdeg"],
           "properties": {
             "xMm": {"type": "integer"},
             "yMm": {"type": "integer"},
             "heightMm": {"type": "integer"},
-            "heading": {"description": "The RSD gives no unit.", "type": "integer"}
+            "headingMdeg": {"description": "Heading in thousandths of a degree, clockwise from north.", "type": "integer", "minimum": 0, "maximum": 359999}
           }
         }
       }
