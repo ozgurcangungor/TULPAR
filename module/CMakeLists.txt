@@ -113,6 +113,7 @@ build_lib(
                sim/tulpar-result-manifest.cc
                sim/tulpar-run-identity.cc
                sim/tulpar-run-life-cycle.cc
+               sim/tulpar-replay-log.cc
                sim/tulpar-scenario.cc
                sim/tulpar-ground-truth.cc
                sim/tulpar-event-log.cc
@@ -124,6 +125,7 @@ build_lib(
                sim/tulpar-result-manifest.h
                sim/tulpar-run-identity.h
                sim/tulpar-run-life-cycle.h
+               sim/tulpar-replay-log.h
                sim/tulpar-scenario.h
   LIBRARIES_TO_LINK ${libcore}
                     ${libnetwork}
@@ -143,6 +145,7 @@ if(TARGET tulpar-test)
   target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-inputs-test-suite.cc)
   target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-manifest-test-suite.cc)
   target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-life-cycle-test-suite.cc)
+  target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-replay-test-suite.cc)
   target_compile_definitions(tulpar-test PRIVATE
     TULPAR_INPUT_DIR="${TULPAR_DIR}/sim/inputs"
     TULPAR_VECTOR_FILE="${TULPAR_DIR}/test/tulpar-run-identity-vectors.json")
