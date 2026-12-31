@@ -74,20 +74,16 @@
     "routing": "RSD-COM-01a and RSD-COM-01d: routing is the ns-3 OLSR model installed by M-SIM; agent code installs no routing protocol, adds no route and enables no forwarding",
     "crypto": "RSD-KEY-01a and RSD-KEY-01c: Botan 3.13.0 is built from third_party and linked into the simulation only through the M-CRY crypto core, which alone includes it",
     "crypto_rng": "RSD-KEY-07a: the vendored Botan contains no generator that seeds itself",
-    "bridge": "RSD-VIS-01b: the v1.1 bridge has no project dependencies; the RSD has no live bridge",
-    "viewer": "RSD-ARC-01d and RSD-VIS-08: the viewer includes no agent or simulator interfaces",
+    "viewer": "RSD-ARC-01d, RSD-VIS-01b and RSD-VIS-08b: the viewer includes no agent or simulator interfaces, links no simulation library and opens no network connection",
     "lsc_disable": "RSD-LSC-03 and MD19: other modules reach the LSC only through I14 and I17 (RSD Table 4.25), so no interface from M-SEC or M-MIS can disable the LSC"
   },
-  "bridge": {
-    "description": "RSD-VIS-01b (the v1.1 bridge, kept until it is removed): the bridge message schema carries display events and allow-listed test requests only, and has no reference to agent classes. Every bridge source includes only standard-library headers: an angle-bracket include without a path that names no project header.",
-    "dir": "module/examples/simdis-i01/bridge"
-  },
   "viewer": {
-    "description": "RSD-ARC-01d and RSD-VIS-08b: the viewer derives no state from simulation interfaces. A viewer source outside the bridge includes no ns-3 header, no project header and no file under project_root outside its own tree.",
-    "dir": "module/examples/simdis-i01",
-    "exclude_dirs": ["module/examples/simdis-i01/bridge"],
+    "description": "RSD-ARC-01d, RSD-VIS-01b and RSD-VIS-08b: the dataset is the only interface from the simulation to the viewer. A viewer source includes no ns-3 header, no project header, no file under project_root outside its own tree and no network header, and names no library in a pragma. A viewer target links only the libraries of may_link.",
+    "dirs": ["module/examples/simdis-i00", "module/examples/simdis-i01"],
     "project_root": "module",
-    "forbidden_path_parts": ["ns3"]
+    "forbidden_path_parts": ["ns3"],
+    "network_headers": "^(winsock2?|ws2tcpip|mswsock|wininet|winhttp|netdb|sys/socket|sys/un|curl/.*|(boost/)?asio.*|netinet/.*|arpa/.*)(\\.h|\\.hpp)?$",
+    "may_link": ["VSI::simVis", "VSI::simUtil", "${OSGTEXT_LIBRARY}"]
   },
   "lsc_reach": {
     "description": "RSD-LSC-03 and RSD Table 4.25. The interfaces that touch M-LSC are I14 (M-MIS -> M-LSC, execution request) and I17 (M-LSC -> M-MIS, reply); I22 is retired. Only the agent root holds the LSC. The root calls on the LSC only the members listed under these interfaces and under code_members, and starts and stops it only together with every other module, through module_list inside lifecycle_functions. A name is added only for a member that implements I14 or I17 of RSD Table 4.25, once that interface type exists (TULPAR-488), with the approval of the owner of this file.",

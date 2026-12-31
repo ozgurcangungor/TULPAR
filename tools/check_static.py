@@ -17,6 +17,7 @@ Checks, with the requirement each one serves:
                                  through the M-CRY crypto core, the only code that includes it
   crypto_rng  RSD-KEY-07a        the vendored Botan has no generator that seeds itself
   viewer      RSD-ARC-01d        the viewer includes project code only from its own display tree
+              RSD-VIS-01b        the viewer links no simulation library and opens no network connection
   lsc_disable RSD-LSC-03         other modules reach the LSC only through I14 and I17 (RSD Table 4.25):
                                  only the root holds the LSC; it calls only the LSC members listed for these
                                  interfaces and stops the LSC only with the whole agent; no other module
@@ -118,40 +119,50 @@ class Checker:
                     line = flat.count('\n', 0, m.start()) + 1
                     self.fail('wall_clock', f'{rel}:{line}', f'matches {pattern!r}')
 
-    def check_bridge(self):
-        """RSD-SIM-03c/d: bridge schema headers depend on the standard library only."""
-        bridge = self.root / self.rules['bridge']['dir']
-        for path in sorted(bridge.rglob('*')):
-            if path.suffix not in SOURCE_SUFFIXES:
-                continue
-            code = strip_comments(path.read_text(encoding='utf-8'))
-            for match in INCLUDE.finditer(code):
-                delimiter, name = match.groups()
-                if delimiter != '<' or '/' in name or name in self.headers:
-                    line = code.count('\n', 0, match.start()) + 1
-                    self.fail('bridge', f'{path.relative_to(self.root)}:{line}',
-                              f'bridge includes {name}')
-
     def check_viewer(self):
-        """RSD-SIM-03a: keep agent and simulator interfaces out of the display-only viewer."""
+        """RSD-ARC-01d, RSD-VIS-01b, RSD-VIS-08b: the viewer reads datasets only."""
         rule = self.rules['viewer']
         module = (self.root / rule['project_root']).resolve()
-        viewer = (self.root / rule['dir']).resolve()
-        excluded = [(self.root / d).resolve() for d in rule['exclude_dirs']]
-        for path in sorted(viewer.rglob('*')):
-            if path.suffix not in SOURCE_SUFFIXES or any(d in path.resolve().parents for d in excluded):
-                continue
-            code = strip_comments(path.read_text(encoding='utf-8'))
-            for match in INCLUDE.finditer(code):
-                _, name = match.groups()
-                header = Path(name)
-                candidate = (path.parent / header).resolve()
-                outside_viewer = candidate.is_relative_to(module) and not candidate.is_relative_to(viewer)
-                if any(part in header.parts for part in rule['forbidden_path_parts']) \
-                        or header.name in self.headers or outside_viewer:
-                    line = code.count('\n', 0, match.start()) + 1
-                    self.fail('viewer', f'{path.relative_to(self.root)}:{line}',
-                              f'RSD-SIM-03a: viewer includes {name}')
+        for directory in rule['dirs']:
+            viewer = (self.root / directory).resolve()
+            if not viewer.is_dir():
+                self.fail('viewer', directory, 'viewer directory is missing')
+            for path in sorted(viewer.rglob('*')):
+                if path.name == 'CMakeLists.txt' or path.suffix == '.cmake':
+                    self.check_viewer_links(path, rule)
+                if path.suffix in SOURCE_SUFFIXES:
+                    self.check_viewer_source(path, viewer, module, rule)
+
+    def check_viewer_source(self, path, viewer, module, rule):
+        code = strip_comments(path.read_text(encoding='utf-8'))
+
+        def fail(match, message):
+            line = code.count('\n', 0, match.start()) + 1
+            self.fail('viewer', f'{path.relative_to(self.root)}:{line}', message)
+
+        for match in INCLUDE.finditer(code):
+            _, name = match.groups()
+            header = Path(name)
+            candidate = (path.parent / header).resolve()
+            outside_viewer = candidate.is_relative_to(module) and not candidate.is_relative_to(viewer)
+            if any(part in header.parts for part in rule['forbidden_path_parts']) \
+                    or header.name in self.headers or outside_viewer:
+                fail(match, f'viewer includes {name}')
+            if re.search(rule['network_headers'], posixpath.normpath(name), re.I):
+                fail(match, f'viewer includes the network header {name}')
+        for match in re.finditer(r'\bpragma\s+comment\s*\(\s*lib\b', code):
+            fail(match, 'viewer names a library in a pragma')
+
+    def check_viewer_links(self, path, rule):
+        """RSD-VIS-01b: no simulation library and no network library is linked."""
+        text = strip_cmake_comments(path.read_text(encoding='utf-8'))
+        calls = [(pos, body.split()[1:]) for pos, body in cmake_calls(text, 'target_link_libraries')]
+        calls += [(pos, body.split()) for pos, body in cmake_calls(text, 'link_libraries')]
+        for pos, tokens in calls:
+            for token in tokens:
+                if token not in LINK_KEYWORDS and token not in rule['may_link']:
+                    line = text.count('\n', 0, pos) + 1
+                    self.fail('viewer', f'{path.relative_to(self.root)}:{line}', f'viewer links {token}')
 
     def check_mesh_core_sources(self):
         """RSD-NET-01a: scan every source and private header of the mesh core target."""
@@ -193,7 +204,6 @@ class Checker:
                 if path.suffix in SOURCE_SUFFIXES:
                     self.check_file(path, part)
                     count += 1
-        self.check_bridge()
         self.check_viewer()
         return count
 
