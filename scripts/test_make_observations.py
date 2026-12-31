@@ -69,6 +69,16 @@ def s1_fixture():
     return found == expected
 
 
+def small_scenario():
+    """Four platforms observe one contact once per window for one minute."""
+    folder = INPUTS.parent / 'small'
+    scenario, recipe = (json.loads((folder / name).read_text(encoding='utf-8'))
+                        for name in ('scenario.json', 'observations.recipe.json'))
+    content = mo.render(scenario, recipe)
+    return (content.count(b'\n') == 48 and
+            content == (folder / 'observations.jsonl').read_bytes())
+
+
 CASES = [
     ('RSD-EXP-14b a one-minute interval gives 12 observations per source and claim', one_minute),
     ('RSD-EXP-14b rows are ordered by time, source and claim', ordered),
@@ -100,6 +110,8 @@ CASES = [
      lambda: mo.render(SCENARIO, RECIPE) == mo.render(SCENARIO, RECIPE) and len(ROWS) == 850),
     ('RSD-EXP-14d the committed observations.jsonl is the generated file',
      lambda: (INPUTS / 'observations.jsonl').read_bytes() == mo.render(SCENARIO, RECIPE)),
+    ('RSD-EXP-14b RSD-EXP-14d the small recipe gives its committed file with 48 rows',
+     small_scenario),
     ('RSD-EXP-14e the only input after 23:00 is the OPP-V3 observation of UAV-1', after_decisions),
     ('RSD-EXP-14e an observation of UAV-9 after 23:00 is rejected', lambda: rejected(
         lambda r: r['single'].append({'claimId': 'K5.exists', 'platformIds': ['UAV-9'],
