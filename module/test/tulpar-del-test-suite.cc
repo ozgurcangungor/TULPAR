@@ -28,6 +28,173 @@
 namespace ns3::tulpar
 {
 
+/// Exercises the transport fragment payload boundary.
+class TulparTransportSplitTestCase : public TestCase
+{
+  public:
+    /// Register the boundary test.
+    TulparTransportSplitTestCase()
+        : TestCase("RSD-COM-03b split payloads at the 1200-byte boundary")
+    {
+    }
+
+  private:
+    /// Verify the fragment count, indexes and bytes on both sides of the limit.
+    void DoRun() override
+    {
+        Check(1199, 1, 1199);
+        Check(1200, 1, 1200);
+        Check(1201, 2, 1);
+    }
+
+    /**
+     * Check one input size.
+     * @param size Input payload length in bytes.
+     * @param count Expected number of fragments.
+     * @param tail Expected length of the last fragment.
+     */
+    void Check(std::size_t size, std::size_t count, std::size_t tail)
+    {
+        std::vector<std::uint8_t> payload(size, 0x11);
+        payload.back() = 0x22;
+        const auto fragments = SplitTransportPayload(payload);
+        NS_TEST_ASSERT_MSG_EQ(fragments.size(), count, "Incorrect number of fragments");
+        NS_TEST_EXPECT_MSG_EQ(fragments.back().payload.size(), tail, "Wrong final fragment size");
+        auto remaining = std::span<const std::uint8_t>(payload);
+        for (std::size_t index = 0; index < fragments.size(); ++index)
+        {
+            const auto& fragment = fragments[index];
+            const auto length = std::min(remaining.size(), std::size_t{1200});
+            NS_TEST_EXPECT_MSG_EQ(fragment.index, index, "Wrong fragment index");
+            NS_TEST_EXPECT_MSG_EQ(fragment.count, count, "Wrong count in fragment");
+            NS_TEST_EXPECT_MSG_EQ(std::ranges::equal(fragment.payload, remaining.first(length)),
+                                  true,
+                                  "Payload bytes were lost or reordered");
+            remaining = remaining.subspan(length);
+        }
+    }
+};
+
+/// Exercises out-of-order reception, sender isolation and whole-message validation.
+class TulparTransportReassemblyTestCase : public TestCase
+{
+  public:
+    /// Register the validation test.
+    TulparTransportReassemblyTestCase()
+        : TestCase("RSD-COM-03c reassemble by sender and index before validation")
+    {
+    }
+
+  private:
+    /// An incomplete message stays pending and an invalid complete message is withheld.
+    void DoRun() override
+    {
+        using Status = TransportReassembly::Status;
+        const TransportMessageKey senderA{"UAV-1", "message"};
+        const TransportMessageKey senderB{"UAV-2", "message"};
+        const TransportFragment first{0, 2, {1, 2}};
+        const TransportFragment last{1, 2, {3}};
+        const std::array<std::uint8_t, 3> expected{1, 2, 3};
+        std::size_t validations = 0;
+        const auto validate = [&](std::span<const std::uint8_t> payload) {
+            ++validations;
+            return std::ranges::equal(payload, expected);
+        };
+        TransportReassembly receiver;
+        const auto missing = receiver.Accept(senderA, 100, 10, last, validate);
+        const auto other = receiver.Accept(senderB, 100, 10, first, validate);
+        NS_TEST_EXPECT_MSG_EQ((missing.status == Status::Pending), true, "Missing first fragment");
+        NS_TEST_EXPECT_MSG_EQ((other.status == Status::Pending), true, "Different sender combined");
+        NS_TEST_EXPECT_MSG_EQ(validations, 0, "Validated without all pieces");
+
+        const auto complete = receiver.Accept(senderA, 100, 20, first, validate);
+        NS_TEST_EXPECT_MSG_EQ((complete.status == Status::Complete), true, "Reassembly failed");
+        NS_TEST_EXPECT_MSG_EQ(std::ranges::equal(complete.payload, expected), true, "Wrong order");
+
+        const TransportFragment malformed{1, 2, std::vector<std::uint8_t>(1201)};
+        const auto oversized = receiver.Accept(senderB, 100, 20, malformed, validate);
+        NS_TEST_EXPECT_MSG_EQ((oversized.status == Status::Invalid), true, "Oversized fragment");
+        const TransportFragment wrong{1, 2, {4}};
+        const auto invalid = receiver.Accept(senderB, 100, 25, wrong, validate);
+        NS_TEST_EXPECT_MSG_EQ((invalid.status == Status::Invalid), true, "Invalid message passed");
+        NS_TEST_EXPECT_MSG_EQ(invalid.payload.empty(), true, "Invalid payload exposed to caller");
+        NS_TEST_EXPECT_MSG_EQ(validations, 2, "Complete messages were not both validated");
+    }
+};
+
+/// Exercises once-only delivery when every fragment is duplicated.
+class TulparTransportDuplicateTestCase : public TestCase
+{
+  public:
+    /// Register the duplicate reception test.
+    TulparTransportDuplicateTestCase()
+        : TestCase("RSD-COM-03d duplicate fragments cause one delivery and one application effect")
+    {
+    }
+
+  private:
+    /// Replay a piece before completion and both pieces after completion.
+    void DoRun() override
+    {
+        using Status = TransportReassembly::Status;
+        const TransportMessageKey key{"UAV-1", "message"};
+        const std::vector<std::uint8_t> payload(1201, 0x42);
+        const auto fragments = SplitTransportPayload(payload);
+        TransportReassembly receiver;
+        std::size_t validations = 0;
+        std::size_t effects = 0;
+        const auto validate = [&](std::span<const std::uint8_t> bytes) {
+            ++validations;
+            return std::ranges::equal(bytes, payload);
+        };
+        for (const auto index : {1, 1, 0, 0})
+        {
+            auto result = receiver.Accept(key, 100, 10, fragments[index], validate);
+            if (result.status == Status::Complete)
+            {
+                ++effects;
+            }
+        }
+        NS_TEST_EXPECT_MSG_EQ(effects, 1, "Repeated fragments changed the delivery count");
+        NS_TEST_EXPECT_MSG_EQ(validations, 1, "Completed message was validated again");
+    }
+};
+
+/// Exercises expiry at the logical deadline and rejection of a late final fragment.
+class TulparTransportExpiryTestCase : public TestCase
+{
+  public:
+    /// Register the expiry test.
+    TulparTransportExpiryTestCase()
+        : TestCase("RSD-COM-03e incomplete transport messages expire at their deadline")
+    {
+    }
+
+  private:
+    /// Check that expiry reports a partial message exactly once.
+    void DoRun() override
+    {
+        using Status = TransportReassembly::Status;
+        const TransportMessageKey key{"UAV-1", "message"};
+        const TransportFragment first{0, 2, {1}};
+        const TransportFragment last{1, 2, {2}};
+        const auto validate = [](std::span<const std::uint8_t>) { return true; };
+        TransportReassembly receiver;
+        const auto partial = receiver.Accept(key, 100, 10, first, validate);
+        NS_TEST_EXPECT_MSG_EQ((partial.status == Status::Pending), true, "First piece delivered");
+        NS_TEST_EXPECT_MSG_EQ(receiver.Expire(99).empty(), true, "Expired before its deadline");
+        const auto atDeadline = receiver.Accept(key, 100, 100, last, validate);
+        NS_TEST_EXPECT_MSG_EQ((atDeadline.status == Status::Expired), true, "Accepted at expiry");
+        const auto expired = receiver.Expire(100);
+        NS_TEST_EXPECT_MSG_EQ((expired.size() == 1 && expired.front() == key),
+                              true,
+                              "Expected the incomplete message at expiry");
+        const auto late = receiver.Accept(key, 100, 101, last, validate);
+        NS_TEST_EXPECT_MSG_EQ((late.status == Status::Expired), true, "Late fragment reopened it");
+        NS_TEST_EXPECT_MSG_EQ(receiver.Expire(101).empty(), true, "Reported expiry twice");
+    }
+};
+
 /**
  * @ingroup tulpar-tests
  * RSD-NET-05f: proofs and revocations precede C2 by deadline, then C1.
@@ -1017,173 +1184,6 @@ class TulparCorruptedCopyRouteCountTestCase : public TestCase
         NS_TEST_EXPECT_MSG_EQ(detail::ReadCorruptedCopyRouteCount(oversized).has_value(),
                               false,
                               "Accepted a complete layout with too many hops");
-    }
-};
-
-/// Exercises the transport fragment payload boundary.
-class TulparTransportSplitTestCase : public TestCase
-{
-  public:
-    /// Register the boundary test.
-    TulparTransportSplitTestCase()
-        : TestCase("RSD-COM-03b split payloads at the 1200-byte boundary")
-    {
-    }
-
-  private:
-    /// Verify the fragment count, indexes and bytes on both sides of the limit.
-    void DoRun() override
-    {
-        Check(1199, 1, 1199);
-        Check(1200, 1, 1200);
-        Check(1201, 2, 1);
-    }
-
-    /**
-     * Check one input size.
-     * @param size Input payload length in bytes.
-     * @param count Expected number of fragments.
-     * @param tail Expected length of the last fragment.
-     */
-    void Check(std::size_t size, std::size_t count, std::size_t tail)
-    {
-        std::vector<std::uint8_t> payload(size, 0x11);
-        payload.back() = 0x22;
-        const auto fragments = SplitTransportPayload(payload);
-        NS_TEST_ASSERT_MSG_EQ(fragments.size(), count, "Incorrect number of fragments");
-        NS_TEST_EXPECT_MSG_EQ(fragments.back().payload.size(), tail, "Wrong final fragment size");
-        auto remaining = std::span<const std::uint8_t>(payload);
-        for (std::size_t index = 0; index < fragments.size(); ++index)
-        {
-            const auto& fragment = fragments[index];
-            const auto length = std::min(remaining.size(), std::size_t{1200});
-            NS_TEST_EXPECT_MSG_EQ(fragment.index, index, "Wrong fragment index");
-            NS_TEST_EXPECT_MSG_EQ(fragment.count, count, "Wrong count in fragment");
-            NS_TEST_EXPECT_MSG_EQ(std::ranges::equal(fragment.payload, remaining.first(length)),
-                                  true,
-                                  "Payload bytes were lost or reordered");
-            remaining = remaining.subspan(length);
-        }
-    }
-};
-
-/// Exercises out-of-order reception, sender isolation and whole-message validation.
-class TulparTransportReassemblyTestCase : public TestCase
-{
-  public:
-    /// Register the validation test.
-    TulparTransportReassemblyTestCase()
-        : TestCase("RSD-COM-03c reassemble by sender and index before validation")
-    {
-    }
-
-  private:
-    /// An incomplete message stays pending and an invalid complete message is withheld.
-    void DoRun() override
-    {
-        using Status = TransportReassembly::Status;
-        const TransportMessageKey senderA{"UAV-1", "message"};
-        const TransportMessageKey senderB{"UAV-2", "message"};
-        const TransportFragment first{0, 2, {1, 2}};
-        const TransportFragment last{1, 2, {3}};
-        const std::array<std::uint8_t, 3> expected{1, 2, 3};
-        std::size_t validations = 0;
-        const auto validate = [&](std::span<const std::uint8_t> payload) {
-            ++validations;
-            return std::ranges::equal(payload, expected);
-        };
-        TransportReassembly receiver;
-        const auto missing = receiver.Accept(senderA, 100, 10, last, validate);
-        const auto other = receiver.Accept(senderB, 100, 10, first, validate);
-        NS_TEST_EXPECT_MSG_EQ((missing.status == Status::Pending), true, "Missing first fragment");
-        NS_TEST_EXPECT_MSG_EQ((other.status == Status::Pending), true, "Different sender combined");
-        NS_TEST_EXPECT_MSG_EQ(validations, 0, "Validated without all pieces");
-
-        const auto complete = receiver.Accept(senderA, 100, 20, first, validate);
-        NS_TEST_EXPECT_MSG_EQ((complete.status == Status::Complete), true, "Reassembly failed");
-        NS_TEST_EXPECT_MSG_EQ(std::ranges::equal(complete.payload, expected), true, "Wrong order");
-
-        const TransportFragment malformed{1, 2, std::vector<std::uint8_t>(1201)};
-        const auto oversized = receiver.Accept(senderB, 100, 20, malformed, validate);
-        NS_TEST_EXPECT_MSG_EQ((oversized.status == Status::Invalid), true, "Oversized fragment");
-        const TransportFragment wrong{1, 2, {4}};
-        const auto invalid = receiver.Accept(senderB, 100, 25, wrong, validate);
-        NS_TEST_EXPECT_MSG_EQ((invalid.status == Status::Invalid), true, "Invalid message passed");
-        NS_TEST_EXPECT_MSG_EQ(invalid.payload.empty(), true, "Invalid payload exposed to caller");
-        NS_TEST_EXPECT_MSG_EQ(validations, 2, "Complete messages were not both validated");
-    }
-};
-
-/// Exercises once-only delivery when every fragment is duplicated.
-class TulparTransportDuplicateTestCase : public TestCase
-{
-  public:
-    /// Register the duplicate reception test.
-    TulparTransportDuplicateTestCase()
-        : TestCase("RSD-COM-03d duplicate fragments cause one delivery and one application effect")
-    {
-    }
-
-  private:
-    /// Replay a piece before completion and both pieces after completion.
-    void DoRun() override
-    {
-        using Status = TransportReassembly::Status;
-        const TransportMessageKey key{"UAV-1", "message"};
-        const std::vector<std::uint8_t> payload(1201, 0x42);
-        const auto fragments = SplitTransportPayload(payload);
-        TransportReassembly receiver;
-        std::size_t validations = 0;
-        std::size_t effects = 0;
-        const auto validate = [&](std::span<const std::uint8_t> bytes) {
-            ++validations;
-            return std::ranges::equal(bytes, payload);
-        };
-        for (const auto index : {1, 1, 0, 0})
-        {
-            auto result = receiver.Accept(key, 100, 10, fragments[index], validate);
-            if (result.status == Status::Complete)
-            {
-                ++effects;
-            }
-        }
-        NS_TEST_EXPECT_MSG_EQ(effects, 1, "Repeated fragments changed the delivery count");
-        NS_TEST_EXPECT_MSG_EQ(validations, 1, "Completed message was validated again");
-    }
-};
-
-/// Exercises expiry at the logical deadline and rejection of a late final fragment.
-class TulparTransportExpiryTestCase : public TestCase
-{
-  public:
-    /// Register the expiry test.
-    TulparTransportExpiryTestCase()
-        : TestCase("RSD-COM-03e incomplete transport messages expire at their deadline")
-    {
-    }
-
-  private:
-    /// Check that expiry reports a partial message exactly once.
-    void DoRun() override
-    {
-        using Status = TransportReassembly::Status;
-        const TransportMessageKey key{"UAV-1", "message"};
-        const TransportFragment first{0, 2, {1}};
-        const TransportFragment last{1, 2, {2}};
-        const auto validate = [](std::span<const std::uint8_t>) { return true; };
-        TransportReassembly receiver;
-        const auto partial = receiver.Accept(key, 100, 10, first, validate);
-        NS_TEST_EXPECT_MSG_EQ((partial.status == Status::Pending), true, "First piece delivered");
-        NS_TEST_EXPECT_MSG_EQ(receiver.Expire(99).empty(), true, "Expired before its deadline");
-        const auto atDeadline = receiver.Accept(key, 100, 100, last, validate);
-        NS_TEST_EXPECT_MSG_EQ((atDeadline.status == Status::Expired), true, "Accepted at expiry");
-        const auto expired = receiver.Expire(100);
-        NS_TEST_EXPECT_MSG_EQ((expired.size() == 1 && expired.front() == key),
-                              true,
-                              "Expected the incomplete message at expiry");
-        const auto late = receiver.Accept(key, 100, 101, last, validate);
-        NS_TEST_EXPECT_MSG_EQ((late.status == Status::Expired), true, "Late fragment reopened it");
-        NS_TEST_EXPECT_MSG_EQ(receiver.Expire(101).empty(), true, "Reported expiry twice");
     }
 };
 
