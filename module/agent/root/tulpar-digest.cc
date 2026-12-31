@@ -29,5 +29,11 @@ Sha384Hex(std::string_view bytes)
     return text;
 }
 
+std::string
+GetCryptoLibraryVersion()
+{
+    return crypto::LinkedBotanVersion();
+}
+
 } // namespace tulpar
 } // namespace ns3
