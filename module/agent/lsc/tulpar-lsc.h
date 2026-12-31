@@ -37,9 +37,9 @@ struct SafetyRegion
  */
 struct RestrictedZone
 {
-    SafetyRegion region;     ///< the zone
-    int64_t activeFromMs{0}; ///< first logical time in ms at which it is active
-    int64_t activeToMs{0};   ///< first logical time in ms at which it is no longer active
+    SafetyRegion region;      ///< the zone
+    uint64_t activeFromMs{0}; ///< first logical time in ms at which it is active
+    uint64_t activeToMs{0};   ///< first logical time in ms at which it is no longer active
 };
 
 /**

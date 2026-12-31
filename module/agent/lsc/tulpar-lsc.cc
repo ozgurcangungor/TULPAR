@@ -5,8 +5,6 @@
  */
 #include "tulpar-lsc.h"
 
-#include "ns3/simulator.h"
-
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -84,11 +82,10 @@ LscModule::Start()
 SafetyDecision
 LscModule::Decide(const ExecutionRequest& request) const
 {
-    const SafetyDecision decision{request.requestId,
-                                  Simulator::Now().GetMilliSeconds(),
-                                  Check(request)};
-    Emit(MakeEvent("SAFETY_DECISION")
-             .With("request", decision.requestId)
+    // The event has the logical time of module/common (RSD-ARC-02c, RSD-EVS-01a).
+    Event event = MakeEvent("SAFETY_DECISION");
+    const SafetyDecision decision{request.requestId, event.timeMs, Check(request)};
+    Emit(event.With("request", decision.requestId)
              .With("result", decision.IsAccepted() ? "Accepted" : "Refused")
              .With("reason", decision.refusal ? ToString(*decision.refusal) : "None"));
     return decision;
@@ -102,7 +99,7 @@ LscModule::Check(const ExecutionRequest& request) const
     };
     if (request.requestId.empty() || request.platformId != m_self.name ||
         !isFinite(request.start) || !isFinite(request.end) || !request.startMs || !request.endMs ||
-        *request.startMs < 0 || *request.endMs < *request.startMs)
+        *request.endMs < *request.startMs)
     {
         return RefusalReason::MALFORMED;
     }

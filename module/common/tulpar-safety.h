@@ -34,12 +34,12 @@ struct LocalPosition
  */
 struct ExecutionRequest
 {
-    std::string requestId;          ///< identifier of the request
-    std::string platformId;         ///< the platform that is to move
-    LocalPosition start;            ///< start position of the segment
-    LocalPosition end;              ///< end position of the segment
-    std::optional<int64_t> startMs; ///< start of the movement, logical time in ms
-    std::optional<int64_t> endMs;   ///< arrival, logical time in ms
+    std::string requestId;           ///< identifier of the request
+    std::string platformId;          ///< the platform that is to move
+    LocalPosition start;             ///< start position of the segment
+    LocalPosition end;               ///< end position of the segment
+    std::optional<uint64_t> startMs; ///< start of the movement, logical time in ms
+    std::optional<uint64_t> endMs;   ///< arrival, logical time in ms
 };
 
 /**
@@ -86,7 +86,7 @@ ToString(RefusalReason reason)
 struct SafetyDecision
 {
     const std::string requestId;                ///< the request that was decided
-    const int64_t timeMs;                       ///< logical time of the decision in ms
+    const uint64_t timeMs;                      ///< logical time of the decision in ms
     const std::optional<RefusalReason> refusal; ///< the only reason; empty if accepted
 
     /**

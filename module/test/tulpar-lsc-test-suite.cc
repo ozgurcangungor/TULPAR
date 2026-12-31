@@ -18,6 +18,7 @@
 #include <functional>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <type_traits>
@@ -70,7 +71,7 @@ MakeMap(bool avoidsLand, SafetyRegion zone = {700, 800, 700, 800})
  * @return the request
  */
 ExecutionRequest
-MakeRequest(LocalPosition start, LocalPosition end, int64_t startMs = 0, int64_t endMs = 500)
+MakeRequest(LocalPosition start, LocalPosition end, uint64_t startMs = 0, uint64_t endMs = 500)
 {
     return {"R-1", "P", start, end, startMs, endMs};
 }
@@ -107,6 +108,10 @@ class MalformedRequestTestCase : public TestCase
   private:
     void DoRun() override
     {
+        // A time before the start of the run cannot be expressed (RSD-EVS-01a).
+        static_assert(std::is_same_v<decltype(ExecutionRequest::startMs), std::optional<uint64_t>>);
+        static_assert(std::is_same_v<decltype(ExecutionRequest::endMs), std::optional<uint64_t>>);
+        static_assert(std::is_same_v<decltype(SafetyDecision::timeMs), const uint64_t>);
         const auto valid = MakeRequest({100, 100}, {100, 200});
         NS_TEST_ASSERT_MSG_EQ(Decide(MakeMap(true), valid), "Accepted", "valid request");
 
@@ -124,7 +129,6 @@ class MalformedRequestTestCase : public TestCase
             {"start y infinite", [inf](auto& r) { r.start.yM = inf; }},
             {"end x infinite", [inf](auto& r) { r.end.xM = -inf; }},
             {"end y not a number", [nan](auto& r) { r.end.yM = nan; }},
-            {"negative start time", [](auto& r) { r.startMs = -1; }},
             {"end before start", [](auto& r) { r.endMs = *r.startMs - 1; }},
         };
         for (const auto& [name, change] : defects)
@@ -287,7 +291,7 @@ class ZoneTimeTestCase : public TestCase
   private:
     void DoRun() override
     {
-        const std::vector<std::tuple<int64_t, int64_t, std::string>> intervals{
+        const std::vector<std::tuple<uint64_t, uint64_t, std::string>> intervals{
             {0, 999, "Accepted"},
             {0, 1000, "RestrictedZone"},
             {500, 2500, "RestrictedZone"},
@@ -369,8 +373,8 @@ class ReferenceReturnTestCase : public TestCase
         for (const auto& zone : input.scenario.At("zones").GetElements())
         {
             map.zones.push_back({ToRegion(zone.At("regionM")),
-                                 zone.At("activeFromMs").GetInteger(),
-                                 zone.At("activeToMs").GetInteger()});
+                                 static_cast<uint64_t>(zone.At("activeFromMs").GetInteger()),
+                                 static_cast<uint64_t>(zone.At("activeToMs").GetInteger())});
         }
 
         LineSink sink;
@@ -378,17 +382,17 @@ class ReferenceReturnTestCase : public TestCase
         const LocalPosition from{850, 350};
         const LocalPosition to{500, 50};
         const double travelMs = std::hypot(to.xM - from.xM, to.yM - from.yM) / 8 * 1000;
-        std::vector<int64_t> decided;
-        int64_t arrivalMs = 0;
+        std::vector<uint64_t> decided;
+        uint64_t arrivalMs = 0;
         // The request is repeated at every 5 s step from 27:05 until it is accepted (RSD-MSN-05c).
         std::function<void()> step = [&] {
-            const int64_t nowMs = Simulator::Now().GetMilliSeconds();
+            const auto nowMs = static_cast<uint64_t>(Simulator::Now().GetMilliSeconds());
             const ExecutionRequest request{"RETURN-USV-7-" + std::to_string(nowMs),
                                            "USV-7",
                                            from,
                                            to,
                                            nowMs,
-                                           static_cast<int64_t>(std::ceil(nowMs + travelMs))};
+                                           static_cast<uint64_t>(std::ceil(nowMs + travelMs))};
             const auto decision = lsc.Decide(request);
             decided.push_back(decision.timeMs);
             if (decision.IsAccepted())
@@ -409,7 +413,7 @@ class ReferenceReturnTestCase : public TestCase
         NS_TEST_ASSERT_MSG_EQ(sink.lines.size(), 12, "one record for each decision");
         for (std::size_t i = 0; i < decided.size(); ++i)
         {
-            const int64_t timeMs = 1625000 + 5000 * static_cast<int64_t>(i);
+            const uint64_t timeMs = 1625000 + 5000 * i;
             NS_TEST_EXPECT_MSG_EQ(decided[i], timeMs, "time of decision " + std::to_string(i));
             NS_TEST_EXPECT_MSG_EQ(sink.lines[i],
                                   "SAFETY_DECISION request=RETURN-USV-7-" + std::to_string(timeMs) +
