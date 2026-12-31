@@ -61,6 +61,16 @@ def without(event_type, field):
     return rejected(change, f'f:{line}: /{field}: field missing')
 
 
+def reference_rejected(value, problem, with_number=True):
+    """Return true if a reference of the ObservationEvaluation is rejected at its line."""
+    line = LINE['ObservationEvaluation']
+
+    def change(events):
+        events[line - 1]['reason_refs'] = [value]
+    number = f'{value} ' if with_number else ''
+    return rejected(change, f'f:{line}: /reason_refs/0: {number}{problem}')
+
+
 def with_value(event_type, field, value, problem=None):
     """Return true if a value is accepted, or rejected with the given problem at its line."""
     line = LINE[event_type]
@@ -165,6 +175,17 @@ CASES = [
         'Diagnostic', 'payload', [], 'object expected')),
     ('RSD-VIS-02a RSD-EVS-13b a decision keeps 20 references', lambda: with_value(
         'ObservationEvaluation', 'reason_refs', [f'{i:096x}' for i in range(20)])),
+    ('RSD-EVS-13c a decision refers to an earlier decision event by its sequence',
+     lambda: with_value('ObservationEvaluation', 'reason_refs', [2])),
+    *[(f'RSD-EVS-13c a reference to {text} is rejected',
+       lambda value=value: reference_rejected(value,
+                                              'is not the sequence of an earlier decision event'))
+      for text, value in (('an event that is no decision', 1), ('the event itself', 6),
+                          ('a later decision', 14))],
+    ('RSD-EVS-13c a reference that is neither text nor a number is rejected',
+     lambda: reference_rejected(None, 'RecordId or sequence number expected', False)),
+    ('RSD-EVS-13c RSD-IFC-01c a reference of 95 characters is rejected', lambda: reference_rejected(
+        'a' * 95, f"text '{'a' * 95}' does not match ^[0-9a-f]{{96}}$", False)),
 
     ('RSD-VIS-02b the schema enumerates exactly the event catalog',
      lambda: len(SCHEMA['properties']['event_type']['enum']) == len(CATALOG)
@@ -223,7 +244,7 @@ CASES = [
         replace_line(4, b'{"\xff": 1}'), 'f:4: /: invalid UTF-8 at byte 2')),
     ('RSD-VIS-02d a line separator inside a text does not shift the line numbers', lambda: raw(
         replace_line(1, CONTENT.split(b'\n')[0].replace(
-            b'"heading"', '"note": "\u2028\u0085", "heading"'.encode('utf-8')))
+            b'"headingMdeg"', '"note": "\u2028\u0085", "headingMdeg"'.encode('utf-8')))
         + b'[]\n', f'f:{len(EVENTS) + 1}: /: object expected')),
     ('RSD-VIS-02d a truncated last line is rejected', lambda: raw(
         CONTENT + b'{"schema_version": 1',
@@ -265,9 +286,15 @@ CASES = [
 
     *[(f'RSD-VIS-02g RSD-VIS-03a a PlatformSample without {field} is rejected',
        lambda field=field: without('PlatformSample', f'payload/{field}'))
-      for field in ('heading', 'xMm', 'yMm', 'heightMm')],
+      for field in ('headingMdeg', 'xMm', 'yMm', 'heightMm')],
     ('RSD-VIS-02g RSD-IFC-06a a heading with a fraction is rejected', lambda: with_value(
-        'PlatformSample', 'payload/heading', 0.5, 'integer expected')),
+        'PlatformSample', 'payload/headingMdeg', 0.5, 'integer expected')),
+    ('RSD-VIS-02g a heading of 359999 thousandths of a degree is accepted', lambda: with_value(
+        'PlatformSample', 'payload/headingMdeg', 359999)),
+    *[(f'RSD-VIS-02g a heading of {value} thousandths of a degree is rejected',
+       lambda value=value: with_value('PlatformSample', 'payload/headingMdeg', value,
+                                      f'number {value} outside its limits'))
+      for value in (-1, 360000)],
     ('RSD-VIS-03a RSD-IFC-06c a position with a fraction is rejected', lambda: with_value(
         'PlatformSample', 'payload/xMm', 0.5, 'integer expected')),
     *[(f'RSD-VIS-02g RSD-EVS-10d a HistoryCorrection without {field} is rejected',

@@ -4,8 +4,8 @@
 """Check the events.jsonl file of a replay dataset (RSD-VIS-02).
 
 Every line is checked against the replay schema and against the schema entry of its event type.
-Then the order of the sequence numbers and times, the time bounds and the references of the
-HistoryCorrection events are checked. The schema keywords are those of
+Then the order of the sequence numbers and times, the time bounds and the references between the
+events are checked. The schema keywords are those of
 module/sim/tulpar-json-schema.cc; a schema with another keyword is refused.
 
 Usage: scripts/check_replay.py [--schema FILE] [--min-ms N] [--max-ms N] EVENTS
@@ -176,7 +176,7 @@ def check_events(content, schema, name='events.jsonl', min_ms=MIN_MS, max_ms=MAX
         lines.pop()
     if not lines:
         problems.append(f'{name}:1: /: the file holds no event')
-    seen, last_sequence, last_time = set(), -1, 0
+    seen, decisions, last_sequence, last_time = set(), set(), -1, 0
     for number, raw in enumerate(lines, start=1):
         try:
             event = parse(raw)
@@ -201,7 +201,18 @@ def check_events(content, schema, name='events.jsonl', min_ms=MIN_MS, max_ms=MAX
             if type(corrected) is int and corrected not in seen:
                 found.append(('/payload/correctedSequence',
                               f'{corrected} is not the sequence of an earlier event'))
+        references = event.get('reason_refs')
+        for i, reference in enumerate(references if isinstance(references, list) else []):
+            if type(reference) is int:
+                if reference not in decisions:
+                    found.append((f'/reason_refs/{i}',
+                                  f'{reference} is not the sequence of an earlier decision event'))
+            elif not is_text(reference):
+                found.append((f'/reason_refs/{i}', 'RecordId or sequence number expected'))
         if type(sequence) is int:
+            if is_text(event_type) and 'policy_version' in schema['$defs'].get(
+                    event_type, {}).get('required', []):
+                decisions.add(sequence)
             if sequence in seen:
                 found.append(('/sequence', f'{sequence} is repeated'))
             elif sequence < last_sequence:
