@@ -109,6 +109,7 @@ build_lib(
                     ${libnetwork}
                     ${libinternet}
                     ${libmobility}
+                    ${libolsr}
                     ${libwifi}
   TEST_SOURCES test/tulpar-g0-test-suite.cc
                test/tulpar-cry-test-suite.cc

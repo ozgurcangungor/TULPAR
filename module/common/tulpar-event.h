@@ -26,12 +26,13 @@ namespace tulpar
  * One line of the agent event log.
  *
  * The log is the evidence base of the verification gates (RSD Chapter 5), so the
- * text form must be identical for identical runs: simulation time in integer
- * nanoseconds, fields in insertion order, no pointers and no wall-clock values.
+ * text form must be identical for identical runs: logical time in integer milliseconds
+ * from the start of the run (RSD-EVS-01a, RSD-IFC-06a), fields in insertion order, no
+ * pointers and no wall-clock values.
  */
 struct Event
 {
-    int64_t timeNs{0};   ///< simulation time in nanoseconds
+    uint64_t timeMs{0};  ///< logical time in ms, rounded down
     std::string vehicle; ///< vehicle name, for example "UAV-1"
     std::string module;  ///< agent module that produced the event, for example "COM"
     std::string type;    ///< event type, for example "TX"

@@ -16,7 +16,7 @@ Event
 AgentModule::MakeEvent(const std::string& type) const
 {
     Event e;
-    e.timeNs = Simulator::Now().GetNanoSeconds();
+    e.timeMs = static_cast<uint64_t>(Simulator::Now().GetMilliSeconds());
     e.vehicle = m_self.name;
     e.module = Code();
     e.type = type;

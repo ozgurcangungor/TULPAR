@@ -124,7 +124,7 @@ CASES = [
                        'INCLUDE ${TULPAR_DIR}/agent/com\n  DEPS tulpar_com\n)')),
     ('scenario installs the default routing of InternetStackHelper (RSD-COM-01a)', 'routing',
      lambda r: replace(r, 'module/sim/tulpar-scenario.cc',
-                       '    internet.SetRoutingHelper(Ipv4StaticRoutingHelper());\n', '')),
+                       '    internet.SetRoutingHelper(olsr);\n', '')),
     ('scenario fills global routing tables (RSD-COM-01a)', 'routing',
      lambda r: append(r, 'module/sim/tulpar-scenario.cc',
                       '\nstatic void F() { Ipv4GlobalRoutingHelper::PopulateRoutingTables(); }\n')),
@@ -227,7 +227,7 @@ def main():
         base = Path(tmp) / 'clean'
         make_tree(base)
         found = run_checker(base)
-        print(('PASS' if not found else 'FAIL') + f' clean tree has no violation {sorted(found)}')
+        print(('PASS' if not found else 'FAIL') + f' clean tree, with OLSR installed by M-SIM (RSD-COM-01a), has no violation {sorted(found)}')
         failures += bool(found)
         for i, (title, rule, plant) in enumerate(CASES, 1):
             case = Path(tmp) / f'case{i}'
@@ -246,16 +246,7 @@ def main():
         failures += bool(found)
         print(('PASS' if not found else 'FAIL') + f' a member listed under I14 reaches the LSC (RSD-LSC-03): '
               f'expected no violation, got {sorted(found)}')
-        case = Path(tmp) / 'olsr'
-        make_tree(case)
-        replace(case, 'module/sim/tulpar-scenario.cc', '    internet.SetRoutingHelper(Ipv4StaticRoutingHelper());\n',
-                '    OlsrHelper olsr;\n    internet.SetRoutingHelper(olsr);\n')
-        replace(case, 'module/sim/tulpar-scenario.cc', '"IpForward", BooleanValue(false)', '"IpForward", BooleanValue(true)')
-        found = run_checker(case)
-        failures += bool(found)
-        print(('PASS' if not found else 'FAIL') + f' the scenario installs OLSR and enables forwarding (RSD-COM-01a): '
-              f'expected no violation, got {sorted(found)}')
-    total = len(CASES) + 3
+    total = len(CASES) + 2
     print(f'test_check_static: {total - failures}/{total} passed')
     return 1 if failures else 0
 
