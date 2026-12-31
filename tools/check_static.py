@@ -18,6 +18,7 @@ Checks, with the requirement each one serves:
   crypto_rng  RSD-KEY-07a        the vendored Botan has no generator that seeds itself
   viewer      RSD-ARC-01d        the viewer includes project code only from its own display tree
               RSD-VIS-01b        the viewer links no simulation library and opens no network connection
+  host_time   RSD-EVS-01c        host time is read only in the measurement code of M-SIM
   oracle      RSD-EXP-17a        only M-SIM includes the ground-truth store; only the evaluator opens the oracle
   evaluator   RSD-EXP-17b        the evaluator reads files only
   lsc_disable RSD-LSC-03         other modules reach the LSC only through I14 and I17 (RSD Table 4.25):
@@ -172,6 +173,23 @@ class Checker:
                     line = text.count('\n', 0, pos) + 1
                     self.fail('viewer', f'{path.relative_to(self.root)}:{line}', f'viewer links {token}')
 
+    def check_host_time(self):
+        """RSD-EVS-01c: scan every simulation source outside the measurement code."""
+        rule = self.rules['host_time']
+        skipped = [(self.root / p).resolve() for p in rule['exclude'] + rule['measurement']]
+        for base in rule['scan']:
+            for path in sorted((self.root / base).rglob('*')):
+                full = path.resolve()
+                if path.suffix not in SOURCE_SUFFIXES or any(
+                        s == full or s in full.parents for s in skipped):
+                    continue
+                code = strip_strings(strip_comments(path.read_text(encoding='utf-8')))
+                for pattern in rule['patterns']:
+                    for m in re.finditer(pattern, code):
+                        line = code.count('\n', 0, m.start()) + 1
+                        self.fail('host_time', f'{path.relative_to(self.root)}:{line}',
+                                  f'matches {pattern!r}')
+
     def check_oracle(self):
         """RSD-EXP-17a, MD9: include scan for the ground-truth store and name scan for the oracle."""
         rule = self.rules['oracle']
@@ -293,6 +311,7 @@ class Checker:
                     self.check_file(path, part)
                     count += 1
         self.check_viewer()
+        self.check_host_time()
         self.check_oracle()
         self.check_evaluator()
         return count
