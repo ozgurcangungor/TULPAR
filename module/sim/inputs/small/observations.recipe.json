@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "scenarioId": "small",
+  "timed": [
+    {"claimId": "K1.exists", "platformIds": ["UAV-1", "UAV-2", "UAV-5", "USV-3"], "outcome": "D", "from": "00:20", "to": "01:20"}
+  ],
+  "single": [],
+  "opportunities": []
+}

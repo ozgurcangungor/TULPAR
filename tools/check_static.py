@@ -17,6 +17,10 @@ Checks, with the requirement each one serves:
                                  through the M-CRY crypto core, the only code that includes it
   crypto_rng  RSD-KEY-07a        the vendored Botan has no generator that seeds itself
   viewer      RSD-ARC-01d        the viewer includes project code only from its own display tree
+              RSD-VIS-01b        the viewer links no simulation library and opens no network connection
+  host_time   RSD-EVS-01c        host time is read only in the measurement code of M-SIM
+  oracle      RSD-EXP-17a        only M-SIM includes the ground-truth store; only the evaluator opens the oracle
+  evaluator   RSD-EXP-17b        the evaluator reads files only
   lsc_disable RSD-LSC-03         other modules reach the LSC only through I14 and I17 (RSD Table 4.25):
                                  only the root holds the LSC; it calls only the LSC members listed for these
                                  interfaces and stops the LSC only with the whole agent; no other module
@@ -26,6 +30,7 @@ The cmake rule reads the DEPS of tulpar_static_target and every later target_lin
 Exit status 0 when no rule is violated, 1 otherwise. Rules: tools/deps_rules.json.
 """
 import argparse
+import ast
 import fnmatch
 import json
 import posixpath
@@ -118,40 +123,152 @@ class Checker:
                     line = flat.count('\n', 0, m.start()) + 1
                     self.fail('wall_clock', f'{rel}:{line}', f'matches {pattern!r}')
 
-    def check_bridge(self):
-        """RSD-SIM-03c/d: bridge schema headers depend on the standard library only."""
-        bridge = self.root / self.rules['bridge']['dir']
-        for path in sorted(bridge.rglob('*')):
-            if path.suffix not in SOURCE_SUFFIXES:
-                continue
-            code = strip_comments(path.read_text(encoding='utf-8'))
-            for match in INCLUDE.finditer(code):
-                delimiter, name = match.groups()
-                if delimiter != '<' or '/' in name or name in self.headers:
-                    line = code.count('\n', 0, match.start()) + 1
-                    self.fail('bridge', f'{path.relative_to(self.root)}:{line}',
-                              f'bridge includes {name}')
-
     def check_viewer(self):
-        """RSD-SIM-03a: keep agent and simulator interfaces out of the display-only viewer."""
+        """RSD-ARC-01d, RSD-VIS-01b, RSD-VIS-01d, RSD-VIS-08a, RSD-VIS-08b: the viewer only reads datasets."""
         rule = self.rules['viewer']
         module = (self.root / rule['project_root']).resolve()
-        viewer = (self.root / rule['dir']).resolve()
-        excluded = [(self.root / d).resolve() for d in rule['exclude_dirs']]
-        for path in sorted(viewer.rglob('*')):
-            if path.suffix not in SOURCE_SUFFIXES or any(d in path.resolve().parents for d in excluded):
+        for directory in rule['dirs']:
+            viewer = (self.root / directory).resolve()
+            if not viewer.is_dir():
+                self.fail('viewer', directory, 'viewer directory is missing')
+            for path in sorted(viewer.rglob('*')):
+                if path.name == 'CMakeLists.txt' or path.suffix == '.cmake':
+                    self.check_viewer_links(path, rule)
+                if path.suffix in SOURCE_SUFFIXES:
+                    self.check_viewer_source(path, viewer, module, rule)
+
+    def check_viewer_source(self, path, viewer, module, rule):
+        code = strip_comments(path.read_text(encoding='utf-8'))
+
+        def fail(match, message):
+            line = code.count('\n', 0, match.start()) + 1
+            self.fail('viewer', f'{path.relative_to(self.root)}:{line}', message)
+
+        for match in INCLUDE.finditer(code):
+            _, name = match.groups()
+            header = Path(name)
+            candidate = (path.parent / header).resolve()
+            outside_viewer = candidate.is_relative_to(module) and not candidate.is_relative_to(viewer)
+            if any(part in header.parts for part in rule['forbidden_path_parts']) \
+                    or header.name in self.headers or outside_viewer:
+                fail(match, f'viewer includes {name}')
+            if re.search(rule['network_headers'], posixpath.normpath(name), re.I):
+                fail(match, f'viewer includes the network header {name}')
+        for match in re.finditer(r'\bpragma\s+comment\s*\(\s*lib\b', code):
+            fail(match, 'viewer names a library in a pragma')
+        for match in re.finditer(rule['file_writers'], code):
+            fail(match, f'viewer can write a file with {match.group(0).strip()}')
+        for name in rule['unread_files']:
+            for match in re.finditer(re.escape(name), code):
+                fail(match, f'viewer names {name}')
+
+    def check_viewer_links(self, path, rule):
+        """RSD-VIS-01b: no simulation library and no network library is linked."""
+        text = strip_cmake_comments(path.read_text(encoding='utf-8'))
+        calls = [(pos, body.split()[1:]) for pos, body in cmake_calls(text, 'target_link_libraries')]
+        calls += [(pos, body.split()) for pos, body in cmake_calls(text, 'link_libraries')]
+        for pos, tokens in calls:
+            for token in tokens:
+                if token not in LINK_KEYWORDS and token not in rule['may_link']:
+                    line = text.count('\n', 0, pos) + 1
+                    self.fail('viewer', f'{path.relative_to(self.root)}:{line}', f'viewer links {token}')
+
+    def check_host_time(self):
+        """RSD-EVS-01c: scan every simulation source outside the measurement code."""
+        rule = self.rules['host_time']
+        skipped = [(self.root / p).resolve() for p in rule['exclude'] + rule['measurement']]
+        for base in rule['scan']:
+            for path in sorted((self.root / base).rglob('*')):
+                full = path.resolve()
+                if path.suffix not in SOURCE_SUFFIXES or any(
+                        s == full or s in full.parents for s in skipped):
+                    continue
+                code = strip_strings(strip_comments(path.read_text(encoding='utf-8')))
+                for pattern in rule['patterns']:
+                    for m in re.finditer(pattern, code):
+                        line = code.count('\n', 0, m.start()) + 1
+                        self.fail('host_time', f'{path.relative_to(self.root)}:{line}',
+                                  f'matches {pattern!r}')
+
+    def check_oracle(self):
+        """RSD-EXP-17a, MD9: include scan for the ground-truth store and name scan for the oracle."""
+        rule = self.rules['oracle']
+        exempt = [(self.root / p).resolve() for p in rule['exempt']]
+        may_name = [(self.root / p).resolve() for p in rule['may_name']]
+        store = (self.root / rule['store_dir']).resolve()
+        for base in rule['scan']:
+            for path in sorted((self.root / base).rglob('*')):
+                full = path.resolve()
+                if not path.is_file() or any(e == full or e in full.parents for e in exempt) \
+                        or '__pycache__' in path.parts:
+                    continue
+                text = path.read_text(encoding='utf-8', errors='replace')
+                source = path.suffix in SOURCE_SUFFIXES
+                code = strip_comments(text) if source else re.sub(r'(?m)^\s*#.*$', '', text)
+                where = path.relative_to(self.root)
+                for m in re.finditer(rule['pattern'], code, re.I):
+                    if full in may_name:
+                        # The whole file in M-SIM, elsewhere the statement around the name
+                        begin = 0 if store in full.parents else code.rfind(';', 0, m.start()) + 1
+                        end = len(code) if begin == 0 else code.find(';', m.start())
+                        if not source or not re.search(rule['open_pattern'], code[begin:end]):
+                            continue
+                    self.fail('oracle', f'{where}:{code.count(chr(10), 0, m.start()) + 1}',
+                              'names the oracle outside the evaluator')
+                if source and store not in full.parents:
+                    for m in INCLUDE.finditer(code):
+                        if posixpath.basename(m.group(2)) == rule['store_header']:
+                            self.fail('oracle', f'{where}:{code.count(chr(10), 0, m.start()) + 1}',
+                                      f'includes {m.group(2)} outside M-SIM')
+
+    def check_evaluator(self):
+        """RSD-EXP-17b: the evaluator imports no module that writes and opens files to read only."""
+        rule = self.rules['evaluator']
+        base = self.root / rule['dir']
+        files = [p for p in sorted(base.rglob('*')) if p.is_file() and '__pycache__' not in p.parts]
+        sources = [p for p in files if p.suffix == '.py']
+        if not sources:
+            self.fail('evaluator', rule['dir'], 'the evaluator is missing')
+        own = {p.stem for p in sources}
+        for path in files:
+            where = path.relative_to(self.root)
+            if path.suffix != '.py':
+                self.fail('evaluator', str(where), 'the evaluator holds Python code only')
                 continue
-            code = strip_comments(path.read_text(encoding='utf-8'))
-            for match in INCLUDE.finditer(code):
-                _, name = match.groups()
-                header = Path(name)
-                candidate = (path.parent / header).resolve()
-                outside_viewer = candidate.is_relative_to(module) and not candidate.is_relative_to(viewer)
-                if any(part in header.parts for part in rule['forbidden_path_parts']) \
-                        or header.name in self.headers or outside_viewer:
-                    line = code.count('\n', 0, match.start()) + 1
-                    self.fail('viewer', f'{path.relative_to(self.root)}:{line}',
-                              f'RSD-SIM-03a: viewer includes {name}')
+            nodes = list(ast.walk(ast.parse(path.read_text(encoding='utf-8'))))
+            called = {id(node.func) for node in nodes if isinstance(node, ast.Call)}
+            for node in nodes:
+                message = self.evaluator_violation(node, rule, own)
+                if 'open' in (getattr(node, 'id', None), getattr(node, 'attr', None)) and id(node) not in called:
+                    message = 'uses open without calling it'
+                if message:
+                    self.fail('evaluator', f'{where}:{node.lineno}', message)
+
+    @staticmethod
+    def evaluator_violation(node, rule, own):
+        """Return what the syntax node does against RSD-EXP-17b, or None."""
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or '']
+            bad = [n for n in names if n.split('.')[0] not in rule['imports'] and n not in own]
+            if bad:
+                return f'imports {bad[0]}'
+            aliases = [a.name for a in node.names if a.name in ('open', *rule['forbidden_names'])]
+            return f'imports the name {aliases[0]}' if aliases else None
+        name = {ast.Name: 'id', ast.Attribute: 'attr'}.get(type(node))
+        if name and getattr(node, name) in rule['forbidden_names']:
+            return f'uses {getattr(node, name)}'
+        if not isinstance(node, ast.Call):
+            return None
+        function = getattr(node.func, 'id', None) or getattr(node.func, 'attr', None)
+        if function != 'open':
+            return None
+        position = 1 if isinstance(node.func, ast.Name) else 0
+        if any(isinstance(a, ast.Starred) for a in node.args) or any(k.arg is None for k in node.keywords):
+            return 'opens a file with arguments that cannot be checked'
+        modes = node.args[position:position + 1] + [k.value for k in node.keywords if k.arg == 'mode']
+        if any(not isinstance(m, ast.Constant) or m.value not in rule['read_modes'] for m in modes):
+            return 'opens a file in a mode other than reading'
+        return None
 
     def check_mesh_core_sources(self):
         """RSD-NET-01a: scan every source and private header of the mesh core target."""
@@ -193,8 +310,10 @@ class Checker:
                 if path.suffix in SOURCE_SUFFIXES:
                     self.check_file(path, part)
                     count += 1
-        self.check_bridge()
         self.check_viewer()
+        self.check_host_time()
+        self.check_oracle()
+        self.check_evaluator()
         return count
 
     def check_cmake(self):
