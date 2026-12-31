@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "One line of observations.jsonl",
+  "description": "Agent-facing synthetic observation (RSD-EXP-14, RSD Table 4.26). It holds no expected status, ground-truth label or experiment type and refuses unknown fields (RSD-EXP-13f).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "observationId",
+    "eventTimeMs",
+    "platformId",
+    "claimId",
+    "contactId",
+    "profileId",
+    "channelId",
+    "modeledOutcome"
+  ],
+  "properties": {
+    "observationId": {"$ref": "#/$defs/id"},
+    "eventTimeMs": {"description": "Logical time in ms from the start of the run (RSD-EVS-01a).", "type": "integer", "minimum": 0},
+    "platformId": {"$ref": "#/$defs/id"},
+    "claimId": {"$ref": "#/$defs/id"},
+    "contactId": {"$ref": "#/$defs/id"},
+    "profileId": {"enum": ["EO-X", "IR-Y", "Radar-Z"]},
+    "channelId": {"$ref": "#/$defs/id"},
+    "modeledOutcome": {"description": "Outcome of RSD-FUS-01a; D and N belong to an existence claim, T and O to a type claim.", "enum": ["D", "N", "T", "O", "U"]}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"}
+  }
+}
