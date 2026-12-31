@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -561,6 +562,81 @@ class ViewerProjectionTestCase : public TestCase
     }
 };
 
+/// The sample dataset of scripts/make_sample_dataset.py.
+class ViewerSampleTestCase : public TestCase
+{
+  public:
+    ViewerSampleTestCase()
+        : TestCase("RSD-VIS-02a, RSD-VIS-05b, RSD-VIS-06a, RSD-VIS-08d, RSD-VIS-10a, "
+                   "RSD-VIS-10c: the sample dataset")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        const std::filesystem::path inputs(TULPAR_INPUT_DIR);
+        const std::filesystem::path root = CreateTempDirFilename("sample");
+        const std::string command = "python3 " +
+                                    (inputs / "../../../scripts/make_sample_dataset.py").string() +
+                                    " --scenario " + (inputs / "reference/scenario.json").string() +
+                                    " --out " + root.string();
+        NS_TEST_ASSERT_MSG_EQ(std::system(command.c_str()), 0, "the sample dataset is written");
+        const ReplayDataset dataset = LoadDataset(root);
+        const ReplayView view(dataset);
+        const auto getRow = [&view](uint64_t timeMs, const char* observer, const char* subject) {
+            const auto rows = view.GetSecurityRows({timeMs, observer});
+            const auto row = std::find_if(rows.begin(), rows.end(), [subject](const auto& entry) {
+                return entry.subjectId == subject;
+            });
+            return row == rows.end() ? SecurityRow{} : *row;
+        };
+
+        // RSD-VIS-06a, R-06: two observers with different views of UAV-11 at 16:00.
+        NS_TEST_EXPECT_MSG_EQ(ToStatusText(getRow(960000, "UAV-4", "UAV-11")),
+                              "state: Trusted",
+                              "view of UAV-4");
+        NS_TEST_EXPECT_MSG_EQ(ToStatusText(getRow(960000, "UAV-12", "UAV-11")),
+                              "state: Quarantined",
+                              "view of UAV-12");
+        // RSD-VIS-08d: the quarantined platform keeps its position in the scene.
+        const ReplayEvent* sample = view.FindSample("UAV-11", 960000);
+        NS_TEST_EXPECT_MSG_EQ((sample && sample->timeMs == 960000), true, "sample of UAV-11");
+
+        // RSD-VIS-10c: UAV-5's view of USV-4 at 08:15 with its two references.
+        const SecurityRow usv4 = getRow(495000, "UAV-5", "USV-4");
+        NS_TEST_EXPECT_MSG_EQ(ToStatusText(usv4), "state: Restricted", "view of UAV-5");
+        NS_TEST_ASSERT_MSG_NE(usv4.assessment.event, nullptr, "assessment of USV-4");
+        NS_TEST_EXPECT_MSG_EQ(usv4.assessment.event->timeMs, 495000, "logical time");
+        NS_TEST_EXPECT_MSG_EQ(usv4.assessment.event->reasonRefs.size(), 2, "references");
+
+        // RSD-VIS-10a: the outcomes shown at 24:30 are the recorded ones.
+        std::vector<const ReplayEvent*> recorded;
+        for (const ReplayEvent& event : dataset.events)
+        {
+            if (event.type == "MissionOutcome" && event.timeMs <= 1470000)
+            {
+                recorded.push_back(&event);
+            }
+        }
+        const auto outcomes = view.GetEventRows({1470000, "UAV-4"}, {"MissionOutcome"});
+        NS_TEST_EXPECT_MSG_EQ(recorded.size(), 2, "recorded outcomes");
+        NS_TEST_ASSERT_MSG_EQ(outcomes.size(), recorded.size(), "outcomes that are shown");
+        for (std::size_t i = 0; i < outcomes.size(); ++i)
+        {
+            NS_TEST_EXPECT_MSG_EQ(outcomes[i].event, recorded[i], "outcome " << i);
+        }
+
+        // The regions of the scene come from scenario.json.
+        NS_TEST_EXPECT_MSG_EQ(dataset.area.xMaxM, 1000.0, "area");
+        NS_TEST_EXPECT_MSG_EQ(dataset.land.yMinM, 400.0, "land");
+        NS_TEST_ASSERT_MSG_EQ(dataset.zones.size(), 1, "zones");
+        NS_TEST_EXPECT_MSG_EQ(dataset.zones[0].zoneId, "Z1", "zone");
+        NS_TEST_EXPECT_MSG_EQ(dataset.zones[0].fromMs, 1590000, "start of the zone");
+        NS_TEST_EXPECT_MSG_EQ(dataset.zones[0].region.xMinM, 600.0, "western edge of the zone");
+    }
+};
+
 /// Playback controls.
 class ViewerCursorTestCase : public TestCase
 {
@@ -620,6 +696,7 @@ class TulparViewerTestSuite : public TestSuite
         AddTestCase(new ViewerLoadTestCase, Duration::QUICK);
         AddTestCase(new ViewerFileTestCase, Duration::QUICK);
         AddTestCase(new ViewerProjectionTestCase, Duration::QUICK);
+        AddTestCase(new ViewerSampleTestCase, Duration::QUICK);
         AddTestCase(new ViewerCursorTestCase, Duration::QUICK);
     }
 };
