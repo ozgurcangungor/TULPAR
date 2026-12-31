@@ -110,6 +110,7 @@ build_lib(
                sim/tulpar-json-schema.cc
                sim/tulpar-scenario-input.cc
                sim/tulpar-observation-input.cc
+               sim/tulpar-platform-network.cc
                sim/tulpar-harness-input.cc
                sim/tulpar-result-manifest.cc
                sim/tulpar-run-identity.cc
@@ -124,6 +125,7 @@ build_lib(
                sim/tulpar-json-schema.h
                sim/tulpar-scenario-input.h
                sim/tulpar-observation-input.h
+               sim/tulpar-platform-network.h
                sim/tulpar-harness-input.h
                sim/tulpar-result-manifest.h
                sim/tulpar-run-identity.h
