@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -29,7 +30,7 @@ struct ReplayEvent
     std::string observerId;       ///< the observer, if it applies
     std::string subjectId;        ///< the subject, if it applies
     std::string policyVersion;    ///< policy of a decision event
-    std::string reasonRefs{"[]"}; ///< references as a JSON array
+    std::string reasonRefs{"[]"}; ///< JSON array of RecordIds and numbers of decision events
     std::string payload{"{}"};    ///< payload as a JSON object without line breaks
 };
 
@@ -77,6 +78,7 @@ class ReplayLog
     uint64_t m_lastMs{0};                        ///< time of the last event
     uint64_t m_lastOtherMs{0};                   ///< time of the last event other than a sample
     bool m_hasOther{false};                      ///< true if there is such an event
+    std::set<uint64_t> m_decisions;              ///< sequence numbers of the decision events
     std::map<std::string, std::string> m_states; ///< state written last, by type, identity and item
     std::string m_text;                          ///< the log
 };
