@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "scenarioId": "reference",
+  "channel": {"bandGhz": 2.4, "channelWidthMhz": 20, "txPowerDbm": 30, "antennaGainDbi": 5, "unicastMode": "HtMcs0", "broadcastRateMbps": 6, "connectedLossDb": 80, "otherLossDb": 200},
+  "links": [
+    ["UAV-1", "UAV-2"], ["UAV-1", "UAV-3"], ["UAV-1", "UAV-4"], ["UAV-1", "USV-1"], ["UAV-1", "USV-2"], ["UAV-2", "UAV-3"],
+    ["UAV-2", "UAV-4"], ["UAV-2", "USV-1"], ["UAV-2", "USV-2"], ["UAV-3", "UAV-4"], ["UAV-3", "USV-1"], ["UAV-3", "USV-2"],
+    ["UAV-4", "USV-1"], ["UAV-4", "USV-2"], ["USV-1", "USV-2"], ["UAV-5", "UAV-6"], ["UAV-5", "UAV-7"], ["UAV-5", "UAV-8"],
+    ["UAV-5", "USV-3"], ["UAV-5", "USV-4"], ["UAV-5", "USV-5"], ["UAV-6", "UAV-7"], ["UAV-6", "UAV-8"], ["UAV-6", "USV-3"],
+    ["UAV-6", "USV-4"], ["UAV-6", "USV-5"], ["UAV-7", "UAV-8"], ["UAV-7", "USV-3"], ["UAV-7", "USV-4"], ["UAV-7", "USV-5"],
+    ["UAV-8", "USV-3"], ["UAV-8", "USV-4"], ["UAV-8", "USV-5"], ["USV-3", "USV-4"], ["USV-3", "USV-5"], ["USV-4", "USV-5"],
+    ["UAV-9", "UAV-10"], ["UAV-9", "UAV-11"], ["UAV-9", "UAV-12"], ["UAV-9", "USV-6"], ["UAV-9", "USV-7"], ["UAV-10", "UAV-11"],
+    ["UAV-10", "UAV-12"], ["UAV-10", "USV-6"], ["UAV-10", "USV-7"], ["UAV-11", "UAV-12"], ["UAV-11", "USV-6"], ["UAV-11", "USV-7"],
+    ["UAV-12", "USV-6"], ["UAV-12", "USV-7"], ["USV-6", "USV-7"], ["UAV-1", "UAV-5"], ["UAV-2", "UAV-9"], ["UAV-7", "UAV-10"]
+  ],
+  "linkChanges": [
+    {"atMs": 842500, "state": "Closed", "links": [["UAV-1", "USV-2"], ["UAV-2", "USV-2"], ["UAV-3", "USV-2"], ["UAV-4", "USV-2"], ["USV-1", "USV-2"]]},
+    {"atMs": 897500, "state": "Open", "links": [["UAV-1", "USV-2"], ["UAV-2", "USV-2"], ["UAV-3", "USV-2"], ["UAV-4", "USV-2"], ["USV-1", "USV-2"]]},
+    {"atMs": 902500, "state": "Closed", "links": [["UAV-2", "UAV-9"], ["UAV-7", "UAV-10"]]},
+    {"atMs": 1052500, "state": "Open", "links": [["UAV-2", "UAV-9"], ["UAV-7", "UAV-10"]]}
+  ],
+  "satcom": {"oneWayDelayMs": 270, "rateKbps": 2000, "platformIds": ["UAV-1", "UAV-2", "UAV-3", "UAV-4", "USV-1", "USV-2", "UAV-5", "UAV-6", "UAV-7", "UAV-8", "USV-3", "USV-4", "USV-5", "UAV-9", "UAV-10", "UAV-11", "UAV-12", "USV-6", "USV-7"], "changes": [{"atMs": 1502500, "state": "Unavailable"}, {"atMs": 1562500, "state": "Available"}]},
+  "experimentTypes": [
+    {"experimentType": "S1", "evaluatedThrough": "F1", "representedBy": "Observations"},
+    {"experimentType": "S2", "evaluatedThrough": "F2", "representedBy": "ScriptedFindings"},
+    {"experimentType": "S3", "evaluatedThrough": "F3", "representedBy": "SignedFixtures"},
+    {"experimentType": "S4", "evaluatedThrough": "F3", "representedBy": "SignedFixtures"},
+    {"experimentType": "S5", "evaluatedThrough": "F3", "representedBy": "SignedFixtures"},
+    {"experimentType": "S6", "evaluatedThrough": "F2", "representedBy": "ScriptedFindings"},
+    {"experimentType": "S7", "evaluatedThrough": "Delivery", "representedBy": "LinkChanges"}
+  ],
+  "scriptedFindings": [
+    {"findingId": "F.096.a", "window": 96, "issuerId": "USV-4", "accusedChannelId": "UAV-2.EO", "claimId": "K1.exists", "claimWindow": 12, "observationIds": ["K1.12.UAV-2.exists", "K1.12.UAV-3.exists", "K1.12.USV-1.exists"]},
+    {"findingId": "F.096.b", "window": 97, "issuerId": "USV-4", "accusedChannelId": "UAV-3.IR", "claimId": "K1.exists", "claimWindow": 13, "observationIds": ["K1.13.UAV-2.exists", "K1.13.UAV-3.exists", "K1.13.USV-1.exists"]},
+    {"findingId": "F.105.c", "window": 105, "issuerId": "USV-4", "accusedChannelId": "UAV-6.EO", "claimId": "K2.exists", "claimWindow": 60, "observationIds": ["K2.60.UAV-6.exists", "K2.60.UAV-5.exists", "K2.60.UAV-7.exists", "K2.60.USV-5.exists"]},
+    {"findingId": "F.106.c", "window": 106, "issuerId": "USV-4", "accusedChannelId": "UAV-6.EO", "claimId": "K2.exists", "claimWindow": 61, "observationIds": ["K2.61.UAV-6.exists", "K2.61.UAV-5.exists", "K2.61.UAV-7.exists", "K2.61.USV-5.exists"]},
+    {"findingId": "F.107.c", "window": 107, "issuerId": "USV-4", "accusedChannelId": "UAV-6.EO", "claimId": "K2.exists", "claimWindow": 62, "observationIds": ["K2.62.UAV-6.exists", "K2.62.UAV-5.exists", "K2.62.UAV-7.exists", "K2.62.USV-5.exists"]},
+    {"findingId": "F.108.c", "window": 108, "issuerId": "USV-4", "accusedChannelId": "UAV-6.EO", "claimId": "K2.exists", "claimWindow": 63, "observationIds": ["K2.63.UAV-6.exists", "K2.63.UAV-5.exists", "K2.63.UAV-7.exists", "K2.63.USV-5.exists"]},
+    {"findingId": "F.109.c", "window": 109, "issuerId": "USV-4", "accusedChannelId": "UAV-6.EO", "claimId": "K2.exists", "claimWindow": 64, "observationIds": ["K2.64.UAV-6.exists", "K2.64.UAV-5.exists", "K2.64.UAV-7.exists", "K2.64.USV-5.exists"]},
+    {"findingId": "F.110.c", "window": 110, "issuerId": "USV-4", "accusedChannelId": "UAV-6.EO", "claimId": "K2.exists", "claimWindow": 65, "observationIds": ["K2.65.UAV-6.exists", "K2.65.UAV-5.exists", "K2.65.UAV-7.exists", "K2.65.USV-5.exists"]},
+    {"findingId": "F.111.c", "window": 111, "issuerId": "USV-4", "accusedChannelId": "UAV-6.EO", "claimId": "K2.exists", "claimWindow": 66, "observationIds": ["K2.66.UAV-6.exists", "K2.66.UAV-5.exists", "K2.66.UAV-7.exists", "K2.66.USV-5.exists"]},
+    {"findingId": "F.112.c", "window": 112, "issuerId": "USV-4", "accusedChannelId": "UAV-6.EO", "claimId": "K2.exists", "claimWindow": 67, "observationIds": ["K2.67.UAV-6.exists", "K2.67.UAV-5.exists", "K2.67.UAV-7.exists", "K2.67.USV-5.exists"]},
+    {"findingId": "F.117.a", "window": 117, "issuerId": "USV-4", "accusedChannelId": "UAV-5.EO", "claimId": "K2.exists", "claimWindow": 24, "observationIds": ["K2.24.UAV-5.exists", "K2.24.UAV-7.exists", "K2.24.USV-5.exists"]},
+    {"findingId": "F.117.b", "window": 118, "issuerId": "USV-4", "accusedChannelId": "UAV-7.IR", "claimId": "K2.exists", "claimWindow": 25, "observationIds": ["K2.25.UAV-5.exists", "K2.25.UAV-7.exists", "K2.25.USV-5.exists"]},
+    {"findingId": "F.138.c", "window": 138, "issuerId": "USV-4", "accusedChannelId": "UAV-6.EO", "claimId": "K3.exists", "claimWindow": 60, "observationIds": ["K3.60.UAV-6.exists", "K3.60.UAV-5.exists", "K3.60.UAV-7.exists", "K3.60.USV-3.exists", "K3.60.USV-5.exists"]},
+    {"findingId": "F.139.c", "window": 139, "issuerId": "USV-4", "accusedChannelId": "UAV-6.EO", "claimId": "K3.exists", "claimWindow": 61, "observationIds": ["K3.61.UAV-6.exists", "K3.61.UAV-5.exists", "K3.61.UAV-7.exists", "K3.61.USV-3.exists", "K3.61.USV-5.exists"]},
+    {"findingId": "F.140.c", "window": 140, "issuerId": "USV-4", "accusedChannelId": "UAV-6.EO", "claimId": "K3.exists", "claimWindow": 62, "observationIds": ["K3.62.UAV-6.exists", "K3.62.UAV-5.exists", "K3.62.UAV-7.exists", "K3.62.USV-3.exists", "K3.62.USV-5.exists"]},
+    {"findingId": "F.141.c", "window": 141, "issuerId": "USV-4", "accusedChannelId": "UAV-6.EO", "claimId": "K3.exists", "claimWindow": 63, "observationIds": ["K3.63.UAV-6.exists", "K3.63.UAV-5.exists", "K3.63.UAV-7.exists", "K3.63.USV-3.exists", "K3.63.USV-5.exists"]},
+    {"findingId": "F.142.c", "window": 142, "issuerId": "USV-4", "accusedChannelId": "UAV-6.EO", "claimId": "K3.exists", "claimWindow": 64, "observationIds": ["K3.64.UAV-6.exists", "K3.64.UAV-5.exists", "K3.64.UAV-7.exists", "K3.64.USV-3.exists", "K3.64.USV-5.exists"]},
+    {"findingId": "F.143.c", "window": 143, "issuerId": "USV-4", "accusedChannelId": "UAV-6.EO", "claimId": "K3.exists", "claimWindow": 65, "observationIds": ["K3.65.UAV-6.exists", "K3.65.UAV-5.exists", "K3.65.UAV-7.exists", "K3.65.USV-3.exists", "K3.65.USV-5.exists"]},
+    {"findingId": "F.144.c", "window": 144, "issuerId": "USV-4", "accusedChannelId": "UAV-6.EO", "claimId": "K3.exists", "claimWindow": 66, "observationIds": ["K3.66.UAV-6.exists", "K3.66.UAV-5.exists", "K3.66.UAV-7.exists", "K3.66.USV-3.exists", "K3.66.USV-5.exists"]},
+    {"findingId": "F.145.c", "window": 145, "issuerId": "USV-4", "accusedChannelId": "UAV-6.EO", "claimId": "K3.exists", "claimWindow": 67, "observationIds": ["K3.67.UAV-6.exists", "K3.67.UAV-5.exists", "K3.67.UAV-7.exists", "K3.67.USV-3.exists", "K3.67.USV-5.exists"]},
+    {"findingId": "F.150.a", "window": 150, "issuerId": "USV-4", "accusedChannelId": "USV-1.Radar", "claimId": "K1.exists", "claimWindow": 30, "observationIds": ["K1.30.UAV-2.exists", "K1.30.UAV-3.exists", "K1.30.USV-1.exists"]},
+    {"findingId": "F.150.b", "window": 151, "issuerId": "USV-4", "accusedChannelId": "USV-5.Radar", "claimId": "K2.exists", "claimWindow": 31, "observationIds": ["K2.31.UAV-5.exists", "K2.31.UAV-7.exists", "K2.31.USV-5.exists"]}
+  ],
+  "signedFixtures": [
+    {"experimentType": "S3", "content": "EquivocatingBundle", "signerId": "UAV-11", "window": 186, "atMs": 935000, "delivery": "Broadcast", "nodeId": "UAV-11"},
+    {"experimentType": "S4", "content": "ForbiddenType", "signerId": "TEST-S4", "window": 233, "atMs": 1170000, "delivery": "Direct", "nodeId": "UAV-4"},
+    {"experimentType": "S5", "content": "MalformedRecord", "signerId": "TEST-S5", "window": 257, "atMs": 1290000, "delivery": "Direct", "nodeId": "UAV-4"}
+  ]
+}

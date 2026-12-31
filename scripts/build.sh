@@ -8,4 +8,4 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT/external/ns-3"
-./ns3 build tulpar tulpar-g0 tulpar-i01 test-runner "$@"
+./ns3 build tulpar tulpar-g0 test-runner "$@"
