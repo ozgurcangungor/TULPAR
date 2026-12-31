@@ -201,7 +201,8 @@ class Checker:
         cmake = self.root / 'module' / 'CMakeLists.txt'
         text = strip_cmake_comments(cmake.read_text(encoding='utf-8'))
         targets = self.rules['cmake_targets']
-        declared = {name: target['DEPS'] for name, target in static_targets(text).items()}
+        built = static_targets(text)
+        declared = {name: target['DEPS'] for name, target in built.items()}
         for n in sorted(set(targets) - set(declared)):
             self.fail('cmake', 'module/CMakeLists.txt', f'target {n} not found')
         for name, deps in declared.items():
@@ -210,6 +211,11 @@ class Checker:
                 self.fail('cmake', 'module/CMakeLists.txt', f'unknown static target {name}')
                 continue
             allowed = set(self.rules['may_include'][part])
+            for source in built[name]['SOURCES']:
+                source_part = self.part_of(cmake.parent / source.replace('${TULPAR_DIR}/', ''))
+                if source_part not in (part, None):
+                    self.fail(self.rule_for(part, source_part), 'module/CMakeLists.txt',
+                              f'{name} compiles {source} of another part')
             for d in deps:
                 if d in ('tulpar', '${libtulpar}'):
                     self.fail('harness', 'module/CMakeLists.txt', f'{name} links the harness library')

@@ -55,6 +55,19 @@ def add_mesh_core_source(root, filename, separate_call=False):
                 source + f'\n          ${{TULPAR_DIR}}/agent/com/{filename}')
 
 
+def add_harness_source(root, name, target):
+    """Compile a new source file of M-SIM into an agent target."""
+    (root / 'module/sim' / f'{name}.cc').write_text('int g_harness;\n', encoding='utf-8')
+    append(root, 'module/CMakeLists.txt',
+           f'\ntarget_sources({target} PRIVATE ${{TULPAR_DIR}}/sim/{name}.cc)\n')
+
+
+def include_harness_header(root, name, source):
+    """Include a new header of M-SIM in an agent source file."""
+    (root / 'module/sim' / f'{name}.h').write_text('#pragma once\n', encoding='utf-8')
+    append(root, source, f'\n#include "{name}.h"\n')
+
+
 def replace(root, rel, old, new):
     path = Path(root) / rel
     content = path.read_text(encoding='utf-8')
@@ -112,6 +125,26 @@ CASES = [
      lambda r: replace(r, 'module/CMakeLists.txt',
                        'INCLUDE ${TULPAR_DIR}/agent/cry\n  DEPS tulpar_common',
                        'INCLUDE ${TULPAR_DIR}/agent/cry\n  DEPS tulpar_common ${libtulpar}')),
+    ('agent root links the harness library (RSD-EXP-02e)', 'harness',
+     lambda r: append(r, 'module/CMakeLists.txt',
+                      '\ntarget_link_libraries(tulpar_agent PRIVATE tulpar)\n')),
+    ('agent target compiles the experiment driver (RSD-EXP-02e)', 'harness',
+     lambda r: add_harness_source(r, 'tulpar-experiment-driver', 'tulpar_agent')),
+    ('M-CRY target compiles the test signer (RSD-EXP-02e)', 'harness',
+     lambda r: add_harness_source(r, 'tulpar-test-signer', 'tulpar_cry')),
+    ('M-COM target compiles the test endpoint (RSD-EXP-02e)', 'harness',
+     lambda r: add_harness_source(r, 'tulpar-test-endpoint', 'tulpar_com')),
+    ('agent includes the experiment driver (RSD-EXP-02e)', 'harness',
+     lambda r: include_harness_header(r, 'tulpar-experiment-driver',
+                                      'module/agent/root/tulpar-agent.cc')),
+    ('M-CRY includes the test signer (RSD-EXP-02e)', 'harness',
+     lambda r: include_harness_header(r, 'tulpar-test-signer', 'module/agent/cry/tulpar-cry.cc')),
+    ('M-COM includes the test endpoint (RSD-EXP-02e)', 'harness',
+     lambda r: include_harness_header(r, 'tulpar-test-endpoint',
+                                      'module/agent/com/tulpar-com.cc')),
+    ('M-DEL target compiles a source of M-SEC (RSD-NET-03a)', 'delivery_boundary',
+     lambda r: append(r, 'module/CMakeLists.txt',
+                      '\ntarget_sources(tulpar_del PRIVATE ${TULPAR_DIR}/agent/sec/tulpar-sec.cc)\n')),
     ('mesh core includes an ns-3 socket (RSD-NET-01a)', 'mesh_core',
      lambda r: append(r, 'module/agent/com/tulpar-mesh-core.cc', '\n#include "ns3/socket.h"\n')),
     ('mesh core companion source includes a socket (RSD-NET-01a)', 'mesh_core',
