@@ -1,0 +1,315 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "harness.json",
+  "description": "Input of M-SIM only (RSD-EXP-13a, RSD-EXP-13d). No agent reads this file. Expected results belong to oracle.json and have no field here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "scenarioId",
+    "channel",
+    "links",
+    "linkChanges",
+    "satcom",
+    "experimentTypes",
+    "scriptedFindings",
+    "signedFixtures"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "scenarioId": {
+      "$ref": "#/$defs/id"
+    },
+    "channel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bandGhz",
+        "channelWidthMhz",
+        "txPowerDbm",
+        "antennaGainDbi",
+        "unicastMode",
+        "broadcastRateMbps",
+        "connectedLossDb",
+        "otherLossDb"
+      ],
+      "properties": {
+        "bandGhz": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "channelWidthMhz": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "txPowerDbm": {
+          "type": "number"
+        },
+        "antennaGainDbi": {
+          "type": "number"
+        },
+        "unicastMode": {
+          "type": "string"
+        },
+        "broadcastRateMbps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "connectedLossDb": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "otherLossDb": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "links": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/link"
+      }
+    },
+    "linkChanges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "atMs",
+          "state",
+          "links"
+        ],
+        "properties": {
+          "atMs": {
+            "$ref": "#/$defs/timeMs"
+          },
+          "state": {
+            "enum": [
+              "Open",
+              "Closed"
+            ]
+          },
+          "links": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/link"
+            }
+          }
+        }
+      }
+    },
+    "satcom": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "oneWayDelayMs",
+        "rateKbps",
+        "platformIds",
+        "changes"
+      ],
+      "properties": {
+        "oneWayDelayMs": {
+          "$ref": "#/$defs/timeMs"
+        },
+        "rateKbps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "platformIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "atMs",
+              "state"
+            ],
+            "properties": {
+              "atMs": {
+                "$ref": "#/$defs/timeMs"
+              },
+              "state": {
+                "enum": [
+                  "Available",
+                  "Unavailable"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "experimentTypes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "experimentType",
+          "evaluatedThrough",
+          "representedBy"
+        ],
+        "properties": {
+          "experimentType": {
+            "enum": [
+              "S1",
+              "S2",
+              "S3",
+              "S4",
+              "S5",
+              "S6",
+              "S7"
+            ]
+          },
+          "evaluatedThrough": {
+            "enum": [
+              "F1",
+              "F2",
+              "F3",
+              "Delivery"
+            ]
+          },
+          "representedBy": {
+            "enum": [
+              "Observations",
+              "ScriptedFindings",
+              "SignedFixtures",
+              "LinkChanges"
+            ]
+          }
+        }
+      }
+    },
+    "scriptedFindings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "findingId",
+          "window",
+          "issuerId",
+          "accusedChannelId",
+          "claimId",
+          "claimWindow",
+          "observationIds"
+        ],
+        "properties": {
+          "findingId": {
+            "$ref": "#/$defs/id"
+          },
+          "window": {
+            "$ref": "#/$defs/window"
+          },
+          "issuerId": {
+            "$ref": "#/$defs/id"
+          },
+          "accusedChannelId": {
+            "$ref": "#/$defs/id"
+          },
+          "claimId": {
+            "$ref": "#/$defs/id"
+          },
+          "claimWindow": {
+            "$ref": "#/$defs/window"
+          },
+          "observationIds": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        }
+      }
+    },
+    "signedFixtures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "experimentType",
+          "content",
+          "signerId",
+          "window",
+          "atMs",
+          "delivery",
+          "nodeId"
+        ],
+        "properties": {
+          "experimentType": {
+            "enum": [
+              "S3",
+              "S4",
+              "S5"
+            ]
+          },
+          "content": {
+            "enum": [
+              "EquivocatingBundle",
+              "ForbiddenType",
+              "MalformedRecord"
+            ]
+          },
+          "signerId": {
+            "$ref": "#/$defs/id"
+          },
+          "window": {
+            "$ref": "#/$defs/window"
+          },
+          "atMs": {
+            "$ref": "#/$defs/timeMs"
+          },
+          "delivery": {
+            "enum": [
+              "Broadcast",
+              "Direct"
+            ]
+          },
+          "nodeId": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "timeMs": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "window": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "link": {
+      "description": "Two different platforms.",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/id"
+      }
+    }
+  }
+}
