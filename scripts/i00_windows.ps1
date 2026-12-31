@@ -3,13 +3,17 @@
 #
 #   -Setup   clone the SDK at the pinned commit, fetch and verify the release archives,
 #            configure, build and install the SDK (Release, x64) under -SdkRoot
-#   -Build   build module/examples/simdis-i00 against the installed SDK
-#   (none)   run the empty-scene program and write the run record to -OutputDir
+#   -Build   build the program against the installed SDK
+#   (none)   run the program and write the run record to -OutputDir
+#
+# -Program selects module/examples/simdis-i00 (empty scene, the default) or simdis-i01 (offline
+# playback of its synthetic position file).
 #
 # Requires Visual Studio 2026 with the C++ workload and its bundled CMake and Ninja, and git.
 param(
     [Parameter(Mandatory=$true)][string]$OutputDir,
-    [string]$RunId = ('I00-' + (Get-Date -Format 'yyyyMMdd-HHmmss')),
+    [ValidateSet('simdis-i00', 'simdis-i01')][string]$Program = 'simdis-i00',
+    [string]$RunId = ($Program.Substring(7).ToUpperInvariant() + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss')),
     [string]$SdkRoot = "$env:USERPROFILE\Desktop\SimdisSDK",
     [string]$VisualStudio = "$env:ProgramFiles\Microsoft Visual Studio\18\Community",
     [switch]$Setup,
@@ -27,9 +31,11 @@ $tools = Join-Path $VisualStudio 'Common7\IDE\CommonExtensions\Microsoft\CMake'
 $cmake = Join-Path $tools 'CMake\bin\cmake.exe'
 $third = Join-Path $SdkRoot 'sdk\3rd\win64_vc-14.5'
 $earth = Join-Path $third 'osgEarth\OSG-3.6.5'
-$source = Join-Path (Split-Path $PSScriptRoot) 'module\examples\simdis-i00'
-$stage = Join-Path $env:TEMP 'TULPAR-I00'
+$source = Join-Path (Split-Path $PSScriptRoot) "module\examples\$Program"
+$stage = Join-Path $env:TEMP ('TULPAR-' + $Program.Substring(7).ToUpperInvariant())
 $buildDir = Join-Path $stage 'build'
+$main, $name, $arguments = if ($Program -eq 'simdis-i00') { 'main.cpp', 'simdis_empty_viewer.exe', @() }
+    else { 'viewer.cpp', 'tulpar_viewer_prototype.exe', @('positions.txt') }
 
 function Invoke-VsBatch($Name, $Lines) {
     $batch = Join-Path $stage $Name
@@ -78,7 +84,7 @@ if ($Setup) {
 }
 
 if ($Build) {
-    Copy-Item (Join-Path $source 'CMakeLists.txt'), (Join-Path $source 'main.cpp') $stage
+    Copy-Item (Join-Path $source 'CMakeLists.txt'), (Join-Path $source $main) $stage
     $prefix = "$SdkRoot\install;$third\OpenSceneGraph\3.6.5;$earth;$third\EnTT\3.16.0"
     Invoke-VsBatch 'build.cmd' @(
         "`"$cmake`" -S `"$stage`" -B `"$buildDir`" -G Ninja `"-DCMAKE_MAKE_PROGRAM=$tools\Ninja\ninja.exe`" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_SCAN_FOR_MODULES=OFF -DCMAKE_TRY_COMPILE_CONFIGURATION=Release `"-DCMAKE_PREFIX_PATH=$prefix`" `"-DosgEarth_DIR=$earth\lib\cmake\osgearth`" || exit /b 1",
@@ -94,14 +100,19 @@ $env:GDAL_DATA = Join-Path $SdkRoot 'install\data\GDAL'
 $env:GDAL_DRIVER_PATH = Join-Path $SdkRoot 'install\bin\gdalplugins'
 $env:PROJ_DATA = Join-Path $env:SIMDIS_SDK_FILE_PATH 'proj'
 $env:PROJ_LIB = $env:PROJ_DATA
-$exe = Join-Path $buildDir 'simdis_empty_viewer.exe'
+$exe = Join-Path $buildDir $name
 if (-not (Test-Path $exe)) { throw "Build first: $exe" }
 $stdout = Join-Path $OutputDir "$RunId.stdout.txt"
 $stderr = Join-Path $OutputDir "$RunId.stderr.txt"
-$process = Start-Process -FilePath $exe -WorkingDirectory $stage -PassThru -Wait `
-    -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+$options = @{ FilePath = $exe; WorkingDirectory = $stage; PassThru = $true; Wait = $true
+    RedirectStandardOutput = $stdout; RedirectStandardError = $stderr }
+if ($arguments) {
+    Copy-Item (Join-Path $source 'mockups\two-nodes.txt') (Join-Path $stage 'positions.txt')
+    $options.ArgumentList = $arguments
+}
+$process = Start-Process @options
 $record = [ordered]@{
-    gate = 'I-00'
+    program = $Program
     runId = $RunId
     sdkVersion = 'SIMDIS SDK 1.25'
     sdkCommit = (git -C (Join-Path $SdkRoot 'sdk') rev-parse HEAD)
@@ -109,10 +120,10 @@ $record = [ordered]@{
     stdout = (Get-Content -Raw $stdout).Trim()
     stderrBytes = (Get-Item $stderr).Length
     programSha256 = (Get-FileHash $exe -Algorithm SHA256).Hash
-    sourceSha256 = (Get-FileHash (Join-Path $source 'main.cpp') -Algorithm SHA256).Hash
+    sourceSha256 = (Get-FileHash (Join-Path $source $main) -Algorithm SHA256).Hash
 }
 $record | ConvertTo-Json | Set-Content -Encoding ASCII (Join-Path $OutputDir "$RunId.json")
 $record | ConvertTo-Json
 if ($record.sdkCommit -ne $SdkCommit) { throw "SDK is not at $SdkCommit" }
-if ($process.ExitCode -ne 0) { throw "I-00 failed with exit code $($process.ExitCode)" }
-Write-Host "PASS I-00 $RunId window realized, empty scene rendered"
+if ($process.ExitCode -ne 0) { throw "$Program failed with exit code $($process.ExitCode)" }
+Write-Host "PASS $Program $RunId"
