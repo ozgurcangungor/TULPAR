@@ -531,5 +531,31 @@ JsonValue::operator==(const JsonValue& other) const
            });
 }
 
+std::string
+ToJsonString(std::string_view text)
+{
+    static constexpr std::string_view DIGITS = "0123456789abcdef";
+    std::string result = "\"";
+    for (const char c : text)
+    {
+        if (c == '"' || c == '\\')
+        {
+            result += '\\';
+            result += c;
+        }
+        else if (static_cast<unsigned char>(c) < 0x20)
+        {
+            result += "\\u00";
+            result += DIGITS[c >> 4];
+            result += DIGITS[c & 0x0F];
+        }
+        else
+        {
+            result += c;
+        }
+    }
+    return result + "\"";
+}
+
 } // namespace tulpar
 } // namespace ns3
