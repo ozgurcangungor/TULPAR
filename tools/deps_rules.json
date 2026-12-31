@@ -94,7 +94,7 @@
     "description": "RSD-EVS-01c: no simulation source reads host time, except the files under measurement, which only measure (RSD-PRF-01b). The viewer directories hold no decision code and are not scanned.",
     "scan": ["module"],
     "exclude": ["module/examples/simdis-i00", "module/examples/simdis-i01"],
-    "measurement": [],
+    "measurement": ["module/sim/tulpar-result-manifest.cc"],
     "patterns": [
       "\\b(system|steady|high_resolution|utc|tai|gps|file)_clock\\b",
       "\\bgettimeofday\\s*\\(",
