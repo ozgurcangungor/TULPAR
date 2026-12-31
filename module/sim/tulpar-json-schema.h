@@ -79,6 +79,19 @@ class JsonSchema
                                      const std::string& file,
                                      uint32_t firstLine = 1) const;
 
+    /**
+     * Check a value against one entry of $defs, for a file whose lines have different types.
+     * @param definition name of an entry that exists
+     * @param value the value
+     * @param file name of its file, for the problems
+     * @param firstLine line of the file on which the text of the value starts
+     * @return the problems in file order; empty if the value is valid
+     */
+    std::vector<ConfigProblem> CheckDefinition(const std::string& definition,
+                                               const JsonValue& value,
+                                               const std::string& file,
+                                               uint32_t firstLine = 1) const;
+
     /// @return the schema document
     const JsonValue& GetDocument() const;
 
