@@ -1,0 +1,151 @@
+/*
+ * Copyright (c) 2026 TULPAR project team
+ *
+ * SPDX-License-Identifier: GPL-2.0-only
+ */
+#ifndef TULPAR_REPLAY_VIEW_H
+#define TULPAR_REPLAY_VIEW_H
+
+#include "replay-dataset.h"
+
+#include <cstdint>
+#include <initializer_list>
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace tulpar_viewer
+{
+
+/// Which history the panels show (RSD-VIS-07c).
+enum class HistoryMode
+{
+    ExecutionTime, ///< values as they were recorded during the run
+    Retrospective  ///< values with the corrections that were recorded later
+};
+
+/**
+ * @param mode the mode
+ * @return the label that the panels show for it
+ */
+std::string ToLabel(HistoryMode mode);
+
+/// What the user selected. Nothing else determines the displayed state.
+struct Selection
+{
+    uint64_t timeMs{0};                           ///< position of the cursor
+    std::string observerId;                       ///< the selected observer
+    HistoryMode mode{HistoryMode::ExecutionTime}; ///< the history that is shown
+};
+
+/// A recorded event as a row of a panel.
+struct EventRow
+{
+    const ReplayEvent* event{nullptr};    ///< the event, unchanged
+    std::string label;                    ///< "Correction of event N", or "" for another event
+    std::optional<std::string> corrected; ///< value corrected later; only in the retrospective view
+};
+
+/// Row of the security panel about one platform.
+struct SecurityRow
+{
+    std::string subjectId; ///< the platform
+    std::string status;    ///< text if there is no assessment, otherwise ""
+    EventRow assessment;   ///< the assessment; its event is null if there is none
+};
+
+/**
+ * The recorded state of a dataset at a selected time. Every result depends only on the dataset and
+ * on the selection, so a seek in any direction gives the same state (RSD-VIS-07a). Nothing is
+ * derived from the payloads (RSD-VIS-08b).
+ */
+class ReplayView
+{
+  public:
+    /// @param dataset the dataset; it must outlive the view
+    explicit ReplayView(const ReplayDataset& dataset);
+
+    /**
+     * @param platformId a platform
+     * @param timeMs a logical time
+     * @return its last position sample at or before the time, or nullptr
+     */
+    const ReplayEvent* FindSample(const std::string& platformId, uint64_t timeMs) const;
+
+    /**
+     * Security panel of the selected observer (RSD-VIS-06).
+     * @param selection the selection
+     * @return one row for each platform, in the order of the dataset
+     */
+    std::vector<SecurityRow> GetSecurityRows(const Selection& selection) const;
+
+    /**
+     * Events at or before the selected time.
+     * @param selection the selection; its observer does not matter
+     * @param types the event types; empty for all types except the position samples
+     * @return the events in sequence order
+     */
+    std::vector<EventRow> GetEventRows(const Selection& selection,
+                                       std::initializer_list<std::string_view> types = {}) const;
+
+  private:
+    /**
+     * @param event an event
+     * @param mode the history that is shown
+     * @return its row
+     */
+    EventRow MakeRow(const ReplayEvent& event, HistoryMode mode) const;
+
+    const ReplayDataset& m_dataset; ///< the dataset
+    /// Position samples of each platform.
+    std::map<std::string, std::vector<const ReplayEvent*>> m_samples;
+    /// Assessments of each observer and subject.
+    std::map<std::pair<std::string, std::string>, std::vector<const ReplayEvent*>> m_assessments;
+    /// Last correction of each corrected event, by its sequence number.
+    std::map<uint64_t, const ReplayEvent*> m_corrections;
+};
+
+/// Playback position. It reads and changes nothing but itself (RSD-VIS-07d).
+class PlaybackCursor
+{
+  public:
+    /// @param endMs logical end of the run
+    explicit PlaybackCursor(uint64_t endMs);
+
+    /// Start the playback; at the end of the run it stays paused.
+    void Play();
+    /// Pause the playback.
+    void Pause();
+    /// @param timeMs the new time; a time after the end means the end
+    void Seek(uint64_t timeMs);
+    /// @param speed logical seconds for each second of playback, more than 0
+    void SetSpeed(double speed);
+    /// @param elapsedMs time that passed on the screen since the last call, in ms
+    void Advance(double elapsedMs);
+
+    /// @return the logical time in ms
+    uint64_t GetTimeMs() const;
+    /// @return true during the playback
+    bool IsPlaying() const;
+    /// @return the speed
+    double GetSpeed() const;
+
+  private:
+    uint64_t m_endMs;      ///< logical end of the run
+    double m_timeMs{0.0};  ///< logical time with the fraction of the last step
+    double m_speed{1.0};   ///< the speed
+    bool m_playing{false}; ///< true during the playback
+};
+
+/**
+ * @param timeMs a logical time
+ * @return the time as minutes and seconds, for example "28:57.623"
+ */
+std::string ToTimeText(uint64_t timeMs);
+
+} // namespace tulpar_viewer
+
+#endif /* TULPAR_REPLAY_VIEW_H */
