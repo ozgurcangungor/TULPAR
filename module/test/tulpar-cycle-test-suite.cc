@@ -30,7 +30,7 @@ namespace
 /// One call of a stage.
 struct StageCall
 {
-    uint16_t agent;        ///< PlatformId of the agent
+    std::string agent;     ///< PlatformId of the agent
     std::string stage;     ///< name of the stage
     StepSnapshot snapshot; ///< snapshot identity that the stage got
 };
@@ -44,9 +44,9 @@ class CycleAgent : public StepStages
      * @param id PlatformId
      * @param trace common trace of all agents
      */
-    CycleAgent(uint16_t id, std::vector<StageCall>& trace)
+    CycleAgent(std::string id, std::vector<StageCall>& trace)
         : coordinator(*this),
-          m_id(id),
+          m_id(std::move(id)),
           m_trace(trace)
     {
     }
@@ -117,7 +117,7 @@ class CycleAgent : public StepStages
     WindowCoordinator coordinator;                       ///< coordinator under test
 
   private:
-    uint16_t m_id;                      ///< PlatformId
+    std::string m_id;                   ///< PlatformId
     std::vector<StageCall>& m_trace;    ///< common trace
     FrozenInputs<std::string> m_frozen; ///< evidence snapshot of the step
 };
@@ -131,11 +131,11 @@ class CycleRun
      * @param ids PlatformIds in the order in which the agents are added
      * @param order evaluation order
      */
-    explicit CycleRun(const std::vector<uint16_t>& ids,
+    explicit CycleRun(const std::vector<std::string>& ids,
                       EvaluationBarrier::Order order = EvaluationBarrier::Order::ASCENDING)
         : m_barrier(order)
     {
-        for (uint16_t id : ids)
+        for (const std::string& id : ids)
         {
             agents[id] = std::make_unique<CycleAgent>(id, trace);
             m_barrier.Add(id, agents[id]->coordinator);
@@ -153,8 +153,8 @@ class CycleRun
         Simulator::Destroy();
     }
 
-    std::vector<StageCall> trace;                           ///< stage calls of all agents
-    std::map<uint16_t, std::unique_ptr<CycleAgent>> agents; ///< agents by PlatformId
+    std::vector<StageCall> trace;                              ///< stage calls of all agents
+    std::map<std::string, std::unique_ptr<CycleAgent>> agents; ///< agents by PlatformId
 
   private:
     EvaluationBarrier m_barrier; ///< barrier under test
@@ -177,7 +177,7 @@ class TulparCycleStagesTestCase : public TestCase
   private:
     void DoRun() override
     {
-        CycleRun run({1});
+        CycleRun run({"UAV-1"});
         run.Run(15000);
         const std::vector<std::string> stages =
             {"Freeze", "Preliminary", "Backlog", "Final", "Security", "Apply", "Publish"};
@@ -209,9 +209,9 @@ class TulparCycleBarrierTestCase : public TestCase
     void DoRun() override
     {
         // Added out of order: the barrier sorts by PlatformId.
-        CycleRun run({7, 2, 11});
+        CycleRun run({"USV-1", "UAV-2", "UAV-10"});
         // While agent 2 evaluates window 0, a record reaches every agent, directly and as an event.
-        run.agents.at(2)->onEvaluate = [&run](const StepSnapshot& snapshot) {
+        run.agents.at("UAV-2")->onEvaluate = [&run](const StepSnapshot& snapshot) {
             if (snapshot.window == 0)
             {
                 for (auto& [id, agent] : run.agents)
@@ -228,18 +228,18 @@ class TulparCycleBarrierTestCase : public TestCase
             if (call.snapshot.window == 0 &&
                 (call.stage == "Freeze" || call.stage == "Apply" || call.stage == "Publish"))
             {
-                order.push_back(call.stage + std::to_string(call.agent));
+                order.push_back(call.stage + " " + call.agent);
             }
         }
-        const std::vector<std::string> expected = {"Freeze2",
-                                                   "Freeze7",
-                                                   "Freeze11",
-                                                   "Apply2",
-                                                   "Apply7",
-                                                   "Apply11",
-                                                   "Publish2",
-                                                   "Publish7",
-                                                   "Publish11"};
+        const std::vector<std::string> expected = {"Freeze UAV-10",
+                                                   "Freeze UAV-2",
+                                                   "Freeze USV-1",
+                                                   "Apply UAV-10",
+                                                   "Apply UAV-2",
+                                                   "Apply USV-1",
+                                                   "Publish UAV-10",
+                                                   "Publish UAV-2",
+                                                   "Publish USV-1"};
         NS_TEST_EXPECT_MSG_EQ((order == expected), true, "order of the step at 10 000 ms");
         for (const auto& [id, agent] : run.agents)
         {
@@ -266,16 +266,18 @@ class TulparCycleVisibilityTestCase : public TestCase
   private:
     void DoRun() override
     {
-        CycleRun run({1, 2});
-        run.agents.at(1)->onPublish = [&run](const StepSnapshot& snapshot) {
+        CycleRun run({"UAV-1", "UAV-2"});
+        run.agents.at("UAV-1")->onPublish = [&run](const StepSnapshot& snapshot) {
             if (snapshot.window == 0)
             {
-                run.agents.at(2)->Receive("decision", 0);
+                run.agents.at("UAV-2")->Receive("decision", 0);
             }
         };
         run.Run(15000);
-        NS_TEST_EXPECT_MSG_EQ(run.agents.at(2)->outputs.at(10000), "", "step of the decision");
-        NS_TEST_EXPECT_MSG_EQ(run.agents.at(2)->outputs.at(15000), "decision,", "next step");
+        NS_TEST_EXPECT_MSG_EQ(run.agents.at("UAV-2")->outputs.at(10000),
+                              "",
+                              "step of the decision");
+        NS_TEST_EXPECT_MSG_EQ(run.agents.at("UAV-2")->outputs.at(15000), "decision,", "next step");
     }
 };
 
@@ -294,11 +296,11 @@ class TulparCycleOrderTestCase : public TestCase
   private:
     void DoRun() override
     {
-        std::vector<std::map<uint16_t, std::map<uint64_t, std::string>>> outputs;
-        std::vector<uint16_t> firstEvaluated;
+        std::vector<std::map<std::string, std::map<uint64_t, std::string>>> outputs;
+        std::vector<std::string> firstEvaluated;
         for (auto order : {EvaluationBarrier::Order::ASCENDING, EvaluationBarrier::Order::REVERSED})
         {
-            CycleRun run({1, 2, 3}, order);
+            CycleRun run({"UAV-1", "UAV-2", "UAV-3"}, order);
             for (auto& [id, agent] : run.agents)
             {
                 // Each agent sends its result to all others when it publishes.
@@ -307,7 +309,7 @@ class TulparCycleOrderTestCase : public TestCase
                     {
                         if (receiver != sender)
                         {
-                            other->Receive("r" + std::to_string(sender), snapshot.stepMs);
+                            other->Receive("r" + sender, snapshot.stepMs);
                         }
                     }
                 };
@@ -324,7 +326,7 @@ class TulparCycleOrderTestCase : public TestCase
                                     0);
             }
             run.Run(30000);
-            std::map<uint16_t, std::map<uint64_t, std::string>> result;
+            std::map<std::string, std::map<uint64_t, std::string>> result;
             for (const auto& [id, agent] : run.agents)
             {
                 NS_TEST_EXPECT_MSG_EQ(agent->outputs.at(10000), "before,", "step at the boundary");
@@ -332,7 +334,7 @@ class TulparCycleOrderTestCase : public TestCase
                 std::string expected;
                 for (const auto& [sender, other] : run.agents)
                 {
-                    expected += sender != id ? "r" + std::to_string(sender) + "," : "";
+                    expected += sender != id ? "r" + sender + "," : "";
                 }
                 NS_TEST_EXPECT_MSG_EQ(agent->outputs.at(15000),
                                       expected + "before,boundary,",
@@ -349,10 +351,11 @@ class TulparCycleOrderTestCase : public TestCase
                 }
             }
         }
-        NS_TEST_EXPECT_MSG_EQ(firstEvaluated.at(0), 1U, "first agent, ascending order");
-        NS_TEST_EXPECT_MSG_EQ(firstEvaluated.at(1), 3U, "first agent, reversed order");
+        NS_TEST_EXPECT_MSG_EQ(firstEvaluated.at(0), "UAV-1", "first agent, ascending order");
+        NS_TEST_EXPECT_MSG_EQ(firstEvaluated.at(1), "UAV-3", "first agent, reversed order");
         NS_TEST_EXPECT_MSG_EQ((outputs.at(0) == outputs.at(1)), true, "outputs by identity");
-        NS_TEST_EXPECT_MSG_EQ(outputs.at(0).at(3).at(30000).find("r1,") != std::string::npos,
+        NS_TEST_EXPECT_MSG_EQ(outputs.at(0).at("UAV-3").at(30000).find("rUAV-1,") !=
+                                  std::string::npos,
                               true,
                               "published results are evaluated");
     }
@@ -374,20 +377,20 @@ class TulparCycleTimesTestCase : public TestCase
   private:
     void DoRun() override
     {
-        CycleRun run({1, 2});
+        CycleRun run({"UAV-1", "UAV-2"});
         Simulator::Schedule(MilliSeconds(9999),
                             &CycleAgent::Receive,
-                            run.agents.at(1).get(),
+                            run.agents.at("UAV-1").get(),
                             "x",
                             4000);
         Simulator::Schedule(MilliSeconds(10000),
                             &CycleAgent::Receive,
-                            run.agents.at(2).get(),
+                            run.agents.at("UAV-2").get(),
                             "x",
                             4000);
         run.Run(15000);
-        const auto first = run.agents.at(1)->records.Freeze(359);
-        const auto second = run.agents.at(2)->records.Freeze(359);
+        const auto first = run.agents.at("UAV-1")->records.Freeze(359);
+        const auto second = run.agents.at("UAV-2")->records.Freeze(359);
         NS_TEST_ASSERT_MSG_EQ(first.size(), 1U, "records of agent 1");
         NS_TEST_ASSERT_MSG_EQ(second.size(), 1U, "records of agent 2");
         NS_TEST_EXPECT_MSG_EQ(first[0]->eventMs, 4000U, "event time at agent 1");
@@ -396,9 +399,15 @@ class TulparCycleTimesTestCase : public TestCase
         NS_TEST_EXPECT_MSG_EQ(second[0]->receptionMs, 10000U, "reception time at agent 2");
         NS_TEST_EXPECT_MSG_EQ(first[0]->evaluationMs.value(), 10000U, "evaluation at agent 1");
         NS_TEST_EXPECT_MSG_EQ(second[0]->evaluationMs.value(), 15000U, "evaluation at agent 2");
-        NS_TEST_EXPECT_MSG_EQ(run.agents.at(1)->outputs.at(10000), "x,", "agent 1 at 10 000 ms");
-        NS_TEST_EXPECT_MSG_EQ(run.agents.at(2)->outputs.at(10000), "", "agent 2 at 10 000 ms");
-        NS_TEST_EXPECT_MSG_EQ(run.agents.at(2)->outputs.at(15000), "x,", "agent 2 at 15 000 ms");
+        NS_TEST_EXPECT_MSG_EQ(run.agents.at("UAV-1")->outputs.at(10000),
+                              "x,",
+                              "agent 1 at 10 000 ms");
+        NS_TEST_EXPECT_MSG_EQ(run.agents.at("UAV-2")->outputs.at(10000),
+                              "",
+                              "agent 2 at 10 000 ms");
+        NS_TEST_EXPECT_MSG_EQ(run.agents.at("UAV-2")->outputs.at(15000),
+                              "x,",
+                              "agent 2 at 15 000 ms");
     }
 };
 
@@ -417,7 +426,7 @@ class TulparCycleMissionTestCase : public TestCase
   private:
     void DoRun() override
     {
-        CycleRun run({1});
+        CycleRun run({"UAV-1"});
         run.Run(RUN_END_MS);
         std::vector<StepSnapshot> steps;
         for (const auto& call : run.trace)

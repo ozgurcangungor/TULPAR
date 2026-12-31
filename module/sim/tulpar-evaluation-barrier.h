@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <map>
+#include <string>
 
 namespace ns3
 {
@@ -21,9 +22,10 @@ namespace tulpar
  * Common evaluation barrier of all agents (RSD-ARC-05).
  *
  * At every step boundary, in one simulator event, the barrier freezes the inputs of all agents,
- * evaluates the agents in ascending PlatformId order and then publishes their outputs. An input
- * received at the boundary has a reception time equal to the step time and therefore waits for the
- * next step, whatever the order of the simulator events (RSD-EVS-02d).
+ * evaluates the agents in ascending PlatformId order and then publishes their outputs. A PlatformId
+ * is UTF-8 text (RSD Table 4.24) and is compared byte by byte, so "UAV-10" precedes "UAV-2". An
+ * input received at the boundary has a reception time equal to the step time and therefore waits
+ * for the next step, whatever the order of the simulator events (RSD-EVS-02d).
  */
 class EvaluationBarrier
 {
@@ -48,7 +50,7 @@ class EvaluationBarrier
      * @param platformId identity of the agent, unique in the run
      * @param agent the agent; must outlive the simulation
      */
-    void Add(uint16_t platformId, StepParticipant& agent);
+    void Add(const std::string& platformId, StepParticipant& agent);
 
     /**
      * Schedule the steps from 5000 ms on. Call at the start of the run; the barrier must outlive
@@ -66,9 +68,9 @@ class EvaluationBarrier
      */
     void RunStep(uint64_t stepMs);
 
-    Order m_order;                                 ///< evaluation order
-    std::map<uint16_t, StepParticipant*> m_agents; ///< agents by PlatformId
-    uint64_t m_endMs{0};                           ///< time of the last step in ms
+    Order m_order;                                    ///< evaluation order
+    std::map<std::string, StepParticipant*> m_agents; ///< agents by PlatformId
+    uint64_t m_endMs{0};                              ///< time of the last step in ms
 };
 
 } // namespace tulpar

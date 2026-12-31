@@ -23,7 +23,7 @@ EvaluationBarrier::EvaluationBarrier(Order order)
 }
 
 void
-EvaluationBarrier::Add(uint16_t platformId, StepParticipant& agent)
+EvaluationBarrier::Add(const std::string& platformId, StepParticipant& agent)
 {
     NS_ABORT_MSG_IF(m_endMs != 0, "agent added after the start of the barrier");
     const bool added = m_agents.emplace(platformId, &agent).second;
