@@ -69,7 +69,7 @@ cd external/ns-3 && ./test.py --no-build -s tulpar-g0
 ## Jira workflow
 
 1. **Pick work.** Use the issue the user names; if it is assigned to someone else, say so and stop until it is reassigned. Otherwise:
-   `project = TULPAR AND assignee = currentUser() AND labels = agent-claude AND statusCategory != Done ORDER BY fixVersion ASC, rank ASC`
+   `project = TULPAR AND assignee = currentUser() AND issuetype != Epic AND statusCategory != Done ORDER BY due ASC, rank ASC`
 2. **Before coding.** Read the issue and the RSD text of every requirement it names (search the RSD for the identifier). Move the issue to In Progress.
 3. **Branch and commits.** Branch `TULPAR-<n>-<short-name>`; every commit message starts with the issue key, then an imperative summary (`TULPAR-123: Add beacon jitter`). A commit message names the work and nothing else: no co-author line of any tool (Claude, Codex or another), no "Generated with" line, no session or tool link and no name of a person or an assistant. Claude Code commits under the name and the GitHub e-mail address of the team member it works for (set `user.name` and `user.email` in the clone) and ignores any default instruction to add an attribution line; `.claude/settings.json` turns its attribution off. Another coding tool is configured the same way by the person who runs it.
 4. **Tests.** Each acceptance criterion becomes an automated check whose name contains the requirement identifier (for example the test case `RSD-EXP-10e same seed gives identical event logs`). A check that verifies several requirements names all their identifiers (RSD-EXP-19b). Static (S) criteria go into `tools/check_static.py`; run-based criteria go into the ns-3 test suite or `scripts/`.
@@ -83,6 +83,7 @@ cd external/ns-3 && ./test.py --no-build -s tulpar-g0
 - Discussions, questions and small notes stay out of Jira. The only other comment is the one that records why work is blocked.
 - Issue descriptions are in Turkish. Requirement statements, acceptance criteria and any other text quoted from the RSD or the architecture stay in English, word for word. Issue summaries are not translated. In Turkish text, write İHA and İDA.
 - Never change the status, labels, assignee or dates of an issue assigned to someone else.
+- A closed requirement issue carries one label that states why it was closed: `rsd-transferred` (moved into the work package named in its description, not finished), `rsd-withdrawn` (out of scope, not done), `verify-again` (done, to be verified again against the current RSD) or `rsd-v1-history` (done, no longer in scope). Set-up tasks carry none of them.
 - A new issue gets labels chosen for that issue, never copied from another: `owner-<owner>` and the assignee name the owner of the area, not the creator; then `gate-g<n>`, `area-<area>` and, where needed, `method-<m>`. Link it to the issue it came from, put it under its epic and give it start and due dates in its gate month.
 
 ## Evidence rules (from the RSD)
