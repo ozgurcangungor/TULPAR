@@ -98,6 +98,11 @@ tulpar_static_target(tulpar_agent
        tulpar_sec tulpar_mis tulpar_lsc ${libnetwork}
 )
 
+# Versions for the result manifest (RSD-EXP-16b)
+file(STRINGS ${PROJECT_SOURCE_DIR}/VERSION TULPAR_NS3_VERSION LIMIT_COUNT 1)
+set_source_files_properties(sim/tulpar-result-manifest.cc PROPERTIES COMPILE_DEFINITIONS
+  "TULPAR_NS3_VERSION=\"${TULPAR_NS3_VERSION}\";TULPAR_CMAKE_VERSION=\"${CMAKE_VERSION}\"")
+
 build_lib(
   LIBNAME tulpar
   SOURCE_FILES sim/tulpar-json.cc
@@ -105,6 +110,7 @@ build_lib(
                sim/tulpar-scenario-input.cc
                sim/tulpar-observation-input.cc
                sim/tulpar-harness-input.cc
+               sim/tulpar-result-manifest.cc
                sim/tulpar-run-identity.cc
                sim/tulpar-run-life-cycle.cc
                sim/tulpar-scenario.cc
@@ -116,6 +122,7 @@ build_lib(
                sim/tulpar-scenario-input.h
                sim/tulpar-observation-input.h
                sim/tulpar-harness-input.h
+               sim/tulpar-result-manifest.h
                sim/tulpar-run-identity.h
                sim/tulpar-run-life-cycle.h
                sim/tulpar-scenario.h
