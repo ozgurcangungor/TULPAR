@@ -16,7 +16,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
-from check_static import Checker  # noqa: E402
+from check_static import Checker, shared_variables  # noqa: E402
 
 RULES = json.loads((HERE / 'deps_rules.json').read_text(encoding='utf-8'))
 BOTAN_HEADER = f"{RULES['botan_build']['dir']}/botan_all.h"
@@ -308,6 +308,60 @@ CASES = [
     ('M-EVS includes Botan through a double slash (RSD-CRY-01e)', 'crypto',
      lambda r: append(r, 'module/agent/evs/tulpar-evs.cc',
                       '\n#include "../../..//third_party/botan-3.13.0/botan_all.h"\n')),
+    ('a module has no target of its own (RSD-ARC-01b)', 'targets',
+     lambda r: replace(r, 'module/CMakeLists.txt', 'foreach(m del evs obs sec mis)',
+                       'foreach(m del evs obs sec)')),
+    ('one target combines two modules (RSD-ARC-01b)', 'targets',
+     lambda r: append(r, 'module/CMakeLists.txt',
+                      '\ntarget_sources(tulpar_obs PRIVATE ${TULPAR_DIR}/agent/sec/tulpar-sec.cc)\n')),
+    ('a target is declared outside the checked function (RSD-ARC-01b)', 'targets',
+     lambda r: append(r, 'module/CMakeLists.txt',
+                      '\nadd_library(both STATIC ${TULPAR_DIR}/agent/sec/tulpar-sec.cc)\n')),
+    ('the harness library compiles agent code (RSD-ARC-01c)', 'targets',
+     lambda r: replace(r, 'module/CMakeLists.txt', 'SOURCE_FILES sim/tulpar-exporter.cc',
+                       'SOURCE_FILES agent/sec/tulpar-sec.cc sim/tulpar-exporter.cc')),
+    ('a module has a global variable (RSD-ARC-01e)', 'shared_state',
+     lambda r: append(r, 'module/agent/obs/tulpar-obs.cc', '\nint g_count = 0;\n')),
+    ('a module function has a static variable (RSD-ARC-01e)', 'shared_state',
+     lambda r: append(r, 'module/agent/mis/tulpar-mis.cc',
+                      '\nint Next()\n{\n    static int n = 0;\n    return ++n;\n}\n')),
+    ('an agent looks up the other nodes (RSD-ARC-01e)', 'shared_state',
+     lambda r: append(r, 'module/agent/root/tulpar-agent.cc',
+                      '\nauto Other()\n{\n    return ns3::NodeList::GetNode(1);\n}\n')),
+    ('a module includes an ns-3 header (RSD-ARC-02a)', 'ns3_boundary',
+     lambda r: append(r, 'module/agent/sec/tulpar-sec.cc', '\n#include "ns3/simulator.h"\n')),
+    ('a module target links an ns-3 library (RSD-ARC-02a)', 'ns3_boundary',
+     lambda r: append(r, 'module/CMakeLists.txt',
+                      '\ntarget_link_libraries(tulpar_sec PUBLIC ${libnetwork})\n')),
+    ('the pending list keeps a file that no longer uses ns-3 (RSD-ARC-02a)', 'ns3_boundary',
+     lambda r: replace(r, 'module/agent/com/tulpar-hello-header.h', '#include "ns3/header.h"', '')),
+    ('a module names the class of another module (RSD-ARC-02b)', 'wiring',
+     lambda r: append(r, 'module/agent/obs/tulpar-obs.h', '\nclass SecModule;\n')),
+    ('the event sink offers a read operation (RSD-ARC-03c)', 'event_sink',
+     lambda r: replace(r, 'module/common/tulpar-event-sink.h',
+                       '    virtual void Record(const Event& event) = 0;',
+                       '    virtual void Record(const Event& event) = 0;\n'
+                       '    virtual const Event& Last() const = 0;')),
+    ('the event sink returns data through a parameter (RSD-ARC-03c)', 'event_sink',
+     lambda r: replace(r, 'module/common/tulpar-event-sink.h', 'Record(const Event& event)',
+                       'Record(Event& event)')),
+]
+
+# Code for RSD-ARC-01e and the number of shared variables that it holds.
+SHARED_STATE = [
+    ('int g_a = 0;', 1), ('namespace ns3 { namespace { std::map<int, std::string> g_map; } }', 1),
+    ('std::vector<int> g_list{1, 2};', 1), ('const char* g_name = "";', 1),
+    ('Foo g_foo(3);', 1), ('extern int g_b;', 1), ('inline int g_c{4};', 1),
+    ('class A { static int s_count; };', 1), ('class A { inline static int s_count = 0; };', 1),
+    ('void F() { static thread_local int n = 0; }', 1), ('void F() { static Foo f(3); }', 1),
+    ('void F() { thread_local Foo f; }', 1),
+    ('constexpr int A = 1;', 0), ('const std::string A = "";', 0), ('const char* const A = "";', 0),
+    ('static constexpr std::array<int, 2> A{1, 2};', 0), ('class A { int m_a{0}; static int Get(); };', 0),
+    ('int F(int a); int G() { int n = 0; return n; }', 0), ('enum class E { A, B };', 0),
+    ('A& A::operator=(A&& a) noexcept = default;', 0), ('bool operator==(const A& a, const A& b) { return 1; }', 0),
+    ('struct A { int a = 0; }; using B = A;', 0), ('A::A() : m_a{1}, m_b{2} {}', 0),
+    ('NS_LOG_COMPONENT_DEFINE(""); int F() { return 0; }', 0), ('template <typename T> T F(T t) { return t; }', 0),
+    ('void F() { int x = static_cast<int>(2.0); }', 0),
 ]
 
 
@@ -320,6 +374,39 @@ def plant_listed_interface(root):
             '    LscModule* lscHandle = lsc.get();\n'
             '    std::function<void(int)> waypoints = [lscHandle](int w) { lscHandle->ProposeWaypoint(w); };\n'
             '    m_modules.push_back(std::move(lsc));\n')
+
+
+def violations(root):
+    checker = Checker(root, RULES)
+    checker.check_sources()
+    checker.check_cmake()
+    return checker.violations
+
+
+def dependency_direction(tmp):
+    """RSD-ARC-02e: yield (title, passed) for a permitted and a reversed direction, and a shared type."""
+    use = '\n#include "{0}"\n'
+    case = Path(tmp) / 'permitted'
+    make_tree(case)
+    append(case, 'module/agent/evs/tulpar-evs.cc', use.format('tulpar-cry.h'))
+    yield 'RSD-ARC-02e a permitted direction passes', not violations(case)
+    case = Path(tmp) / 'reversed'
+    make_tree(case)
+    append(case, 'module/agent/cry/tulpar-cry.cc', use.format('tulpar-evs.h'))
+    append(case, 'module/CMakeLists.txt', '\ntarget_link_libraries(tulpar_cry PUBLIC tulpar_evs)\n')
+    found = [(rule, where.split(':')[0], message) for rule, where, message in violations(case)]
+    yield 'RSD-ARC-02e a reversed include is reported with its source, target and rule', \
+        ('module', 'module/agent/cry/tulpar-cry.cc', 'cry includes tulpar-evs.h from evs') in found
+    yield 'RSD-ARC-02e a reversed link is reported with its source, target and rule', \
+        ('module', 'module/CMakeLists.txt', 'tulpar_cry links tulpar_evs') in found
+    case = Path(tmp) / 'shared'
+    make_tree(case)
+    (case / 'module/common/tulpar-shared-value.h').write_text(
+        '#pragma once\nstruct SharedValue\n{\n    int value{0};\n};\n', encoding='utf-8')
+    for part in RULES['agent_modules']:
+        if part != 'description':
+            append(case, f'module/agent/{part}/tulpar-{part}.h', use.format('tulpar-shared-value.h'))
+    yield 'RSD-ARC-02e a shared value type causes no report', not violations(case)
 
 
 def main():
@@ -356,7 +443,14 @@ def main():
         failures += bool(found)
         print(('PASS' if not found else 'FAIL') + f' the scenario installs OLSR and enables forwarding (RSD-COM-01a): '
               f'expected no violation, got {sorted(found)}')
-    total = len(CASES) + 3
+        directions = list(dependency_direction(tmp))
+        for title, ok in directions:
+            failures += not ok
+            print(('PASS' if ok else 'FAIL') + f' {title}')
+    wrong = [code for code, count in SHARED_STATE if len(list(shared_variables(code))) != count]
+    failures += bool(wrong)
+    print(('PASS' if not wrong else 'FAIL') + f' RSD-ARC-01e shared variables are told from other code {wrong}')
+    total = len(CASES) + 4 + len(directions)
     print(f'test_check_static: {total - failures}/{total} passed')
     return 1 if failures else 0
 
