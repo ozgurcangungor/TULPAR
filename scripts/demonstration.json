@@ -44,9 +44,10 @@
      "viewerTimeMs": [1380000, 1590000], "evidenceFiles": ["events.jsonl"],
      "events": [
        {"event_type": "OperatorOutcome", "payload": {"command": "HOLD", "target": "GROUP B", "result": "APPLIED"}, "fromMs": 1385000, "toMs": 1385000},
+       {"event_type": "GuestOutcome", "observer_id": "UAV-9", "payload": {"opportunityId": "OPP-G1", "state": "Accepted"}, "fromMs": 1445000, "toMs": 1445000},
        {"event_type": "GuestOutcome", "payload": {"opportunityId": "OPP-G1", "state": "Active"}, "fromMs": 1445000, "toMs": 1590000},
-       {"event_type": "GuestOutcome", "payload": {"opportunityId": "OPP-G1", "state": "Completed"}, "fromMs": 1445000, "toMs": 1590000}],
-     "undefined": ["the host's acceptance of OPP-G1"]},
+       {"event_type": "GuestOutcome", "payload": {"opportunityId": "OPP-G1", "state": "Ended"}, "fromMs": 1445000, "toMs": 1590000}],
+     "undefined": []},
     {"item": "Outage and delayed RESUME", "input": "DP3, SATCOM outage",
      "viewerTimeMs": [1502500, 1575000], "evidenceFiles": ["events.jsonl"],
      "events": [

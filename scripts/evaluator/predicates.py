@@ -9,9 +9,10 @@ of "select". Its mode says what the expected fields mean in the interval [fromMs
   Holds   the last of these events at fromMs and every later one up to toMs have them
   Never   none of these events in the interval has them
 
-The precondition names events of the run, such as the recorded choice at a decision point. The
-predicate is evaluated if one of them up to toMs has the expected fields. If they all have other
-fields, the predicate belongs to the branch that was not chosen (RSD-EXP-09e).
+Each condition of the precondition names events of the run, such as the recorded choice at a
+decision point. It is met if one of them up to toMs has the expected fields. The predicate is
+evaluated if all conditions are met. If the events of one condition all have other fields, the
+predicate belongs to a branch that was not chosen (RSD-EXP-09e).
 """
 import json
 import re
@@ -84,9 +85,10 @@ SCHEMA = {
                 'eventType': ID,
                 'select': FIELDS,
                 'precondition': {
-                    'description': 'An empty array if there is none, otherwise one entry. Without '
-                                   'an observer, the events of every observer count.',
-                    'type': 'array', 'maxItems': 1, 'items': {
+                    'description': 'The conditions, which must all be met; an empty array if there '
+                                   'is none. Without an observer, the events of every observer '
+                                   'count.',
+                    'type': 'array', 'items': {
                         'type': 'object',
                         'additionalProperties': False,
                         'required': ['eventType', 'select', 'expected'],
@@ -241,10 +243,13 @@ def judge(predicate, events, last_ms):
     """
     begin, end, mode = predicate['fromMs'], predicate['toMs'], predicate['mode']
     allowance = ALLOWANCE_MS if predicate['networkDependent'] else 0
+    unmet = []
     for condition in predicate['precondition']:
         known = [e for e in select(events, condition) if e['sim_time'] <= end]
         if all(difference(condition['expected'], e) for e in known):
-            return (None if known else INCONCLUSIVE), None
+            unmet.append(None if known else INCONCLUSIVE)
+    if unmet:
+        return (None if None in unmet else INCONCLUSIVE), None
 
     selected, expected = select(events, predicate), predicate['expected']
     if not selected:
