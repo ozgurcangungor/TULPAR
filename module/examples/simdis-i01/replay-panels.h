@@ -78,7 +78,7 @@ class ReplayPanels : public osgEarth::ImGuiEventHandler
     Selection m_selection;                         ///< what is shown
     std::string m_subject;                         ///< selected platform
     std::map<std::string, LegendColor> m_profiles; ///< colors of the sensor profiles
-    std::map<SceneLayer, bool> m_layers;           ///< visibility of the layers
+    LayerSelection m_layers;                       ///< visibility of the layers
 };
 
 } // namespace tulpar_viewer
