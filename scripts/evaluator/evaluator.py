@@ -11,8 +11,12 @@ tools/check_static.py enforces both.
                              input manifest, so that no other program opens oracle.json
   evaluator.py fixtures FILE the finding type through which each experiment type of a
                              harness.json is evaluated (RSD-EXP-01b)
+  evaluator.py run ORACLE LOG
+                             the content of test_results.json: a verdict for every predicate of
+                             oracle.json on the run event log eventlog.jsonl (RSD-EXP-15b)
 
-The predicates of oracle.json (RSD-EXP-15) are evaluated from gate G4 on.
+Exit status of run: 0 if the verdict is PASS, 2 if it is FAIL or INCONCLUSIVE. Every command ends
+with 1 if a file cannot be used.
 """
 import argparse
 import hashlib
@@ -20,6 +24,7 @@ import json
 import sys
 from pathlib import Path
 
+import predicates
 
 # Finding type of each experiment type (RSD-EXP-01b). S6 is evaluated with its recovery; S7 leaves
 # delivery and connectivity records only.
@@ -49,8 +54,27 @@ def map_fixtures(harness):
     return result
 
 
+def sha384(content):
+    return hashlib.sha384(content).hexdigest()
+
+
 def digest(path):
-    return hashlib.sha384(path.read_bytes()).hexdigest()
+    return sha384(path.read_bytes())
+
+
+def run(oracle_path, log_path):
+    """Return the results of a run with the digests of the two files they come from."""
+    oracle_bytes, log_bytes = oracle_path.read_bytes(), log_path.read_bytes()
+    try:
+        oracle = predicates.load_oracle(oracle_bytes)
+    except ValueError as error:
+        raise ValueError(f'{oracle_path}: {error}') from error
+    try:
+        results = predicates.judge_run(oracle, log_bytes)
+    except ValueError as error:
+        raise ValueError(f'{log_path}: {error}') from error
+    return {'schemaVersion': 1, 'oracleDigest': sha384(oracle_bytes),
+            'eventLogDigest': sha384(log_bytes), **results}
 
 
 def main():
@@ -61,7 +85,19 @@ def main():
         'file', type=Path)
     commands.add_parser('fixtures', help='map the experiment types to finding types').add_argument(
         'file', type=Path)
+    command = commands.add_parser('run', help='evaluate the predicates on a run event log')
+    command.add_argument('oracle', type=Path)
+    command.add_argument('log', type=Path)
     args = parser.parse_args()
+    if args.command == 'run':
+        try:
+            results = run(args.oracle, args.log)
+        except OSError as error:
+            parser.exit(1, f'{error.filename}: {error.strerror}\n')
+        except ValueError as error:
+            parser.exit(1, f'{error}\n')
+        print(json.dumps(results, indent=2))
+        return 0 if results['verdict'] == predicates.PASS else 2
     try:
         if args.command == 'digest':
             print(digest(args.file))
