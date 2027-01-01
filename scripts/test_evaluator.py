@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 TULPAR project team
 # SPDX-License-Identifier: GPL-2.0-only
-"""Tests of scripts/evaluator/evaluator.py (RSD-EXP-01b)."""
+"""Tests of scripts/evaluator/evaluator.py (RSD-EXP-01b, RSD-EXP-15a)."""
 import copy
 import json
 import subprocess
@@ -10,9 +10,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 EVALUATOR = ROOT / 'scripts' / 'evaluator' / 'evaluator.py'
-sys.path.insert(0, str(EVALUATOR.parent))
+sys.path[:0] = [str(EVALUATOR.parent), str(ROOT / 'scripts')]
 
+import check_replay  # noqa: E402
 import evaluator  # noqa: E402
+import predicates  # noqa: E402
 
 HARNESS = ROOT / 'module' / 'sim' / 'inputs' / 'reference' / 'harness.json'
 REFERENCE = json.loads(HARNESS.read_bytes())
@@ -60,6 +62,10 @@ CASES = [
     ('RSD-EXP-01b the command fails for a file that is no harness file',
      lambda: run('fixtures', HARNESS.with_name('scenario.json')).returncode == 1),
     ('the command fails for a missing file', lambda: run('fixtures', 'missing').returncode == 1),
+    ('RSD-EXP-15a the schema uses only the keywords of the input schemas',
+     lambda: check_replay.check_keywords(predicates.SCHEMA, predicates.SCHEMA) is None),
+    ('RSD-EXP-15a the command refuses a file with another schema', lambda: run(
+        'run', HARNESS, HARNESS).returncode == 1),
 ]
 
 
