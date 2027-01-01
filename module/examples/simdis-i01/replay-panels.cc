@@ -40,6 +40,21 @@ Begin(const char* title, float x, float y, float width, float height)
     return ImGui::Begin(title);
 }
 
+/// @param text a text that may be cut off; the whole text is shown while the mouse is on it
+void
+TextWithTooltip(const std::string& text)
+{
+    Text(text);
+    if (ImGui::IsItemHovered())
+    {
+        ImGui::BeginTooltip();
+        ImGui::PushTextWrapPos(420);
+        Text(text);
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
+}
+
 } // namespace
 
 ReplayPanels::ReplayPanels(const ReplayDataset& dataset, ReplayScene& scene)
@@ -329,14 +344,17 @@ ReplayPanels::DrawEvents(const char* title,
             Text("No recorded event");
         }
         else if (ImGui::BeginTable("events",
-                                   4,
+                                   isList ? 4 : 2,
                                    ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
                                        ImGuiTableFlags_Resizable))
         {
             ImGui::TableSetupScrollFreeze(0, 1);
             ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthFixed, 75);
-            ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 160);
-            ImGui::TableSetupColumn("Identity", ImGuiTableColumnFlags_WidthFixed, 110);
+            if (isList)
+            {
+                ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 160);
+                ImGui::TableSetupColumn("Identity", ImGuiTableColumnFlags_WidthFixed, 110);
+            }
             ImGui::TableSetupColumn("Recorded value");
             ImGui::TableHeadersRow();
             ImGuiListClipper clipper;
@@ -351,20 +369,29 @@ ReplayPanels::DrawEvents(const char* title,
                     ImGui::TableNextRow();
                     ImGui::TableNextColumn();
                     Text(ToTimeText(event.timeMs));
-                    ImGui::TableNextColumn();
-                    Text(event.type);
-                    ImGui::TableNextColumn();
                     std::string identity;
                     for (const std::string& id :
                          {event.platformId, event.observerId, event.subjectId})
                     {
                         identity += (identity.empty() || id.empty() ? "" : " / ") + id;
                     }
-                    Text(identity);
                     ImGui::TableNextColumn();
-                    Text((row.label.empty() ? "" : "[" + row.label + "] ") +
-                         ToFieldText(event.payload) +
-                         (row.corrected ? "  [corrected later: " + *row.corrected + "]" : ""));
+                    if (isList)
+                    {
+                        Text(event.type);
+                        ImGui::TableNextColumn();
+                        Text(identity);
+                        ImGui::TableNextColumn();
+                    }
+                    else
+                    {
+                        // The narrow panels have no room for the value beside type and identity.
+                        Text(event.type + "  " + identity);
+                    }
+                    TextWithTooltip(
+                        (row.label.empty() ? "" : "[" + row.label + "] ") +
+                        ToFieldText(event.payload) +
+                        (row.corrected ? "  [corrected later: " + *row.corrected + "]" : ""));
                 }
             }
             ImGui::EndTable();
