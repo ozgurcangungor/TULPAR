@@ -155,8 +155,8 @@ Events()
                 1200000,
                 "HistoryCorrection",
                 "\"observer_id\": \"UAV-4\", ",
-                "{\"correctedSequence\": 8, \"window\": 169, \"previousValue\": 8832, "
-                "\"correctedValue\": 11776}") +
+                "{\"correctedSequence\": 8, \"window\": 169, \"field\": \"sum\", "
+                "\"previousValue\": 8832, \"correctedValue\": 11776}") +
            Line(11,
                 1625000,
                 "OperatorOutcome",
@@ -384,6 +384,14 @@ class ViewerLoadTestCase : public TestCase
                   "{\"correctedSequence\": 13, \"window\": 1, \"previousValue\": 1, "
                   "\"correctedValue\": 2}"),
              "correctedSequence names no earlier event"},
+            {Line(13,
+                  END_MS,
+                  "HistoryCorrection",
+                  "",
+                  "{\"correctedSequence\": 8, \"window\": 1, \"previousValue\": 1, "
+                  "\"correctedValue\": 2}"),
+             "missing field field"},
+            {Line(13, END_MS, "ChannelStateChange", ""), "missing field policy_version"},
             {"\n", "invalid JSON at byte 0: expected a value"},
         };
         for (const auto& [line, expected] : lines)
@@ -392,6 +400,18 @@ class ViewerLoadTestCase : public TestCase
                                   "events.jsonl:13: " + expected,
                                   line);
         }
+        // RSD-KEY-09c: an assessment of a test subject, based on a change of a channel.
+        NS_TEST_EXPECT_MSG_EQ(
+            LoadProblem(MANIFEST,
+                        scenario,
+                        events +
+                            Line(13,
+                                 END_MS,
+                                 "ChannelStateChange",
+                                 "\"observer_id\": \"UAV-4\", \"policy_version\": \"p\", ") +
+                            Assessment(14, END_MS, "UAV-4", "TEST-S4", "Quarantined", "13")),
+            "",
+            "test subject");
         NS_TEST_EXPECT_MSG_EQ(LoadProblem(MANIFEST, scenario, ""),
                               "events.jsonl: the file has no event",
                               "no events");
@@ -537,7 +557,9 @@ class ViewerProjectionTestCase : public TestCase
         const Selection retrospective{850000, "UAV-4", HistoryMode::Retrospective};
         NS_TEST_EXPECT_MSG_EQ(evaluation(execution).label, "", "execution-time event");
         NS_TEST_EXPECT_MSG_EQ(evaluation(execution).corrected.has_value(), false, "default view");
-        NS_TEST_EXPECT_MSG_EQ(evaluation(retrospective).corrected.value_or(""), "11776", "value");
+        NS_TEST_EXPECT_MSG_EQ(evaluation(retrospective).corrected.value_or(""),
+                              "sum: 11776 from window 169",
+                              "value");
         NS_TEST_EXPECT_MSG_EQ(evaluation(retrospective).event->payload.ToText(),
                               "{\"sum\": 8832}",
                               "the recorded value stays");
@@ -634,7 +656,7 @@ class ViewerSampleTestCase : public TestCase
             }
         }
         const auto outcomes = view.GetEventRows({1470000, "UAV-4"}, {"MissionOutcome"});
-        NS_TEST_EXPECT_MSG_EQ(recorded.size(), 2, "recorded outcomes");
+        NS_TEST_EXPECT_MSG_EQ(recorded.size(), 24, "22 initial states and two changes");
         NS_TEST_ASSERT_MSG_EQ(outcomes.size(), recorded.size(), "outcomes that are shown");
         for (std::size_t i = 0; i < outcomes.size(); ++i)
         {
@@ -670,7 +692,7 @@ class ViewerPanelTestCase : public TestCase
         std::string claim;
         for (const auto& row : view.GetCurrentRows({1355000, "UAV-4"},
                                                    {"ObservationEvaluation", "BacklogUpdate"},
-                                                   "claimId"))
+                                                   {"claimId"}))
         {
             const Json* id = row.event->payload.Find("claimId");
             if (row.event->observerId == "UAV-4" && id && id->ToText() == "K4.exists")
@@ -679,17 +701,20 @@ class ViewerPanelTestCase : public TestCase
             }
         }
         NS_TEST_EXPECT_MSG_EQ(claim,
-                              "ObservationEvaluation claimId: K4.exists, window: 36, sum: 2944, "
-                              "status: Pending, roots: [\"Radar-Z/R\"]\n"
-                              "BacklogUpdate claimId: K4.exists, need: Pending, budget: 1, "
-                              "opportunityId: OPP-V2\n",
+                              "ObservationEvaluation claimId: K4.exists, window: 36, "
+                              "status: Reported, sum: 2944, positiveSum: 2944, "
+                              "negativeSum: 0, positiveRoots: 1, "
+                              "negativeRoots: 0, positiveModalities: 1, negativeModalities: 0, "
+                              "roots: [Radar-Z/R 2944]\n"
+                              "BacklogUpdate claimId: K4.exists, episodeId: 1, need: Pending, "
+                              "budget: 1, opportunityId: OPP-V2\n",
                               "Exists(K4) at 22:35");
 
         // RSD-VIS-10e: both opportunities with the states of host and guest.
         const auto getGuests = [&view](uint64_t timeMs) {
             std::string text;
             for (const auto& row :
-                 view.GetCurrentRows({timeMs, "UAV-4"}, {"GuestOutcome"}, "opportunityId"))
+                 view.GetCurrentRows({timeMs, "UAV-4"}, {"GuestOutcome"}, {"opportunityId"}))
             {
                 text += row.event->observerId + " " + ToFieldText(row.event->payload) + "\n";
             }
@@ -697,15 +722,19 @@ class ViewerPanelTestCase : public TestCase
         };
         NS_TEST_EXPECT_MSG_EQ(getGuests(1444999), "", "before the first SUPPORT");
         NS_TEST_EXPECT_MSG_EQ(getGuests(1445000),
-                              "UAV-9 opportunityId: OPP-G1, state: Accepted\n"
-                              "UAV-3 opportunityId: OPP-G1, state: Proposed\n",
+                              "UAV-9 requestId: OP-1.2, opportunityId: OPP-G1, state: Accepted\n"
+                              "UAV-3 requestId: OP-1.2, opportunityId: OPP-G1, state: Proposed\n",
                               "host and guest differ at 24:05");
         NS_TEST_EXPECT_MSG_EQ(
             getGuests(1805000),
-            "UAV-9 opportunityId: OPP-G1, state: Ended, reason: ParticipationCompleted\n"
-            "UAV-3 opportunityId: OPP-G1, state: Ended, reason: ParticipationCompleted\n"
-            "USV-1 opportunityId: OPP-G2, state: Declined, reason: PermissionDeclined\n"
-            "USV-4 opportunityId: OPP-G2, state: Declined, reason: PermissionDeclined\n",
+            "UAV-9 requestId: OP-1.2, opportunityId: OPP-G1, state: Ended, "
+            "reason: ParticipationCompleted\n"
+            "UAV-3 requestId: OP-1.2, opportunityId: OPP-G1, state: Ended, "
+            "reason: ParticipationCompleted\n"
+            "USV-1 requestId: OP-1.5, opportunityId: OPP-G2, state: Declined, "
+            "reason: PermissionDeclined\n"
+            "USV-4 requestId: OP-1.5, opportunityId: OPP-G2, state: Declined, "
+            "reason: PermissionDeclined\n",
             "end of the run");
 
         // RSD-VIS-10f: SATCOM symbol and two views with different labels.
@@ -729,6 +758,97 @@ class ViewerPanelTestCase : public TestCase
         }
         NS_TEST_EXPECT_MSG_EQ(network.physical.size(), 6, "links of UAV-9");
         NS_TEST_EXPECT_MSG_EQ(closed, "UAV-2", "the closed bridge of UAV-9");
+    }
+};
+
+/// Events that belong together by their fields: link views, corrections and command results.
+class ViewerGroupTestCase : public TestCase
+{
+  public:
+    ViewerGroupTestCase()
+        : TestCase("RSD-VIS-07c RSD-VIS-10f RSD-COM-09a RSD-HTL-08a link views, corrected fields "
+                   "and command layers stay apart")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        const auto link = [](uint64_t sequence, uint64_t timeMs, const std::string& payload) {
+            return Line(sequence,
+                        timeMs,
+                        "ConnectivityLog",
+                        "\"platform_id\": \"UAV-4\", ",
+                        payload);
+        };
+        const auto correction = [](uint64_t sequence, int window, const char* field, int value) {
+            return Line(sequence,
+                        3000,
+                        "HistoryCorrection",
+                        "\"observer_id\": \"UAV-4\", ",
+                        "{\"correctedSequence\": 5, \"window\": " + std::to_string(window) +
+                            ", \"field\": \"" + field +
+                            "\", \"previousValue\": null, \"correctedValue\": " +
+                            std::to_string(value) + "}");
+        };
+        const auto result = [](uint64_t sequence, const char* layer, const char* text) {
+            return Line(sequence,
+                        4000,
+                        "OperatorOutcome",
+                        "\"platform_id\": \"UAV-5\", \"observer_id\": \"SUP-EP\", ",
+                        std::string("{\"commandId\": \"OP-1.1\", \"layer\": \"") + layer +
+                            "\", \"result\": \"" + text + "\"}");
+        };
+        const std::string events =
+            link(1, 0, R"({"view": "Physical", "peerId": "UAV-1", "state": "Open"})") +
+            link(2, 0, R"({"view": "Logical", "state": "Connected"})") +
+            link(3, 1000, R"({"view": "Peer", "peerId": "UAV-1", "freshness": "Fresh"})") +
+            link(4, 2000, R"({"view": "Peer", "peerId": "UAV-1", "freshness": "Stale"})") +
+            Line(5,
+                 2000,
+                 "ObservationEvaluation",
+                 "\"observer_id\": \"UAV-4\", \"policy_version\": \"" + POLICY + "\", ",
+                 R"({"claimId": "K1.exists", "sum": 2944, "positiveRoots": 1})") +
+            correction(6, 12, "sum", 5888) + correction(7, 12, "positiveRoots", 2) +
+            correction(8, 12, "sum", 8832) + correction(9, 13, "sum", 8832) +
+            correction(10, 14, "sum", 11776) + result(11, "Delivery", "Queued") +
+            result(12, "Delivery", "Submitted") + result(13, "Acceptance", "Admitted");
+        const ReplayDataset dataset = ParseDataset(MANIFEST, Scenario(), events);
+        const ReplayView view(dataset);
+
+        // An observation of a peer replaces neither the link to it nor the connectivity class.
+        const NetworkView network = view.GetNetworkView({END_MS, "UAV-4"}, "UAV-4");
+        NS_TEST_ASSERT_MSG_EQ(network.physical.size(), 1, "physical links");
+        NS_TEST_ASSERT_MSG_EQ(network.logical.size(), 1, "connectivity class");
+        NS_TEST_ASSERT_MSG_EQ(network.peers.size(), 1, "observed peers");
+        NS_TEST_EXPECT_MSG_EQ(network.physical[0].event->sequence, 1, "physical link");
+        NS_TEST_EXPECT_MSG_EQ(network.logical[0].event->sequence, 2, "class");
+        NS_TEST_EXPECT_MSG_EQ(network.peers[0].event->sequence, 4, "last observation");
+        NS_TEST_EXPECT_MSG_EQ((PEER_LABEL != LOGICAL_LABEL && PEER_LABEL != PHYSICAL_LABEL),
+                              true,
+                              "labels");
+
+        // Every corrected field is shown with its last value in each window. The corrected event may
+        // be older than the window, so the window stands beside the value.
+        const auto rows = view.GetEventRows({2000, "UAV-4", HistoryMode::Retrospective},
+                                            {"ObservationEvaluation"});
+        NS_TEST_ASSERT_MSG_EQ(rows.size(), 1, "evaluation");
+        NS_TEST_EXPECT_MSG_EQ(rows[0].corrected.value_or(""),
+                              "positiveRoots: 2 from window 12, sum: 8832 from window 12, 11776 "
+                              "from window 14",
+                              "corrected fields");
+
+        // The last result of each layer.
+        std::string results;
+        for (const auto& row :
+             view.GetCurrentRows({END_MS, "UAV-4"}, {"OperatorOutcome"}, {"commandId", "layer"}))
+        {
+            results += ToFieldText(row.event->payload) + "\n";
+        }
+        NS_TEST_EXPECT_MSG_EQ(results,
+                              "commandId: OP-1.1, layer: Delivery, result: Submitted\n"
+                              "commandId: OP-1.1, layer: Acceptance, result: Admitted\n",
+                              "layers");
     }
 };
 
@@ -811,13 +931,17 @@ class ViewerReplayChecksTestCase : public TestCase
                               "manifest.json: invalid JSON at byte 0: expected a value",
                               "R-08");
 
-        // R-04: the two outcomes of 24:30 stand in sequence order at each seek.
+        // R-04: the two outcomes of 24:30 stand in sequence order at each seek, after the 22 initial
+        // states.
         for (int i = 0; i < 2; ++i)
         {
             const auto rows = view.GetEventRows({1470000, "UAV-4"}, {"MissionOutcome"});
-            NS_TEST_ASSERT_MSG_EQ(rows.size(), 2, "R-04 number of events");
-            NS_TEST_EXPECT_MSG_EQ(rows[0].event->timeMs, rows[1].event->timeMs, "R-04 equal times");
-            NS_TEST_EXPECT_MSG_LT(rows[0].event->sequence, rows[1].event->sequence, "R-04 order");
+            NS_TEST_ASSERT_MSG_EQ(rows.size(), 24, "R-04 number of events");
+            const ReplayEvent& first = *rows[22].event;
+            const ReplayEvent& second = *rows[23].event;
+            NS_TEST_EXPECT_MSG_EQ(first.timeMs, 1470000, "R-04 time");
+            NS_TEST_EXPECT_MSG_EQ(first.timeMs, second.timeMs, "R-04 equal times");
+            NS_TEST_EXPECT_MSG_LT(first.sequence, second.sequence, "R-04 order");
         }
 
         // R-06: another observer changes the projection only.
@@ -937,6 +1061,7 @@ class TulparViewerTestSuite : public TestSuite
         AddTestCase(new ViewerProjectionTestCase, Duration::QUICK);
         AddTestCase(new ViewerSampleTestCase, Duration::QUICK);
         AddTestCase(new ViewerPanelTestCase, Duration::QUICK);
+        AddTestCase(new ViewerGroupTestCase, Duration::QUICK);
         AddTestCase(new ViewerReplayChecksTestCase, Duration::QUICK);
         AddTestCase(new ViewerCursorTestCase, Duration::QUICK);
         AddTestCase(new ViewerLayerTestCase, Duration::QUICK);

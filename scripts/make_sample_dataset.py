@@ -9,7 +9,7 @@ expects of the reference run. It shows that a dataset can be loaded and displaye
 about the system. In the manifest, the session label is SAMPLE and the digests of the commit, of the
 image and of the inputs are zero.
 
-RSD-IFC-07c leaves the payload of most event types open; their fields here are placeholders.
+The fields of the events are those of docs/design/run-event-log.md.
 
 Usage: scripts/make_sample_dataset.py --scenario FILE --out DIRECTORY
 """
@@ -23,13 +23,26 @@ from run_identity import file_digest, run_id
 
 END_MS = 1805000
 LABEL = 'SAMPLE'
-POLICY = 'sample-policy'
 ZERO = '0' * 96
+WEIGHT = 2944  # contribution of one report (RSD-FUS-02a)
 # Start of the tasks that wait for a command (RSD Table 3.11); the session set-up of OPP-G1 ends at
 # a time chosen here. OPP-G2 is declined, so its task never starts.
 COMMANDED_STARTS = {'T.UAV-8.2': '26:05', 'T.OPP-G1': '24:15', 'T.OPP-G2': None}
 GUEST_END = '26:15'  # 120 s after the start of OPP-G1
 REFUSALS = range(1625000, 1680000, 5000)  # steps at which Z1 blocks the Return of USV-7
+# Commands of RSD Table 3.11: point, CommandId, command, target, operators, recipients, and the
+# times of the input, the first send, the application and the expiry. The CommandIds are made up.
+GROUP_B = ('UAV-5', 'UAV-6', 'UAV-7', 'UAV-8', 'USV-3', 'USV-4', 'USV-5')
+BOTH = ('OP-1', 'OP-2')
+COMMANDS = (
+    ('DP1', 'OP-1.1', 'HOLD', 'GROUP B', BOTH, GROUP_B, '23:00', '23:00', '23:05', '33:00'),
+    ('DP2', 'OP-1.2', 'SUPPORT', 'OPP-G1', ('OP-1',), ('UAV-9', 'UAV-3'), '24:00', '24:00', '24:05',
+     '26:00'),
+    ('DP3', 'OP-1.3', 'RESUME', 'GROUP B', BOTH, GROUP_B, '25:30', '26:02.5', '26:05', '27:30'),
+    ('DP4', 'OP-1.4', 'ABORT', 'USV-7', BOTH, ('USV-7',), '27:00', '27:00', '27:05', '29:00'),
+    ('DP4', 'OP-1.5', 'SUPPORT', 'OPP-G2', ('OP-1',), ('USV-1', 'USV-4'), '27:00', '27:00', '27:05',
+     '29:00'))
+REQUESTS = {entry[3]: entry[1] for entry in COMMANDS if entry[2] == 'SUPPORT'}  # RSD-MSN-08c
 
 
 def ms(text):
@@ -41,6 +54,9 @@ def ms(text):
 def record(name):
     """Return a made-up RecordId."""
     return hashlib.sha384(f'{LABEL} {name}'.encode()).hexdigest()
+
+
+POLICY = record('policy')  # a made-up PolicyId
 
 
 def get_track(scenario, platform):
@@ -112,6 +128,24 @@ def get_assessments(scenario):
                 yield ms(time), observer, 'UAV-11', 'Quarantined', ['P.UAV-11.186']
 
 
+def get_initial_states(scenario):
+    """Yield (time, type, identities, payload, policy) of the tasks, channels and claims at t = 0."""
+    platforms = {platform['platformId']: platform for platform in scenario['platforms']}
+    for task in scenario['tasks']:
+        name = task['platformId']
+        yield (0, 'MissionOutcome', {'platform_id': name, 'observer_id': name},
+               {'taskId': task['taskId'], 'state': 'NotStarted'}, None)
+    for observer in platforms:
+        for subject, platform in platforms.items():
+            if subject != observer:
+                channel = f"{subject}.{platform['profileId'].split('-')[0]}"
+                yield (0, 'ChannelStateChange', {'observer_id': observer, 'subject_id': subject},
+                       {'channelId': channel, 'state': 'Normal'}, POLICY)
+        for claim in scenario['claims']:
+            yield (0, 'ObservationEvaluation', {'observer_id': observer},
+                   make_evaluation(platforms, claim['claimId'], None, 'Reported', [], []), POLICY)
+
+
 def get_changes(scenario):
     """Yield (time, type, identities, payload) of the events that are not decisions."""
     everyone = [platform['platformId'] for platform in scenario['platforms']]
@@ -126,24 +160,45 @@ def get_changes(scenario):
                                      ('22:35', 'Pending', 1, 'OPP-V2'),
                                      ('25:05', 'Exhausted', 0, 'OPP-V3')):
         yield (ms(time), 'BacklogUpdate', {'observer_id': 'UAV-4'},
-               {'claimId': 'K4.exists', 'need': need, 'budget': budget,
+               {'claimId': 'K4.exists', 'episodeId': 1, 'need': need, 'budget': budget,
                 **({'opportunityId': used} if used else {})})
-    commands = [('23:00', '23:05', 'HOLD', 'GROUP B', ['OP-1', 'OP-2'], 'APPLIED'),
-                ('24:00', '24:05', 'SUPPORT', 'OPP-G1', ['OP-1'], 'APPLIED'),
-                ('25:30', '26:05', 'RESUME', 'GROUP B', ['OP-1', 'OP-2'], 'APPLIED'),
-                ('27:00', '27:05', 'ABORT', 'USV-7', ['OP-1', 'OP-2'], 'APPLIED'),
-                ('27:10', '27:15', 'HOLD', 'GROUP A', ['OP-1'], 'REJECTED')]
-    for entered, reported, command, target, operators, result in commands:
-        payload = {'command': command, 'target': target}
-        yield ms(entered), 'OperatorInput', {}, {**payload, 'operatorIds': operators}
-        yield ms(reported), 'OperatorOutcome', {}, {**payload, 'result': result}
-    for time, task, state in (('24:30', 'T.UAV-8.1', 'Completed'), ('24:30', 'T.UAV-8.2', 'Deferred'),
-                              ('26:05', 'T.UAV-8.2', 'Active'), ('27:05', 'T.USV-7.1', 'Aborted')):
-        yield (ms(time), 'MissionOutcome', {'platform_id': task.split('.')[1]},
-               {'taskId': task, 'state': state})
+    yield from get_commands()
+    for time, task, state, previous, reason, command in (
+            ('24:30', 'T.UAV-8.1', 'Completed', 'Active', 'WaypointsCompleted', None),
+            ('24:30', 'T.UAV-8.2', 'Deferred', 'NotStarted', 'HoldActive', None),
+            ('26:05', 'T.UAV-8.2', 'Active', 'Deferred', 'StartConditionsMet', None),
+            ('27:05', 'T.USV-7.1', 'Aborted', 'Active', 'Aborted', 'OP-1.4')):
+        platform = task.split('.')[1]
+        yield (ms(time), 'MissionOutcome', {'platform_id': platform, 'observer_id': platform},
+               {'taskId': task, 'state': state, 'previousState': previous, 'reason': reason,
+                **({'commandId': command} if command else {})})
     for platform in scenario['platforms']:
+        name = platform['platformId']
         yield (get_track(scenario, platform)[-1][1], 'MissionOutcome',
-               {'platform_id': platform['platformId']}, {'movement': 'Return', 'state': 'Returned'})
+               {'platform_id': name, 'observer_id': name}, {'movement': 'Return', 'state': 'Returned'})
+
+
+def get_commands():
+    """Yield the inputs of the operators and the results in the three layers (RSD Table 3.11).
+
+    Each recipient accepts a command 1 s after its first send; that time is chosen here. The SATCOM
+    outage keeps the RESUME queued until 26:02.5.
+    """
+    for point, name, command, target, operators, recipients, *times in COMMANDS:
+        entered, sent, applied, expires = map(ms, times)
+        content = {'commandId': name, 'command': command, 'target': target}
+        yield (entered, 'OperatorInput', {},
+               {'point': point, 'choice': 'Command', 'scripted': True, **content,
+                'operatorIds': list(operators), 'expiresMs': expires,
+                **({'holdCommandId': 'OP-1.1'} if command == 'RESUME' else {})})
+        queued = [(entered, 'SUP-EP', 'Delivery', 'Queued')] if sent > entered else []
+        for recipient in recipients:
+            for time, observer, layer, result in (
+                    *queued, (sent, 'SUP-EP', 'Delivery', 'Submitted'),
+                    (sent + 1000, recipient, 'Acceptance', 'Admitted'),
+                    (applied, recipient, 'Application', 'APPLIED')):
+                yield (time, 'OperatorOutcome', {'platform_id': recipient, 'observer_id': observer},
+                       {**content, 'layer': layer, 'result': result})
 
 
 def get_connectivity(everyone, group):
@@ -189,17 +244,59 @@ def get_guest_records():
             ('27:05', 'OPP-G2', 'USV-4', 'USV-4', 'Proposed', None),
             ('27:10', 'OPP-G2', 'USV-4', 'USV-4', 'Declined', 'PermissionDeclined')):
         yield (ms(time), 'GuestOutcome', {'platform_id': guest, 'observer_id': observer},
-               {'opportunityId': opportunity, 'state': state,
+               {'requestId': REQUESTS[opportunity], 'opportunityId': opportunity, 'state': state,
                 **({'reason': reason} if reason else {})})
 
 
 def get_evaluations():
-    """Yield (time, claim, window, sum, status, sources) of UAV-4 (RSD Tables 3.4 and 3.12)."""
-    yield ms('01:10'), 'K1.exists', 12, 8832, 'Confirmed', ['UAV-2', 'UAV-3', 'USV-1']
-    yield ms('03:10'), 'K4.exists', 36, 2944, 'Pending', ['USV-1']
-    yield (ms('05:10'), 'K3.exists', 60, -8832, 'Refuted',
-           ['UAV-5', 'UAV-6', 'UAV-7', 'USV-3', 'USV-5'])
-    yield ms('25:05'), 'K4.exists', 299, 2944, 'Unknown', ['USV-1']
+    """Yield (time, claim, window, status, sources for, sources against) of UAV-4.
+
+    The values are those of RSD Tables 3.4 and 3.12. Each source is the only one of its root.
+    """
+    yield ms('01:10'), 'K1.exists', 12, 'Confirmed', ['UAV-2', 'UAV-3', 'USV-1'], []
+    yield ms('03:10'), 'K4.exists', 36, 'Reported', ['USV-1'], []
+    yield (ms('05:10'), 'K3.exists', 60, 'Refuted', ['UAV-6'],
+           ['UAV-5', 'UAV-7', 'USV-3', 'USV-5'])
+    yield ms('25:05'), 'K4.exists', 299, 'Unknown', ['USV-1'], []
+
+
+def make_evaluation(platforms, claim, window, status, positive, negative):
+    """Return the payload of an ObservationEvaluation with its sums and counts (RSD-FUS-05a)."""
+    def modalities(sources):
+        return {platforms[source]['profileId'].split('-')[0] for source in sources}
+
+    roots = [{'root': f"{platforms[source]['profileId']}/{platforms[source]['buildClass']}",
+              'modality': platforms[source]['profileId'].split('-')[0], 'contribution': contribution,
+              'recordIds': [record(f'{claim} {source}')]}
+             for sources, contribution in ((positive, WEIGHT), (negative, -WEIGHT))
+             for source in sources]
+    return {'claimId': claim, **({} if window is None else {'window': window}), 'status': status,
+            'sum': WEIGHT * (len(positive) - len(negative)), 'positiveSum': WEIGHT * len(positive),
+            'negativeSum': -WEIGHT * len(negative), 'positiveRoots': len(positive),
+            'negativeRoots': len(negative), 'positiveModalities': len(modalities(positive)),
+            'negativeModalities': len(modalities(negative)),
+            'roots': sorted(roots, key=lambda root: root['root'])}
+
+
+def get_corrections(platforms):
+    """Yield (time, type, identities, payload, policy, references) of the late records of UAV-4.
+
+    K1 changes when the record of USV-2 arrives, K7 after the merge (RSD Table 3.12). One window is
+    shown for each; the corrected event is the last one before it. Both times are chosen here.
+    """
+    k1 = ['UAV-2', 'UAV-3', 'USV-1']
+    for time, claim, window, before, after in (
+            ('15:05', 'K1.exists', 170, ('Confirmed', k1, []), ('Confirmed', [*k1, 'USV-2'], [])),
+            ('17:40', 'K7.exists', 192, ('Reported', [], []),
+             ('Corroborated', ['UAV-12', 'USV-6'], []))):
+        previous = make_evaluation(platforms, claim, window, *before)
+        corrected = make_evaluation(platforms, claim, window, *after)
+        references = [record(f'{claim} {source}') for source in after[1] if source not in before[1]]
+        for field, value in corrected.items():
+            if value != previous[field]:
+                yield (ms(time), 'HistoryCorrection', {'observer_id': 'UAV-4'},
+                       {'correctedSequence': claim, 'window': window, 'field': field,
+                        'previousValue': previous[field], 'correctedValue': value}, None, references)
 
 
 def make_events(scenario, identity):
@@ -213,28 +310,27 @@ def make_events(scenario, identity):
         events.append((time, 'LocalSecurityAssessment',
                        {'observer_id': observer, 'subject_id': subject},
                        {'state': state}, POLICY, [record(name) for name in findings]))
-    roots = {platform['platformId']: f"{platform['profileId']}/{platform['buildClass']}"
-             for platform in scenario['platforms']}
-    for time, claim, window, value, status, sources in get_evaluations():
-        events.append((time, 'ObservationEvaluation', {'observer_id': 'UAV-4'},
-                       {'claimId': claim, 'window': window, 'sum': value, 'status': status,
-                        'roots': sorted(roots[source] for source in sources)},
-                       POLICY, []))
+    platforms = {platform['platformId']: platform for platform in scenario['platforms']}
+    events += [(*state, []) for state in get_initial_states(scenario)]
+    for time, *evaluation in get_evaluations():
+        payload = make_evaluation(platforms, *evaluation)
+        events.append((time, 'ObservationEvaluation', {'observer_id': 'UAV-4'}, payload, POLICY,
+                       [name for root in payload['roots'] for name in root['recordIds']]))
     for time in (*REFUSALS, REFUSALS.stop):
         result = ({'result': 'Refused', 'reason': 'RestrictedZone'} if time in REFUSALS else
                   {'result': 'Accepted'})
-        events.append((time, 'SafetyDecision', {'platform_id': 'USV-7'},
+        events.append((time, 'SafetyDecision', {'platform_id': 'USV-7', 'observer_id': 'USV-7'},
                        {'requestId': f'Return.USV-7.{time}', **result}, POLICY, []))
     events += [(*change, None, []) for change in get_changes(scenario)]
-    events.append((ms('15:05'), 'HistoryCorrection', {'observer_id': 'UAV-4'},
-                   {'correctedSequence': None, 'window': 170, 'previousValue': 8832,
-                    'correctedValue': 11776}, None, []))
+    events += get_corrections(platforms)
     events.sort(key=lambda event: event[0])  # stable: equal times keep the order from above
-    corrected = next(i for i, event in enumerate(events) if event[3].get('claimId') == 'K1.exists')
     lines = []
+    last = {}  # sequence number of the last result of each claim at UAV-4
     for sequence, (time, kind, identities, payload, policy, references) in enumerate(events):
+        if kind == 'ObservationEvaluation' and identities['observer_id'] == 'UAV-4':
+            last[payload['claimId']] = sequence
         if kind == 'HistoryCorrection':
-            payload = {**payload, 'correctedSequence': corrected}
+            payload = {**payload, 'correctedSequence': last[payload['correctedSequence']]}
         event = {'schema_version': 1, 'run_id': identity, 'sequence': sequence, 'sim_time': time,
                  'event_type': kind, **identities}
         if policy:
