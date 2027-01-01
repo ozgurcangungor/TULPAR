@@ -37,7 +37,7 @@
     "platform_id": {"$ref": "#/$defs/id"},
     "observer_id": {"$ref": "#/$defs/id"},
     "subject_id": {"$ref": "#/$defs/id"},
-    "policy_version": {"description": "PolicyId; present in every decision event (RSD-VIS-02f).", "$ref": "#/$defs/text"},
+    "policy_version": {"description": "PolicyId; present in every decision event (RSD-VIS-02f).", "$ref": "#/$defs/digest"},
     "reason_refs": {
       "description": "RecordIds and sequence numbers of earlier decision events, without a fixed limit (RSD-EVS-13).",
       "type": "array",
@@ -136,7 +136,6 @@
           "additionalProperties": false,
           "required": [
             "claimId",
-            "window",
             "status",
             "sum",
             "positiveSum",
@@ -406,7 +405,7 @@
       }
     },
     "HistoryCorrection": {
-      "description": "One event for each changed field; the values have the type of that field.",
+      "description": "One event for each changed field; the values have the type of that field, or are null if it was absent.",
       "type": "object",
       "required": ["observer_id"],
       "properties": {
@@ -417,7 +416,26 @@
           "properties": {
             "correctedSequence": {"type": "integer", "minimum": 0},
             "window": {"$ref": "#/$defs/window"},
-            "field": {"enum": ["sum", "status", "need", "budget", "state", "logicalTimeMs", "endTimeMs"]},
+            "field": {
+              "enum": [
+                "status",
+                "sum",
+                "positiveSum",
+                "negativeSum",
+                "positiveRoots",
+                "negativeRoots",
+                "positiveModalities",
+                "negativeModalities",
+                "roots",
+                "need",
+                "budget",
+                "opportunityId",
+                "state",
+                "grade",
+                "logicalTimeMs",
+                "endTimeMs"
+              ]
+            },
             "previousValue": {},
             "correctedValue": {}
           }

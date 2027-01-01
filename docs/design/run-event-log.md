@@ -26,7 +26,7 @@ Each line is one JSON object. Its fields stand in the order of the schema, and s
 | `platform_id` | The platform that the event is about |
 | `observer_id` | The agent that decided or recorded the event |
 | `subject_id` | The platform that the observer assesses |
-| `policy_version` | PolicyId; mandatory in the decision events of Section 2 |
+| `policy_version` | PolicyId, the SHA-384 digest of the policy file in 96 lowercase hexadecimal characters (RSD-IFC-01c, 01d); mandatory in the decision events of Section 2 |
 | `reason_refs` | RecordIds, or sequence numbers of earlier decision events, that determined the decision; no fixed limit (RSD-EVS-13) |
 | `payload` | The fields of the event type |
 
@@ -61,6 +61,10 @@ The first 14 types form the replay catalog (RSD-VIS-02b) and appear in `events.j
 | `SupervisionMessage` | M-MIS | | A Summary or Receipt is created | HTL-10b, IFC-07b |
 | `SnapshotDigest` | M-EVS | | Once for each agent and step | IFC-07b |
 
+`events.jsonl` keeps the `sequence` of `eventlog.jsonl`; gaps are permitted (RSD-VIS-02c). `reason_refs` and `correctedSequence` therefore name the same event in both files. A RecordId in `reason_refs` resolves in `eventlog.jsonl`, because `RecordAdmission` is not part of `events.jsonl`.
+
+At t = 0 every initial state is written once (RSD-VIS-04b): the task status NotStarted of every task, the connectivity class and SATCOM state of every platform, every link of the `Physical` view and, for every observer, the state of every other platform and its sensor channel and the result of every claim. Before any evidence the status of a claim is Reported, because no other row of RSD Table 4.7 holds; all its numbers are 0 and `roots` is empty. An initial event has no `window`. A backlog episode, a guest request and a command have no initial state.
+
 `SafetyDecision` is written for every request and not only on a change, because the reference run counts 11 equal refusals (RSD-MSN-05c).
 
 ## 3. Payload fields that need an explanation
@@ -84,8 +88,8 @@ The schema lists all fields. This section explains those whose meaning the name 
 ### 3.3 Mission
 
 - `MissionOutcome` carries either `taskId` or `movement` = `Return`.
-- `previousState` and `reason` stand in every task status change (RSD-MSN-02h), and not in the initial state at t = 0.
 - `reason` for the cases that the RSD describes only in words **(n)**: `StartConditionsMet`, `WaypointsCompleted`, `DeadlinePassed`; and for Deferred: `HoldActive`, `PredecessorNotTerminal`, `LocalSafetyRefusal`, `PermissionMissing`, `SessionMissing`.
+- `previousState` and `reason` stand in every task status change (RSD-MSN-02h) and are absent only in the initial state at t = 0.
 - `lastRefusal`: the last reason of M-LSC in a `ReturnBlocked`.
 - `GuestOutcome.requestId` is the CommandId of the SUPPORT.
 
@@ -114,7 +118,7 @@ One event type carries three views, which the viewer labels separately (RSD-VIS-
 | `Logical` | Connectivity class of the platform | `state` = Connected, Partial, Alone or Unknown |
 | `Peer` **(n)** | Observation of RSD-COM-09a | `peerId`, `window`, `routePresent`, `freshness`, `successCount`, `failureCount` |
 
-The `Peer` view is written when one of its values other than `window` changes. In it, `platform_id` is the observerId and `sim_time` the timeMs of RSD-COM-09a. `freshness` is Fresh, Stale or Missing **(n)**.
+The `Peer` view is written when one of its values other than `window` changes. In it, `platform_id` is the observerId and `sim_time` the timeMs of RSD-COM-09a. `freshness` is Fresh, Stale or Missing **(n)**. `successCount` and `failureCount` count the window alone and do not accumulate.
 
 ### 3.6 Records
 
@@ -122,11 +126,12 @@ The `Peer` view is written when one of its values other than `window` changes. I
 - An admitted record has `recordId`, `recordType`, `originId`, `window` and `record`, its payload with the field names of RSD Table 4.26 (RSD-IFC-07d).
 - A rejected record has `reason` and, if it could not be identified, `rawDigest` instead of `recordId`.
 - `signedMaterial` is present only for a record signed with an operator key whose content is forbidden for the Operator role (RSD-SAS-15b).
+- `recordType` has the record types that agents admit. Summaries and Receipts are not among them: they are messages for SUP-EP, which agents do not admit into their evidence stores (RSD Table 4.26). They appear as `SupervisionMessage`.
 - `source`: `Own`, `Bundle` or `Pull` **(n)**.
 
 ### 3.7 Messages and digests
 
-- `MessageDelivery.role` is `Sender` or `Receiver` **(n)**. C3 messages are not acknowledged, so their sender records only Submitted.
+- `MessageDelivery.role` is `Sender` or `Receiver` **(n)**. C3 messages are not acknowledged, so their sender records only Submitted. A receiver writes one event for each message that it obtains, always with the state Delivered, which says nothing about the content (RSD-COM-05c).
 - `duplicate` = true marks a repeated message at the receiver. Together with the Duplicate results of `RecordAdmission` it gives the count of RSD-PRF-04.
 - `SnapshotDigest` holds the digests of the evidence and the command snapshot and the number of their entries. Two agents have converged when their digests are equal.
 
@@ -140,7 +145,9 @@ The `Peer` view is written when one of its values other than `window` changes. I
 
 ### 3.9 History corrections
 
-A `HistoryCorrection` names the corrected event, the window, the changed `field` and the value before and after. If several fields change, there is one event for each. The original event stays unchanged (RSD-EVS-10d).
+A `HistoryCorrection` names the corrected event, the window, the changed `field` and the value before and after. If several fields change, there is one event for each, with the same `correctedSequence`, `window` and time. The fields are those of the schema: every field of `ObservationEvaluation` that depends on the evidence, `need`, `budget` and `opportunityId` of `BacklogUpdate`, `state` and `grade` of the two security events, and the two times of an episode. A value is null if the field was absent. The original event stays unchanged (RSD-EVS-10d).
+
+`correctedSequence` names the last event of the same observer about the same claim, subject or episode that was in force in the corrected window. If the window has no event of its own, this is an earlier event, at the latest the initial one at t = 0.
 
 ## 4. Rules that the schema cannot state
 
@@ -153,9 +160,11 @@ A reader checks these after the schema:
 5. `SafetyDecision.reason` is present exactly when the result is Refused.
 6. `OperatorInput` carries `commandId`, `command`, `target`, `operatorIds` and `expiresMs` exactly when `choice` is Command, and `holdCommandId` only for a RESUME.
 7. `SupervisionMessage` has `summary` or `receipt`, as its `kind` says.
-8. `HistoryCorrection.previousValue` and `correctedValue` have the type of the corrected field.
+8. `HistoryCorrection.previousValue` and `correctedValue` have the type of the corrected field or are null. `correctedSequence` names an earlier event of the same observer, and that event type has the field.
 9. `ConnectivityLog` has the fields that Section 3.5 gives for its `view`.
-10. No field holds a key, a shared secret or ground truth (RSD-KEY-12a).
+10. A `MissionOutcome` with a `taskId` has `previousState` and `reason`, except at t = 0.
+11. `window` is absent in a state event only at t = 0.
+12. No field holds a key, a shared secret or ground truth (RSD-KEY-12a).
 
 ## 5. Changes in existing files
 
@@ -170,9 +179,11 @@ The names follow the code on `main` wherever the RSD permits it. These places di
 | same, `BacklogUpdate`, `GuestOutcome` | Add `episodeId`; add `requestId` |
 | same, `HistoryCorrection` | Add `field` |
 | same, `MissionOutcome`, `SafetyDecision` | Add `observer_id` |
+| same, initial states | Add the claim results, sensor channels and task statuses at t = 0; `policy_version` becomes a digest |
+| `module/sim/tulpar-replay-log.cc` | Keep the sequence numbers of `eventlog.jsonl` instead of numbering from 1 |
 | `scripts/demonstration.json` | The first send of the RESUME is now defined (Section 3.4) |
 | `scripts/evaluator/test_decision_points.py` | Select the layer Application in the predicates of command results |
-| `module/examples/simdis-i01/` | Read the new form of `roots`; group command results by layer |
+| `module/examples/simdis-i01/` | Read the new form of `roots`; group command results by layer; keep the `Peer` view apart from the physical links; show all corrected fields of an event together |
 | `module/agent/lsc/tulpar-lsc.cc` (TULPAR-71) | The event is `SafetyDecision` and the field `requestId` |
 
 The results of the replay checks R-01 to R-08 are not events of a run; they stand in `test_results.json` (RSD Table 5.11).
@@ -183,4 +194,4 @@ The results of the replay checks R-01 to R-08 are not events of a run; they stan
 |---|---|---|
 | 1 | The `Peer` view is written only when a value changes. | RSD-VIS-04b writes events on a change. Each window has 19 × 18 = 342 observations, about 123 000 lines in a run if all were written. |
 | 2 | The names marked **(n)** are valid names of the log. | The RSD describes these values in words and fixes no name. |
-| 3 | A late record gives one `HistoryCorrection` for each changed field. | The values stay simple, and the viewer keeps its present form for them. |
+| 3 | A late record gives one `HistoryCorrection` for each changed field. | The values stay simple, and the viewer reads them as it does now. |
