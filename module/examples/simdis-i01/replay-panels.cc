@@ -48,9 +48,7 @@ ReplayPanels::ReplayPanels(const ReplayDataset& dataset, ReplayScene& scene)
       m_view(dataset),
       m_cursor(dataset.endMs),
       m_subject(dataset.platforms.front().platformId),
-      m_profiles(GetProfileColors(dataset)),
-      m_layers(
-          {{SceneLayer::Regions, true}, {SceneLayer::Markers, true}, {SceneLayer::Sensors, true}})
+      m_profiles(GetProfileColors(dataset))
 {
     m_selection.observerId = dataset.platforms.front().platformId;
     // ImGui would write its window positions into the working directory (RSD-VIS-08a).
@@ -277,9 +275,11 @@ ReplayPanels::DrawLayers()
               std::pair{SceneLayer::Markers, "Platform markers"},
               std::pair{SceneLayer::Sensors, "Sensors (illustrative, not to scale)"}})
         {
-            if (ImGui::Checkbox(name, &m_layers.at(layer)))
+            bool shown = m_layers.IsShown(layer);
+            if (ImGui::Checkbox(name, &shown))
             {
-                m_scene.SetVisible(layer, m_layers.at(layer));
+                m_layers.SetShown(layer, shown);
+                m_scene.ShowLayers(m_layers);
             }
         }
         if (ImGui::Button("Reset camera"))
