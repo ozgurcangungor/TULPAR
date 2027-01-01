@@ -22,7 +22,10 @@ CATALOG = {'PlatformSample', 'LocalSecurityAssessment', 'ChannelStateChange',
            'ObservationEvaluation', 'BacklogUpdate', 'MissionOutcome', 'GuestOutcome',
            'ConnectivityLog', 'SatcomEvent', 'OperatorInput', 'OperatorOutcome', 'SafetyDecision',
            'HistoryCorrection', 'Diagnostic'}
-DECISIONS = ('LocalSecurityAssessment', 'ObservationEvaluation', 'SafetyDecision')
+DECISIONS = ('LocalSecurityAssessment', 'ChannelStateChange', 'ObservationEvaluation',
+             'SafetyDecision')
+DICTIONARY = json.loads((Path(__file__).resolve().parent.parent / 'docs' / 'design' /
+                         'run-event.schema.json').read_text(encoding='utf-8'))
 
 
 def is_equal(found, expected):
@@ -171,8 +174,8 @@ CASES = [
     ('RSD-VIS-02a RSD-IFC-01c a RunId of 95 characters is rejected', lambda: with_value(
         'Diagnostic', 'run_id', 'a' * 95,
         f"text '{'a' * 95}' does not match ^[0-9a-f]{{96}}$")),
-    ('RSD-VIS-02a a payload that is not an object is rejected', lambda: with_value(
-        'Diagnostic', 'payload', [], 'object expected')),
+    ('RSD-VIS-02a a payload that is not an object is rejected', lambda: rejected(
+        lambda e: e[7].update(payload=[]), *['f:8: /payload: object expected'] * 2)),
     ('RSD-VIS-02a RSD-EVS-13b a decision keeps 20 references', lambda: with_value(
         'ObservationEvaluation', 'reason_refs', [f'{i:096x}' for i in range(20)])),
     ('RSD-EVS-13c a decision refers to an earlier decision event by its sequence',
@@ -190,6 +193,11 @@ CASES = [
     ('RSD-VIS-02b the schema enumerates exactly the event catalog',
      lambda: len(SCHEMA['properties']['event_type']['enum']) == len(CATALOG)
      and set(SCHEMA['properties']['event_type']['enum']) == CATALOG),
+    ('RSD-IFC-07c the entries are those of the run event log', lambda: all(
+        entry == DICTIONARY['$defs'][name] for name, entry in SCHEMA['$defs'].items())),
+    *[(f'RSD-IFC-07c a {name} with an unknown payload field is rejected',
+       lambda name=name: with_value(name, 'payload/color', 1, 'field not permitted'))
+      for name in sorted(CATALOG)],
     ('RSD-VIS-02b the sample holds every event type of the catalog',
      lambda: {event['event_type'] for event in EVENTS} == CATALOG),
     ('RSD-VIS-02b a run event log type outside the catalog is rejected', lambda: with_value(
@@ -243,8 +251,8 @@ CASES = [
     ('RSD-VIS-02d invalid UTF-8 is reported with its byte', lambda: raw(
         replace_line(4, b'{"\xff": 1}'), 'f:4: /: invalid UTF-8 at byte 2')),
     ('RSD-VIS-02d a line separator inside a text does not shift the line numbers', lambda: raw(
-        replace_line(1, CONTENT.split(b'\n')[0].replace(
-            b'"headingMdeg"', '"note": "\u2028\u0085", "headingMdeg"'.encode('utf-8')))
+        replace_line(14, CONTENT.split(b'\n')[13].replace(
+            b'"REQ-1"', '"REQ\u2028\u0085"'.encode('utf-8')))
         + b'[]\n', f'f:{len(EVENTS) + 1}: /: object expected')),
     ('RSD-VIS-02d a truncated last line is rejected', lambda: raw(
         CONTENT + b'{"schema_version": 1',
@@ -282,7 +290,8 @@ CASES = [
     *[(f'RSD-VIS-02f {name} without policy_version is rejected',
        lambda name=name: without(name, 'policy_version')) for name in DECISIONS],
     ('RSD-VIS-02f an empty policy_version is rejected', lambda: with_value(
-        'LocalSecurityAssessment', 'policy_version', '', "text '' does not match .")),
+        'LocalSecurityAssessment', 'policy_version', '',
+        "text '' does not match ^[0-9a-f]{96}$")),
 
     *[(f'RSD-VIS-02g RSD-VIS-03a a PlatformSample without {field} is rejected',
        lambda field=field: without('PlatformSample', f'payload/{field}'))
@@ -299,7 +308,7 @@ CASES = [
         'PlatformSample', 'payload/xMm', 0.5, 'integer expected')),
     *[(f'RSD-VIS-02g RSD-EVS-10d a HistoryCorrection without {field} is rejected',
        lambda field=field: without('HistoryCorrection', f'payload/{field}'))
-      for field in ('correctedSequence', 'window', 'previousValue', 'correctedValue')],
+      for field in ('correctedSequence', 'window', 'field', 'previousValue', 'correctedValue')],
     *[(f'RSD-VIS-02g a HistoryCorrection of {name} is rejected',
        lambda sequence=sequence: with_value(
            'HistoryCorrection', 'payload/correctedSequence', sequence,

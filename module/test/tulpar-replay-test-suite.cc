@@ -159,24 +159,30 @@ class StateTestCase : public ReplayTestCase
     void DoRun() override
     {
         ReplayLog log(m_schema, RUN_ID, REFERENCE_MS);
-        NS_TEST_EXPECT_MSG_EQ(log.RecordState(Assessment(0, "UAV-6", "Normal")), 1, "initial");
-        NS_TEST_EXPECT_MSG_EQ(log.RecordState(Assessment(0, "UAV-6", "Normal")), 0, "duplicate");
-        NS_TEST_EXPECT_MSG_EQ(log.RecordState(Assessment(0, "USV-4", "Normal")), 2, "subject");
-        NS_TEST_EXPECT_MSG_EQ(log.RecordState(Assessment(5000, "UAV-6", "Normal")), 0, "same");
-        NS_TEST_EXPECT_MSG_EQ(log.RecordState(Assessment(10000, "UAV-6", "Limited")), 3, "change");
-        NS_TEST_EXPECT_MSG_EQ(log.RecordState(Assessment(15000, "UAV-6", "Normal")), 4, "return");
+        NS_TEST_EXPECT_MSG_EQ(log.RecordState(Assessment(0, "UAV-6", "Trusted")), 1, "initial");
+        NS_TEST_EXPECT_MSG_EQ(log.RecordState(Assessment(0, "UAV-6", "Trusted")), 0, "duplicate");
+        NS_TEST_EXPECT_MSG_EQ(log.RecordState(Assessment(0, "USV-4", "Trusted")), 2, "subject");
+        NS_TEST_EXPECT_MSG_EQ(log.RecordState(Assessment(5000, "UAV-6", "Trusted")), 0, "same");
+        NS_TEST_EXPECT_MSG_EQ(log.RecordState(Assessment(10000, "UAV-6", "Watch")), 3, "change");
+        NS_TEST_EXPECT_MSG_EQ(log.RecordState(Assessment(15000, "UAV-6", "Trusted")), 4, "return");
 
-        // Two claims have separate states although their identities are equal.
-        ReplayEvent claim{.timeMs = 15000,
-                          .type = "ObservationEvaluation",
-                          .observerId = "UAV-4",
-                          .policyVersion = POLICY};
-        NS_TEST_EXPECT_MSG_EQ(log.RecordState(claim, "K1"), 5, "first claim");
-        NS_TEST_EXPECT_MSG_EQ(log.RecordState(claim, "K2"), 6, "second claim");
-        NS_TEST_EXPECT_MSG_EQ(log.RecordState(claim, "K1"), 0, "unchanged claim");
+        // Two links have separate states although their identities are equal.
+        const auto link = [](const std::string& peer) {
+            return ReplayEvent{.timeMs = 15000,
+                               .type = "ConnectivityLog",
+                               .platformId = "UAV-4",
+                               .payload = R"({"view": "Physical", "peerId": )" +
+                                          ToJsonString(peer) + R"(, "state": "Open"})"};
+        };
+        NS_TEST_EXPECT_MSG_EQ(log.RecordState(link("UAV-1"), "UAV-1"), 5, "first link");
+        NS_TEST_EXPECT_MSG_EQ(log.RecordState(link("UAV-2"), "UAV-2"), 6, "second link");
+        NS_TEST_EXPECT_MSG_EQ(log.RecordState(link("UAV-1"), "UAV-1"), 0, "unchanged link");
 
         // An input is no state: two equal ones are two events.
-        const ReplayEvent input{.timeMs = 15000, .type = "OperatorInput"};
+        const ReplayEvent input{.timeMs = 15000,
+                                .type = "OperatorInput",
+                                .payload =
+                                    R"({"point": "DP1", "choice": "None", "scripted": true})"};
         NS_TEST_EXPECT_MSG_EQ(log.Record(input), 7, "first input");
         NS_TEST_EXPECT_MSG_EQ(log.Record(input), 8, "second input");
     }
@@ -203,7 +209,7 @@ class OrderTestCase : public ReplayTestCase
             log.Record(Sample(Simulator::Now().GetMilliSeconds(), "UAV-4"));
         });
         Simulator::Schedule(MilliSeconds(495000), [&] { change("Restricted"); }); // 08:15.000
-        Simulator::Schedule(MilliSeconds(495500), [&] { change("Normal"); });
+        Simulator::Schedule(MilliSeconds(495500), [&] { change("Trusted"); });
         Simulator::Run();
         Simulator::Destroy();
 
@@ -254,22 +260,24 @@ class RefusalTestCase : public ReplayTestCase
 
     /**
      * @param corrected sequence number of the corrected event
+     * @param previous previous value
      * @return a history correction
      */
-    static ReplayEvent Correction(uint64_t corrected)
+    static ReplayEvent Correction(uint64_t corrected, const std::string& previous = "8832")
     {
         return {.timeMs = 2000,
                 .type = "HistoryCorrection",
                 .observerId = "UAV-4",
                 .payload = "{\"correctedSequence\": " + std::to_string(corrected) +
-                           R"(, "window": 0, "previousValue": 8832, "correctedValue": 11776})"};
+                           R"(, "window": 0, "field": "sum", "previousValue": )" + previous +
+                           R"(, "correctedValue": 11776})"};
     }
 
     void DoRun() override
     {
         ReplayLog log(m_schema, RUN_ID, 3000);
         log.Record(Sample(2000, "UAV-4"));
-        log.Record(Assessment(2000, "USV-4", "Normal"));
+        log.Record(Assessment(2000, "USV-4", "Trusted"));
         const std::string text = log.GetText();
         NS_TEST_EXPECT_MSG_EQ(
             text,
@@ -282,16 +290,15 @@ class RefusalTestCase : public ReplayTestCase
                 "\", \"sequence\": 2, \"sim_time\": 2000, \"event_type\": "
                 "\"LocalSecurityAssessment\", \"observer_id\": \"UAV-4\", \"subject_id\": "
                 "\"USV-4\", \"policy_version\": \"" +
-                POLICY + "\", \"reason_refs\": [], \"payload\": {\"state\": \"Normal\"}}\n",
+                POLICY + "\", \"reason_refs\": [], \"payload\": {\"state\": \"Trusted\"}}\n",
             "form of the lines");
 
-        ReplayEvent noPolicy = Assessment(2000, "USV-4", "Normal");
+        ReplayEvent noPolicy = Assessment(2000, "USV-4", "Trusted");
         noPolicy.policyVersion = "";
-        const ReplayEvent real{.timeMs = 2000, .type = "Diagnostic", .payload = R"({"a": [0.5]})"};
         const ReplayEvent open{.timeMs = 2000, .type = "Diagnostic", .payload = "{"};
         const ReplayEvent lines{.timeMs = 2000, .type = "Diagnostic", .payload = "{\n}"};
         const auto referring = [](const std::string& references) {
-            ReplayEvent event = Assessment(2000, "USV-4", "Limited");
+            ReplayEvent event = Assessment(2000, "USV-4", "Watch");
             event.reasonRefs = references;
             return event;
         };
@@ -299,11 +306,11 @@ class RefusalTestCase : public ReplayTestCase
             {{.timeMs = 2000, .type = "RecordAdmission"}, "/event_type"},
             {Sample(3000, ""), "/platform_id"},
             {noPolicy, "/policy_version"},
-            {real, "no integer"},
+            {Correction(2, "[0.5]"), "no integer"},
             {open, "events.jsonl:3: "},
             {lines, "line break"},
-            {Assessment(1999, "USV-4", "Limited"), "time 1999 ms"},
-            {Assessment(3001, "USV-4", "Limited"), "time 3001 ms"},
+            {Assessment(1999, "USV-4", "Watch"), "time 1999 ms"},
+            {Assessment(3001, "USV-4", "Watch"), "time 3001 ms"},
             {Sample(2000, "UAV-5"), "after another event"},
             {Correction(3), "not earlier"},
             {referring("[1]"), "neither a record"}, // a position sample

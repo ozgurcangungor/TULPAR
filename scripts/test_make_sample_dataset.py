@@ -80,12 +80,80 @@ def test_links_are_those_of_rsd_tables_3_9_and_3_10():
     return counts == [54, 49, 52, 54]
 
 
-def test_sums_have_the_roots_of_rsd_table_3_12():
-    found = {e['payload']['claimId']: e['payload']['roots'] for e in EVENTS
-             if e['event_type'] == 'ObservationEvaluation'}
-    return ({claim: len(roots) for claim, roots in found.items()} ==
-            {'K1.exists': 3, 'K3.exists': 5, 'K4.exists': 1} and
-            all(len(set(roots)) == len(roots) for roots in found.values()))
+def test_RSD_FUS_05a_sums_and_counts_are_those_of_rsd_table_3_12():
+    names = ('status', 'sum', 'positiveRoots', 'negativeRoots', 'positiveModalities',
+             'negativeModalities')
+    found = [e['payload'] for e in EVENTS
+             if e['event_type'] == 'ObservationEvaluation' and e['sim_time']]
+    return ([(p['claimId'], *(p[name] for name in names)) for p in found] ==
+            [('K1.exists', 'Confirmed', 8832, 3, 0, 3, 0), ('K4.exists', 'Reported', 2944, 1, 0, 1, 0),
+             ('K3.exists', 'Refuted', -8832, 1, 4, 1, 3), ('K4.exists', 'Unknown', 2944, 1, 0, 1, 0)] and
+            all(p['sum'] == p['positiveSum'] + p['negativeSum'] ==
+                sum(root['contribution'] for root in p['roots']) and
+                len({root['root'] for root in p['roots']}) == len(p['roots']) for p in found))
+
+
+def test_RSD_VIS_04b_every_initial_state_is_written_once():
+    counts, keys = {}, []
+    for event in EVENTS:
+        if event['sim_time'] == 0 and event['event_type'] != 'PlatformSample':
+            kind, p = event['event_type'], event['payload']
+            counts[kind] = counts.get(kind, 0) + 1
+            keys.append((kind, event.get('platform_id'), event.get('observer_id'),
+                         event.get('subject_id'), p.get('view'), p.get('peerId'), p.get('claimId'),
+                         p.get('taskId')))
+            if 'window' in p:
+                return False
+    links = counts.pop('ConnectivityLog') - 19
+    return (len(set(keys)) == len(keys) and links > 0 and
+            counts == {'SatcomEvent': 19, 'MissionOutcome': 22, 'LocalSecurityAssessment': 19 * 18,
+                       'ChannelStateChange': 19 * 18, 'ObservationEvaluation': 19 * 10})
+
+
+def test_RSD_EVS_10d_corrections_are_those_of_rsd_table_3_12():
+    found = {}
+    for event in EVENTS:
+        if event['event_type'] == 'HistoryCorrection':
+            p, of = event['payload'], EVENTS[event['payload']['correctedSequence']]
+            if (of['event_type'], of['observer_id']) != ('ObservationEvaluation', 'UAV-4'):
+                return False
+            if of['payload'][p['field']] != p['previousValue']:
+                return False
+            found.setdefault((of['payload']['claimId'], of['sim_time'], p['window']), {})[
+                p['field']] = p['correctedValue']
+    k1, k7 = found.pop(('K1.exists', 70000, 170)), found.pop(('K7.exists', 0, 192))
+    return (not found and len(k1.pop('roots')) == 4 and len(k7.pop('roots')) == 2 and
+            k1 == {'sum': 11776, 'positiveSum': 11776, 'positiveRoots': 4} and
+            k7 == {'status': 'Corroborated', 'sum': 5888, 'positiveSum': 5888, 'positiveRoots': 2,
+                   'positiveModalities': 2})
+
+
+def test_commands_have_the_three_layers_of_rsd_table_3_11():
+    found = {}
+    for event in EVENTS:
+        if event['event_type'] == 'OperatorOutcome':
+            p = event['payload']
+            found.setdefault((p['commandId'], event['platform_id']), []).append(
+                (event['sim_time'], event['observer_id'], p['layer'], p['result']))
+    numbers = [sum(command == f'OP-1.{i}' for command, _ in found) for i in range(1, 6)]
+    return (numbers == [7, 2, 7, 1, 2] and  # a HOLD has seven result rows (RSD-HTL-02c)
+            all([row[2] for row in rows if row[3] != 'Queued'] ==
+                ['Delivery', 'Acceptance', 'Application'] and rows[-1][1] == platform
+                for (_, platform), rows in found.items()) and
+            found['OP-1.3', 'UAV-8'] == [
+                (1530000, 'SUP-EP', 'Delivery', 'Queued'), (1562500, 'SUP-EP', 'Delivery', 'Submitted'),
+                (1563500, 'UAV-8', 'Acceptance', 'Admitted'),
+                (1565000, 'UAV-8', 'Application', 'APPLIED')])
+
+
+def test_RSD_IFC_06a_fields_stand_in_the_order_of_the_schema():
+    schema = json.loads(cr.SCHEMA.read_text(encoding='utf-8'))
+
+    def ordered(value, fields):
+        return list(value) == [name for name in fields if name in value]
+    return all(ordered(e, schema['properties']) and ordered(
+        e['payload'], schema['$defs'][e['event_type']]['properties']['payload']['properties'])
+               for e in EVENTS)
 
 
 def test_guest_states_are_those_of_rsd_table_4_16():

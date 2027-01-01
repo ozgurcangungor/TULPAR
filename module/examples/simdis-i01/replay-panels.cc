@@ -208,15 +208,16 @@ ReplayPanels::DrawMission()
                  ToTimeText(zone.toMs));
         }
         const auto rows = m_view.GetEventRows(m_selection, {"MissionOutcome"});
-        Text("Recorded mission outcomes: " + std::to_string(rows.size()));
-        for (const EventRow& row : rows)
+        Text("Recorded mission outcomes, newest first: " + std::to_string(rows.size()));
+        for (auto row = rows.rbegin(); row != rows.rend(); ++row)
         {
-            const std::string text = ToTimeText(row.event->timeMs) + "  " + row.event->platformId +
-                                     "  " + ToFieldText(row.event->payload);
-            ImGui::PushID(static_cast<int>(row.event->sequence));
-            if (ImGui::Selectable(text.c_str()) && !row.event->platformId.empty())
+            const std::string text = ToTimeText(row->event->timeMs) + "  " +
+                                     row->event->platformId + "  " +
+                                     ToFieldText(row->event->payload);
+            ImGui::PushID(static_cast<int>(row->event->sequence));
+            if (ImGui::Selectable(text.c_str()) && !row->event->platformId.empty())
             {
-                m_subject = row.event->platformId;
+                m_subject = row->event->platformId;
             }
             ImGui::PopID();
         }
@@ -362,7 +363,7 @@ ReplayPanels::DrawClaims()
         const auto types = {std::string_view("ObservationEvaluation"),
                             std::string_view("BacklogUpdate")};
         Text("Last record of each claim at " + m_selection.observerId);
-        DrawCurrent(keepObserver(m_view.GetCurrentRows(m_selection, types, "claimId")));
+        DrawCurrent(keepObserver(m_view.GetCurrentRows(m_selection, types, {"claimId"})));
         ImGui::SeparatorText("History");
         DrawTable(keepObserver(m_view.GetEventRows(m_selection, types)), false);
     }
@@ -377,7 +378,7 @@ ReplayPanels::DrawGuests()
         for (const auto& [isGuest, title] :
              {std::pair{false, "Recorded by the host"}, std::pair{true, "Recorded by the guest"}})
         {
-            auto rows = m_view.GetCurrentRows(m_selection, {"GuestOutcome"}, "opportunityId");
+            auto rows = m_view.GetCurrentRows(m_selection, {"GuestOutcome"}, {"opportunityId"});
             std::erase_if(rows, [isGuest](const EventRow& row) {
                 return (row.event->observerId == row.event->platformId) != isGuest;
             });
@@ -412,6 +413,8 @@ ReplayPanels::DrawNetwork()
         DrawCurrent(network.logical);
         ImGui::SeparatorText(std::string(PHYSICAL_LABEL).c_str());
         DrawCurrent(network.physical);
+        ImGui::SeparatorText(std::string(PEER_LABEL).c_str());
+        DrawCurrent(network.peers);
     }
     ImGui::End();
 }
@@ -421,6 +424,21 @@ ReplayPanels::DrawOperators()
 {
     if (BeginCollapsed("Operator history", 3))
     {
+        const auto results =
+            m_view.GetCurrentRows(m_selection, {"OperatorOutcome"}, {"commandId", "layer"});
+        for (const char* layer : {"Delivery", "Acceptance", "Application"})
+        {
+            auto rows = results;
+            std::erase_if(rows, [layer](const EventRow& row) {
+                const Json* recorded = row.event->payload.Find("layer");
+                return !recorded || recorded->ToText() != layer;
+            });
+            if (ImGui::CollapsingHeader(layer))
+            {
+                DrawCurrent(rows);
+            }
+        }
+        ImGui::SeparatorText("History");
         DrawTable(m_view.GetEventRows(m_selection, {"OperatorInput", "OperatorOutcome"}), false);
     }
     ImGui::End();
