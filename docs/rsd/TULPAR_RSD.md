@@ -315,7 +315,7 @@ TULPAR is built from established tools, each with a defined role. Table 2.1 list
 | UPPAAL [17] | 5.0.0 | Model checking of the security state machine with timed automata [18], [19] |
 | SIMDIS SDK [4] | 1.25 | Three-dimensional scene of the replay viewer |
 | Dear ImGui [20] | Version supported by the SIMDIS SDK build | Panels and playback controls of the viewer |
-| Visual Studio | 2022 | Native Windows build of the viewer |
+| Visual Studio | 2026 | Native Windows build of the viewer |
 
 The simulation runs on Linux and the viewer on Windows. The two never run together: the simulation writes a completed dataset, and the viewer reads it offline. This file boundary removes any binary or clock coupling between the two environments and makes every replay a replay of recorded events [5, §2.4].
 
@@ -1688,7 +1688,7 @@ The viewer replays a completed run. It reads the replay dataset, reconstructs th
 | RSD-VIS-04b | Other events shall be written when their value changes, every initial state at t = 0 being written exactly once. | **T.** No duplicate event at t = 0. |
 | RSD-VIS-04c | A state change between two position samples shall appear in the event list at its own time. | **T.** A change at 08:15.000 appears between the samples of 08:15 and 08:16 in sequence order. |
 | RSD-VIS-05 | @G Viewer application (a–d). |  |
-| RSD-VIS-05a | The viewer shall be a native Windows application built with Visual Studio 2022, using SIMDIS SDK 1.25 for the scene and Dear ImGui for the panels. | **I.** Inspection of the build configuration. |
+| RSD-VIS-05a | The viewer shall be a native Windows application built with Visual Studio 2026, using SIMDIS SDK 1.25 for the scene and Dear ImGui for the panels. | **I.** Inspection of the build configuration. |
 | RSD-VIS-05b | The viewer shall run without an ns-3 process and with offline assets only. | **T.** The reference dataset opens on a machine without network access and without ns-3. |
 | RSD-VIS-05c | The viewer shall map each PlatformId to a SIMDIS entity through a mapping built from the manifest. | **T.** The mapping is unique; a sample with an undeclared identifier is a load error (R-05). |
 | RSD-VIS-05d | Missing required data shall be a load error, a missing optional asset being shown as a labeled placeholder. | **T.** One fixture for each case. |
