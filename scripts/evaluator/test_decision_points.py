@@ -4,8 +4,9 @@
 """The evaluator follows the recorded choice at DP1 to DP4 (RSD-EXP-09, RSD Table 3.11).
 
 The predicates of both branches of every decision point are written in the form of oracle.json and
-judged on small logs for the 16 combinations of choices. The logs are made up. The payload fields
-are examples until RSD-IFC-07c defines them, so these predicates are not the registered ones.
+judged on small logs for the 16 combinations of choices. The logs are made up and hold only the
+payload fields that the predicates read (docs/design/run-event-log.md); these predicates are not the
+registered ones.
 """
 import json
 import sys
@@ -30,8 +31,8 @@ def expect(name, conditions, observer, kind, select, times, mode, expected):
 
 
 def applied(name, conditions, observer, command, times, result='APPLIED'):
-    return expect(name, conditions, observer, 'OperatorOutcome', {'command': command}, times,
-                  'Occurs', {'result': result})
+    return expect(name, conditions, observer, 'OperatorOutcome',
+                  {'command': command, 'layer': 'Application'}, times, 'Occurs', {'result': result})
 
 
 def make_predicates():
@@ -107,6 +108,12 @@ def make_events(choices):
     def add(time, kind, observer, payload, subject=None):
         events.append((time, kind, observer, subject, payload))
 
+    def command(time, observer, name, result='APPLIED'):
+        add(time, 'OperatorOutcome', observer,
+            {'command': name, 'layer': 'Acceptance', 'result': 'Admitted'})
+        add(time, 'OperatorOutcome', observer,
+            {'command': name, 'layer': 'Application', 'result': result})
+
     def task(time, observer, name, state):
         add(time, 'MissionOutcome', observer, {'taskId': name, 'state': state})
 
@@ -116,10 +123,9 @@ def make_events(choices):
     task(1470000, 'UAV-8', 'T.UAV-8.2', 'Deferred' if dp1 else 'Active')
     for member in GROUP_B:
         if dp1:
-            add(1385000, 'OperatorOutcome', member, {'command': 'HOLD', 'result': 'APPLIED'})
+            command(1385000, member, 'HOLD')
         if dp3:
-            add(1565000, 'OperatorOutcome', member,
-                {'command': 'RESUME', 'result': 'APPLIED' if dp1 else 'VOID'})
+            command(1565000, member, 'RESUME', 'APPLIED' if dp1 else 'VOID')
     if dp1 and dp3:
         task(1565000, 'UAV-8', 'T.UAV-8.2', 'Active')
     if dp2:
@@ -127,13 +133,13 @@ def make_events(choices):
                                             (1580000, 'Ended'))),
                                  ('UAV-3', ((1445000, 'Proposed'), (1455000, 'Active'),
                                             (1575000, 'Ended')))):
-            add(1445000, 'OperatorOutcome', observer, {'command': 'SUPPORT', 'result': 'APPLIED'})
+            command(1445000, observer, 'SUPPORT')
             for time, state in states:
                 add(time, 'GuestOutcome', observer, {'opportunityId': 'OPP-G1', 'state': state})
         task(1455000, 'UAV-3', 'T.OPP-G1', 'Active')
     if dp4:
-        add(1625000, 'OperatorOutcome', 'USV-7', {'command': 'ABORT', 'result': 'APPLIED'})
-        add(1625000, 'OperatorOutcome', 'USV-1', {'command': 'SUPPORT', 'result': 'APPLIED'})
+        command(1625000, 'USV-7', 'ABORT')
+        command(1625000, 'USV-1', 'SUPPORT')
         task(1625000, 'USV-7', 'T.USV-7.1', 'Aborted')
         add(1625000, 'GuestOutcome', 'USV-1', {'opportunityId': 'OPP-G2', 'state': 'Declined',
                                                'reason': 'PermissionDeclined'})

@@ -112,7 +112,7 @@ CASES = [
     ('RSD-EXP-20b a missing evidence file is reported', lambda: missing(
         files={'events.jsonl'}) == {'Observer switch and replay checks': ['file test_results.json']}),
     ('RSD-EXP-20b evidence without a defined event keeps the demonstration incomplete',
-     lambda: RESUME in missing(checklist=CHECKLIST)),
+     lambda: list(missing(checklist=CHECKLIST)) == ['Observer switch and replay checks']),
 ]
 
 
