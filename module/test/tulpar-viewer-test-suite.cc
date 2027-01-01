@@ -651,6 +651,87 @@ class ViewerSampleTestCase : public TestCase
     }
 };
 
+/// Claims, guest requests and connectivity of the sample dataset.
+class ViewerPanelTestCase : public TestCase
+{
+  public:
+    ViewerPanelTestCase()
+        : TestCase("RSD-VIS-10d RSD-VIS-10e RSD-VIS-10f the panels show the last recorded values")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        const ReplayDataset dataset = LoadDataset(MakeSample(CreateTempDirFilename("sample")));
+        const ReplayView view(dataset);
+
+        // RSD-VIS-10d: UAV-4's view of Exists(K4) at 22:35.
+        std::string claim;
+        for (const auto& row : view.GetCurrentRows({1355000, "UAV-4"},
+                                                   {"ObservationEvaluation", "BacklogUpdate"},
+                                                   "claimId"))
+        {
+            const Json* id = row.event->payload.Find("claimId");
+            if (row.event->observerId == "UAV-4" && id && id->ToText() == "K4.exists")
+            {
+                claim += row.event->type + " " + ToFieldText(row.event->payload) + "\n";
+            }
+        }
+        NS_TEST_EXPECT_MSG_EQ(claim,
+                              "ObservationEvaluation claimId: K4.exists, window: 36, sum: 2944, "
+                              "status: Pending, roots: [\"Radar-Z/R\"]\n"
+                              "BacklogUpdate claimId: K4.exists, need: Pending, budget: 1, "
+                              "opportunityId: OPP-V2\n",
+                              "Exists(K4) at 22:35");
+
+        // RSD-VIS-10e: both opportunities with the states of host and guest.
+        const auto getGuests = [&view](uint64_t timeMs) {
+            std::string text;
+            for (const auto& row :
+                 view.GetCurrentRows({timeMs, "UAV-4"}, {"GuestOutcome"}, "opportunityId"))
+            {
+                text += row.event->observerId + " " + ToFieldText(row.event->payload) + "\n";
+            }
+            return text;
+        };
+        NS_TEST_EXPECT_MSG_EQ(getGuests(1444999), "", "before the first SUPPORT");
+        NS_TEST_EXPECT_MSG_EQ(getGuests(1445000),
+                              "UAV-9 opportunityId: OPP-G1, state: Accepted\n"
+                              "UAV-3 opportunityId: OPP-G1, state: Proposed\n",
+                              "host and guest differ at 24:05");
+        NS_TEST_EXPECT_MSG_EQ(
+            getGuests(1805000),
+            "UAV-9 opportunityId: OPP-G1, state: Ended, reason: ParticipationCompleted\n"
+            "UAV-3 opportunityId: OPP-G1, state: Ended, reason: ParticipationCompleted\n"
+            "USV-1 opportunityId: OPP-G2, state: Declined, reason: PermissionDeclined\n"
+            "USV-4 opportunityId: OPP-G2, state: Declined, reason: PermissionDeclined\n",
+            "end of the run");
+
+        // RSD-VIS-10f: SATCOM symbol and two views with different labels.
+        NS_TEST_EXPECT_MSG_EQ(view.GetNetworkView({1530000, "UAV-4"}, "UAV-4").satcom,
+                              "Unavailable",
+                              "SATCOM at 25:30");
+        NS_TEST_EXPECT_MSG_EQ(view.GetNetworkView({1562500, "UAV-4"}, "UAV-4").satcom,
+                              "Available",
+                              "SATCOM at 26:02.5");
+        NS_TEST_EXPECT_MSG_EQ((PHYSICAL_LABEL != LOGICAL_LABEL), true, "labels");
+        const NetworkView network = view.GetNetworkView({960000, "UAV-4"}, "UAV-9");
+        NS_TEST_ASSERT_MSG_EQ(network.logical.size(), 1, "connectivity class of UAV-9");
+        NS_TEST_EXPECT_MSG_EQ(ToFieldText(network.logical[0].event->payload),
+                              "view: Logical, state: Partial",
+                              "UAV-9 during the partition");
+        std::string closed;
+        for (const auto& row : network.physical)
+        {
+            const bool isClosed = row.event->payload.Find("state")->ToText() == "Closed";
+            closed += isClosed ? row.event->platformId : "";
+        }
+        NS_TEST_EXPECT_MSG_EQ(network.physical.size(), 6, "links of UAV-9");
+        NS_TEST_EXPECT_MSG_EQ(closed, "UAV-2", "the closed bridge of UAV-9");
+    }
+};
+
 /// The replay checks of RSD Section 6 on the sample dataset, as gate G2 requires.
 class ViewerReplayChecksTestCase : public TestCase
 {
@@ -855,6 +936,7 @@ class TulparViewerTestSuite : public TestSuite
         AddTestCase(new ViewerFileTestCase, Duration::QUICK);
         AddTestCase(new ViewerProjectionTestCase, Duration::QUICK);
         AddTestCase(new ViewerSampleTestCase, Duration::QUICK);
+        AddTestCase(new ViewerPanelTestCase, Duration::QUICK);
         AddTestCase(new ViewerReplayChecksTestCase, Duration::QUICK);
         AddTestCase(new ViewerCursorTestCase, Duration::QUICK);
         AddTestCase(new ViewerLayerTestCase, Duration::QUICK);

@@ -42,6 +42,64 @@ def test_RSD_VIS_04a_samples_at_1_hz():
     return len(times) == 19 and all(value == list(range(0, 1805001, 1000)) for value in times.values())
 
 
+def position(platform, time):
+    """Return the recorded position of a platform in meters."""
+    return next((e['payload']['xMm'] / 1000, e['payload']['yMm'] / 1000) for e in EVENTS
+                if e['event_type'] == 'PlatformSample' and e.get('platform_id') == platform and
+                e['sim_time'] == time)
+
+
+def records(kind, platform):
+    """Return (time, payload) of the events of one type about a platform."""
+    return [(e['sim_time'], e['payload']) for e in EVENTS
+            if e['event_type'] == kind and e.get('platform_id') == platform]
+
+
+def test_usv7_waits_for_the_end_of_z1_as_in_rsd_3_11_6():
+    decisions = [(time, p['result'], p.get('reason')) for time, p in records('SafetyDecision', 'USV-7')]
+    return (decisions == [(time, 'Refused', 'RestrictedZone')
+                          for time in range(1625000, 1675001, 5000)] + [(1680000, 'Accepted', None)] and
+            all(position('USV-7', time) == (850, 350) for time in range(1625000, 1680001, 5000)) and
+            records('MissionOutcome', 'USV-7')[-1][0] == 1737623 and
+            position('USV-7', 1738000) == (500, 50))
+
+
+def test_movements_follow_the_commands_of_rsd_table_3_11():
+    return (position('UAV-8', 1565000) == (860, 1000) and position('UAV-8', 1569000) == (960, 1000) and
+            position('UAV-3', 1575000) == (400, 200) and position('UAV-3', 1710000) == (40, 1000) and
+            position('USV-4', 1710000) == (900, 1000))
+
+
+def test_links_are_those_of_rsd_tables_3_9_and_3_10():
+    counts = []
+    for time in (0, 870000, 960000, 1805000):
+        links = {(e['platform_id'], e['payload']['peerId']): e['payload']['state'] for e in EVENTS
+                 if e['event_type'] == 'ConnectivityLog' and e['payload']['view'] == 'Physical' and
+                 e['sim_time'] <= time}
+        counts.append(list(links.values()).count('Open'))
+    return counts == [54, 49, 52, 54]
+
+
+def test_sums_have_the_roots_of_rsd_table_3_12():
+    found = {e['payload']['claimId']: e['payload']['roots'] for e in EVENTS
+             if e['event_type'] == 'ObservationEvaluation'}
+    return ({claim: len(roots) for claim, roots in found.items()} ==
+            {'K1.exists': 3, 'K3.exists': 5, 'K4.exists': 1} and
+            all(len(set(roots)) == len(roots) for roots in found.values()))
+
+
+def test_guest_states_are_those_of_rsd_table_4_16():
+    found = {(e['payload']['opportunityId'], e['observer_id']): e['payload'] for e in EVENTS
+             if e['event_type'] == 'GuestOutcome'}
+    names = {'Proposed', 'Accepted', 'Declined', 'Inapplicable', 'Active', 'Ended'}
+    return ({key: (p['state'], p['reason']) for key, p in found.items()} == {
+                ('OPP-G1', 'UAV-9'): ('Ended', 'ParticipationCompleted'),
+                ('OPP-G1', 'UAV-3'): ('Ended', 'ParticipationCompleted'),
+                ('OPP-G2', 'USV-1'): ('Declined', 'PermissionDeclined'),
+                ('OPP-G2', 'USV-4'): ('Declined', 'PermissionDeclined')} and
+            all(e['payload']['state'] in names for e in EVENTS if e['event_type'] == 'GuestOutcome'))
+
+
 def test_the_same_input_gives_the_same_bytes():
     return msd.make_dataset(SCENARIO) == FILES
 

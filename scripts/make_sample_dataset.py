@@ -25,6 +25,11 @@ END_MS = 1805000
 LABEL = 'SAMPLE'
 POLICY = 'sample-policy'
 ZERO = '0' * 96
+# Start of the tasks that wait for a command (RSD Table 3.11); the session set-up of OPP-G1 ends at
+# a time chosen here. OPP-G2 is declined, so its task never starts.
+COMMANDED_STARTS = {'T.UAV-8.2': '26:05', 'T.OPP-G1': '24:15', 'T.OPP-G2': None}
+GUEST_END = '26:15'  # 120 s after the start of OPP-G1
+REFUSALS = range(1625000, 1680000, 5000)  # steps at which Z1 blocks the Return of USV-7
 
 
 def ms(text):
@@ -39,17 +44,27 @@ def record(name):
 
 
 def get_track(scenario, platform):
-    """Return the movements of a platform as (start in ms, end in ms, from, to), in meters."""
+    """Return the movements of a platform as (start in ms, end in ms, from, to), in meters.
+
+    The movements follow the decision points of RSD Section 3.11.6. An arrival is rounded up to the
+    whole millisecond (RSD-EVS-01d).
+    """
     speed = {entry['kind']: entry['speedMps'] for entry in scenario['motion']}[platform['kind']]
     position = (platform['startM']['xM'], platform['startM']['yM'])
-    goals = [(task['earliestStartMs'], (point['xM'], point['yM']))
-             for task in scenario['tasks'] if task['platformId'] == platform['platformId']
-             for point in task['waypoints']]
+    goals = []
+    for task in scenario['tasks']:
+        start = COMMANDED_STARTS.get(task['taskId'], '')
+        if task['platformId'] == platform['platformId'] and start is not None:
+            start = ms(start) if start else task['earliestStartMs']
+            goals += [(start, (point['xM'], point['yM'])) for point in task['waypoints']]
+    if platform['platformId'] == 'UAV-3':
+        goals.append((ms(GUEST_END), goals[0][1]))  # back to its own task (RSD-MSN-11g)
     home = (platform['returnM']['xM'], platform['returnM']['yM'])
+    home_start = REFUSALS.stop if platform['platformId'] == 'USV-7' else scenario['planEndMs']
     track = []
-    for start, goal in [*sorted(goals), (scenario['planEndMs'], home)]:
+    for start, goal in [*sorted(goals), (home_start, home)]:
         start = max(start, track[-1][1] if track else 0)
-        end = start + round(math.dist(position, goal) / speed * 1000)
+        end = start + math.ceil(math.dist(position, goal) / speed * 1000)
         if end > start:
             track.append((start, end, position, goal))
         position = goal
@@ -105,20 +120,14 @@ def get_changes(scenario):
                         (ms('26:02.5'), 'Available')):
         for platform in everyone:
             yield time, 'SatcomEvent', {'platform_id': platform}, {'state': state}
-    for platform in everyone:
-        yield 0, 'ConnectivityLog', {'platform_id': platform}, {'state': 'Connected'}
-        if group[platform] == 'C':
-            for time, state in (('15:02.5', 'Partial'), ('17:32.5', 'Connected')):
-                yield ms(time), 'ConnectivityLog', {'platform_id': platform}, {'state': state}
-    for time, state in ((0, 'Pending'), (ms('24:05'), 'Active'), (ms('26:05'), 'Completed')):
-        yield (time, 'GuestOutcome', {'platform_id': 'UAV-3', 'observer_id': 'UAV-9'},
-               {'opportunityId': 'OPP-G1', 'state': state})
-    yield (ms('27:05'), 'GuestOutcome', {'platform_id': 'USV-4', 'observer_id': 'USV-1'},
-           {'opportunityId': 'OPP-G2', 'state': 'Declined', 'reason': 'PermissionDeclined'})
-    for time, need, budget in (('03:10', 'Pending', 3), ('21:05', 'Pending', 2),
-                               ('22:35', 'Pending', 1), ('25:05', 'Exhausted', 0)):
+    yield from get_connectivity(everyone, group)
+    yield from get_guest_records()
+    for time, need, budget, used in (('03:10', 'Pending', 3, None), ('21:05', 'Pending', 2, 'OPP-V1'),
+                                     ('22:35', 'Pending', 1, 'OPP-V2'),
+                                     ('25:05', 'Exhausted', 0, 'OPP-V3')):
         yield (ms(time), 'BacklogUpdate', {'observer_id': 'UAV-4'},
-               {'claimId': 'K4.exists', 'need': need, 'budget': budget})
+               {'claimId': 'K4.exists', 'need': need, 'budget': budget,
+                **({'opportunityId': used} if used else {})})
     commands = [('23:00', '23:05', 'HOLD', 'GROUP B', ['OP-1', 'OP-2'], 'APPLIED'),
                 ('24:00', '24:05', 'SUPPORT', 'OPP-G1', ['OP-1'], 'APPLIED'),
                 ('25:30', '26:05', 'RESUME', 'GROUP B', ['OP-1', 'OP-2'], 'APPLIED'),
@@ -132,14 +141,65 @@ def get_changes(scenario):
                               ('26:05', 'T.UAV-8.2', 'Active'), ('27:05', 'T.USV-7.1', 'Aborted')):
         yield (ms(time), 'MissionOutcome', {'platform_id': task.split('.')[1]},
                {'taskId': task, 'state': state})
+    for platform in scenario['platforms']:
+        yield (get_track(scenario, platform)[-1][1], 'MissionOutcome',
+               {'platform_id': platform['platformId']}, {'movement': 'Return', 'state': 'Returned'})
+
+
+def get_connectivity(everyone, group):
+    """Yield the physical links and the connectivity classes (RSD Tables 3.9 and 3.10)."""
+    bridges = [('UAV-1', 'UAV-5'), ('UAV-2', 'UAV-9'), ('UAV-7', 'UAV-10')]
+    pairs = [(a, b) for i, a in enumerate(everyone) for b in everyone[i + 1:]
+             if group[a] == group[b] or (a, b) in bridges]
+    isolated = (ms('14:02.5'), ms('14:57.5'), [pair for pair in pairs if 'USV-2' in pair])
+    separated = (ms('15:02.5'), ms('17:32.5'), bridges[1:])
+    changes = [(0, pairs, 'Open')]
+    for start, end, closed in (isolated, separated):
+        changes += [(start, closed, 'Closed'), (end, closed, 'Open')]
+    for time, links, state in changes:
+        for platform, peer in links:
+            yield (time, 'ConnectivityLog', {'platform_id': platform},
+                   {'view': 'Physical', 'peerId': peer, 'state': state})
+    for platform in everyone:
+        classes = [(0, 'Connected')]
+        if platform == 'USV-2':
+            classes += [(isolated[0], 'Alone'), (isolated[1], 'Connected')]
+        if group[platform] == 'C':
+            classes += [(separated[0], 'Partial'), (separated[1], 'Connected')]
+        for time, state in classes:
+            yield (time, 'ConnectivityLog', {'platform_id': platform},
+                   {'view': 'Logical', 'state': state})
+
+
+def get_guest_records():
+    """Yield the states of the guest requests, recorded by host and guest (RSD Table 4.16).
+
+    The host records its decision when it applies the SUPPORT. The guest learns of it from a later
+    bundle; that time is chosen here, like the one at which OPP-G1 becomes Active.
+    """
+    for time, opportunity, guest, observer, state, reason in (
+            ('24:05', 'OPP-G1', 'UAV-3', 'UAV-9', 'Accepted', None),
+            ('24:05', 'OPP-G1', 'UAV-3', 'UAV-3', 'Proposed', None),
+            ('24:10', 'OPP-G1', 'UAV-3', 'UAV-3', 'Accepted', None),
+            (COMMANDED_STARTS['T.OPP-G1'], 'OPP-G1', 'UAV-3', 'UAV-3', 'Active', None),
+            ('24:20', 'OPP-G1', 'UAV-3', 'UAV-9', 'Active', None),
+            (GUEST_END, 'OPP-G1', 'UAV-3', 'UAV-3', 'Ended', 'ParticipationCompleted'),
+            ('26:20', 'OPP-G1', 'UAV-3', 'UAV-9', 'Ended', 'ParticipationCompleted'),
+            ('27:05', 'OPP-G2', 'USV-4', 'USV-1', 'Declined', 'PermissionDeclined'),
+            ('27:05', 'OPP-G2', 'USV-4', 'USV-4', 'Proposed', None),
+            ('27:10', 'OPP-G2', 'USV-4', 'USV-4', 'Declined', 'PermissionDeclined')):
+        yield (ms(time), 'GuestOutcome', {'platform_id': guest, 'observer_id': observer},
+               {'opportunityId': opportunity, 'state': state,
+                **({'reason': reason} if reason else {})})
 
 
 def get_evaluations():
-    """Yield (time, claim, window, sum, status) of UAV-4 (RSD Table 3.12)."""
-    yield ms('01:10'), 'K1.exists', 12, 8832, 'Confirmed'
-    yield ms('03:10'), 'K4.exists', 36, 2944, 'Pending'
-    yield ms('05:10'), 'K3.exists', 60, -8832, 'Refuted'
-    yield ms('25:05'), 'K4.exists', 299, 2944, 'Unknown'
+    """Yield (time, claim, window, sum, status, sources) of UAV-4 (RSD Tables 3.4 and 3.12)."""
+    yield ms('01:10'), 'K1.exists', 12, 8832, 'Confirmed', ['UAV-2', 'UAV-3', 'USV-1']
+    yield ms('03:10'), 'K4.exists', 36, 2944, 'Pending', ['USV-1']
+    yield (ms('05:10'), 'K3.exists', 60, -8832, 'Refuted',
+           ['UAV-5', 'UAV-6', 'UAV-7', 'USV-3', 'USV-5'])
+    yield ms('25:05'), 'K4.exists', 299, 2944, 'Unknown', ['USV-1']
 
 
 def make_events(scenario, identity):
@@ -153,10 +213,18 @@ def make_events(scenario, identity):
         events.append((time, 'LocalSecurityAssessment',
                        {'observer_id': observer, 'subject_id': subject},
                        {'state': state}, POLICY, [record(name) for name in findings]))
-    for time, claim, window, value, status in get_evaluations():
+    roots = {platform['platformId']: f"{platform['profileId']}/{platform['buildClass']}"
+             for platform in scenario['platforms']}
+    for time, claim, window, value, status, sources in get_evaluations():
         events.append((time, 'ObservationEvaluation', {'observer_id': 'UAV-4'},
-                       {'claimId': claim, 'window': window, 'sum': value, 'status': status},
+                       {'claimId': claim, 'window': window, 'sum': value, 'status': status,
+                        'roots': sorted(roots[source] for source in sources)},
                        POLICY, []))
+    for time in (*REFUSALS, REFUSALS.stop):
+        result = ({'result': 'Refused', 'reason': 'RestrictedZone'} if time in REFUSALS else
+                  {'result': 'Accepted'})
+        events.append((time, 'SafetyDecision', {'platform_id': 'USV-7'},
+                       {'requestId': f'Return.USV-7.{time}', **result}, POLICY, []))
     events += [(*change, None, []) for change in get_changes(scenario)]
     events.append((ms('15:05'), 'HistoryCorrection', {'observer_id': 'UAV-4'},
                    {'correctedSequence': None, 'window': 170, 'previousValue': 8832,
