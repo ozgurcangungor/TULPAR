@@ -95,16 +95,16 @@ ReplayLog::ReplayLog(const JsonSchema& schema, const std::string& runId, uint64_
 {
 }
 
-uint64_t
+void
 ReplayLog::Record(const ReplayEvent& event)
 {
-    const uint64_t sequence = m_count + 1;
+    const uint64_t lineNumber = m_lines + 1;
     const bool isSample = event.type == "PlatformSample";
     const auto refuse = [&](const std::string& reason) {
-        throw std::invalid_argument(FILE_NAME + ":" + std::to_string(sequence) + ": " + reason);
+        throw std::invalid_argument(FILE_NAME + ":" + std::to_string(lineNumber) + ": " + reason);
     };
     const std::string line = "{\"schema_version\": 1, \"run_id\": " + ToJsonString(m_runId) +
-                             ", \"sequence\": " + std::to_string(sequence) +
+                             ", \"sequence\": " + std::to_string(event.sequence) +
                              ", \"sim_time\": " + std::to_string(event.timeMs) +
                              ", \"event_type\": " + ToJsonString(event.type) + ", " +
                              Fields(event) + "}";
@@ -118,10 +118,10 @@ ReplayLog::Record(const ReplayEvent& event)
     {
         refuse(error);
     }
-    std::vector<ConfigProblem> problems = m_schema.Check(value, FILE_NAME, sequence);
+    std::vector<ConfigProblem> problems = m_schema.Check(value, FILE_NAME, lineNumber);
     if (problems.empty())
     {
-        problems = m_schema.CheckDefinition(event.type, value, FILE_NAME, sequence);
+        problems = m_schema.CheckDefinition(event.type, value, FILE_NAME, lineNumber);
     }
     if (!problems.empty())
     {
@@ -130,6 +130,11 @@ ReplayLog::Record(const ReplayEvent& event)
     if (HasReal(value))
     {
         refuse("number that is no integer");
+    }
+    if (!m_sequences.empty() && event.sequence <= *m_sequences.rbegin())
+    {
+        refuse("sequence " + std::to_string(event.sequence) + " follows " +
+               std::to_string(*m_sequences.rbegin()));
     }
     if (event.timeMs < m_lastMs || event.timeMs > m_endMs)
     {
@@ -141,7 +146,7 @@ ReplayLog::Record(const ReplayEvent& event)
         refuse("PlatformSample after another event of its time");
     }
     if (event.type == "HistoryCorrection" &&
-        value.At("payload").At("correctedSequence").GetInteger() >= static_cast<int64_t>(sequence))
+        !m_sequences.contains(value.At("payload").At("correctedSequence").GetInteger()))
     {
         refuse("HistoryCorrection of an event that is not earlier");
     }
@@ -158,19 +163,19 @@ ReplayLog::Record(const ReplayEvent& event)
     m_text += line + "\n";
     if (IsDecision(m_schema, event.type))
     {
-        m_decisions.insert(sequence);
+        m_decisions.insert(event.sequence);
     }
-    m_count = sequence;
+    m_sequences.insert(event.sequence);
+    m_lines = lineNumber;
     m_lastMs = event.timeMs;
     if (!isSample)
     {
         m_hasOther = true;
         m_lastOtherMs = event.timeMs;
     }
-    return sequence;
 }
 
-uint64_t
+bool
 ReplayLog::RecordState(const ReplayEvent& event, const std::string& item)
 {
     std::string key;
@@ -183,11 +188,11 @@ ReplayLog::RecordState(const ReplayEvent& event, const std::string& item)
     const auto last = m_states.find(key);
     if (last != m_states.end() && last->second == state)
     {
-        return 0;
+        return false;
     }
-    const uint64_t sequence = Record(event);
+    Record(event);
     m_states[key] = state;
-    return sequence;
+    return true;
 }
 
 const std::string&
