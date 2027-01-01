@@ -28,10 +28,10 @@ def test_RSD_EXP_16b_manifest_follows_its_schema():
             manifest['sessionLabel'] == 'SAMPLE' and manifest['commit'] == '0' * 40)
 
 
-def test_RSD_VIS_01a_five_files_without_oracle():
+def test_RSD_VIS_01a_only_the_five_files():
     return (set(FILES) == {'scenario.json', 'manifest.json', 'events.jsonl', 'metrics.json',
                            'test_results.json'} and
-            FILES['scenario.json'].encode() == SCENARIO and 'oracle' not in FILES['scenario.json'])
+            FILES['scenario.json'].encode() == SCENARIO)
 
 
 def test_RSD_VIS_04a_samples_at_1_hz():

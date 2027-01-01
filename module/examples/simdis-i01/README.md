@@ -11,7 +11,14 @@ A sample dataset is made with the following command. It is made up from the time
 python3 scripts/make_sample_dataset.py --scenario module/sim/inputs/reference/scenario.json --out <dataset-dir>
 ```
 
-The program takes the dataset and, if wanted, the logical time in ms and the observer at the start:
+`scripts/i00_windows.ps1` builds and runs the viewer from the repository root in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\i00_windows.ps1 -Program simdis-i01 -OutputDir <run-dir> -Build
+powershell -ExecutionPolicy Bypass -File scripts\i00_windows.ps1 -Program simdis-i01 -OutputDir <run-dir> -Dataset <dataset-dir>
+```
+
+The program itself takes the dataset and, if wanted, the logical time in ms and the observer at the start:
 
 ```powershell
 tulpar_viewer.exe <dataset-dir> 960000 UAV-12

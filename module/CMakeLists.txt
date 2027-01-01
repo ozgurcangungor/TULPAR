@@ -118,7 +118,6 @@ build_lib(
                sim/tulpar-scenario.cc
                sim/tulpar-ground-truth.cc
                sim/tulpar-event-log.cc
-               sim/tulpar-display-bridge.cc
   HEADER_FILES sim/tulpar-exporter.h
                sim/tulpar-json.h
                sim/tulpar-json-schema.h
@@ -130,7 +129,6 @@ build_lib(
                sim/tulpar-run-life-cycle.h
                sim/tulpar-replay-log.h
                sim/tulpar-scenario.h
-               sim/tulpar-display-bridge.h
   LIBRARIES_TO_LINK ${libcore}
                     ${libnetwork}
                     ${libinternet}
