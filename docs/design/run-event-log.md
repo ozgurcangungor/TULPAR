@@ -1,6 +1,6 @@
 # Run event log: events and fields (TULPAR-513)
 
-**Status:** Draft. The points of Section 6 wait for the decision of Özgür Can Güngör.
+**Status:** Approved by Özgür Can Güngör. Section 6 lists the decisions.
 
 This document defines every line of `eventlog.jsonl` (RSD-IFC-07c). The producing modules, the exporter, the evaluator with its oracle and the viewer use the names given here. Three files belong together:
 
@@ -114,7 +114,7 @@ One event type carries three views, which the viewer labels separately (RSD-VIS-
 | `Logical` | Connectivity class of the platform | `state` = Connected, Partial, Alone or Unknown |
 | `Peer` **(n)** | Observation of RSD-COM-09a | `peerId`, `window`, `routePresent`, `freshness`, `successCount`, `failureCount` |
 
-In the `Peer` view, `platform_id` is the observerId and `sim_time` the timeMs of RSD-COM-09a. `freshness` is Fresh, Stale or Missing **(n)**.
+The `Peer` view is written when one of its values other than `window` changes. In it, `platform_id` is the observerId and `sim_time` the timeMs of RSD-COM-09a. `freshness` is Fresh, Stale or Missing **(n)**.
 
 ### 3.6 Records
 
@@ -159,7 +159,7 @@ A reader checks these after the schema:
 
 ## 5. Changes in existing files
 
-The names follow the code on `main` wherever the RSD permits it. These places differ and change after this document is approved:
+The names follow the code on `main` wherever the RSD permits it. These places differ and change after this document is on `main`:
 
 | File | Change |
 |---|---|
@@ -177,10 +177,10 @@ The names follow the code on `main` wherever the RSD permits it. These places di
 
 The results of the replay checks R-01 to R-08 are not events of a run; they stand in `test_results.json` (RSD Table 5.11).
 
-## 6. Open points
+## 6. Decisions
 
-| No. | Question | Draft |
+| No. | Decision | Reason |
 |---|---|---|
-| 1 | How often is the `Peer` view written? RSD-COM-09a asks for a record of each observation, RSD-VIS-04b writes events only on a change. Each window has 19 × 18 = 342 observations, about 123 000 lines in a run. | Written when a value changes |
-| 2 | Are the names marked **(n)** accepted? The RSD describes these values but does not name them. | As given |
-| 3 | One `HistoryCorrection` for each changed field, or one for each changed result with all its fields? | One for each field; the viewer keeps its present form |
+| 1 | The `Peer` view is written only when a value changes. | RSD-VIS-04b writes events on a change. Each window has 19 × 18 = 342 observations, about 123 000 lines in a run if all were written. |
+| 2 | The names marked **(n)** are valid names of the log. | The RSD describes these values in words and fixes no name. |
+| 3 | A late record gives one `HistoryCorrection` for each changed field. | The values stay simple, and the viewer keeps its present form for them. |
