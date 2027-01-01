@@ -725,17 +725,16 @@ class ViewerPanelTestCase : public TestCase
                               "UAV-9 requestId: OP-1.2, opportunityId: OPP-G1, state: Accepted\n"
                               "UAV-3 requestId: OP-1.2, opportunityId: OPP-G1, state: Proposed\n",
                               "host and guest differ at 24:05");
-        NS_TEST_EXPECT_MSG_EQ(
-            getGuests(1805000),
-            "UAV-9 requestId: OP-1.2, opportunityId: OPP-G1, state: Ended, "
-            "reason: ParticipationCompleted\n"
-            "UAV-3 requestId: OP-1.2, opportunityId: OPP-G1, state: Ended, "
-            "reason: ParticipationCompleted\n"
-            "USV-1 requestId: OP-1.5, opportunityId: OPP-G2, state: Declined, "
-            "reason: PermissionDeclined\n"
-            "USV-4 requestId: OP-1.5, opportunityId: OPP-G2, state: Declined, "
-            "reason: PermissionDeclined\n",
-            "end of the run");
+        NS_TEST_EXPECT_MSG_EQ(getGuests(1805000),
+                              "UAV-9 requestId: OP-1.2, opportunityId: OPP-G1, state: Ended, "
+                              "reason: ParticipationCompleted\n"
+                              "UAV-3 requestId: OP-1.2, opportunityId: OPP-G1, state: Ended, "
+                              "reason: ParticipationCompleted\n"
+                              "USV-1 requestId: OP-1.5, opportunityId: OPP-G2, state: Declined, "
+                              "reason: PermissionDeclined\n"
+                              "USV-4 requestId: OP-1.5, opportunityId: OPP-G2, state: Declined, "
+                              "reason: PermissionDeclined\n",
+                              "end of the run");
 
         // RSD-VIS-10f: SATCOM symbol and two views with different labels.
         NS_TEST_EXPECT_MSG_EQ(view.GetNetworkView({1530000, "UAV-4"}, "UAV-4").satcom,
@@ -828,8 +827,8 @@ class ViewerGroupTestCase : public TestCase
                               true,
                               "labels");
 
-        // Every corrected field is shown with its last value in each window. The corrected event may
-        // be older than the window, so the window stands beside the value.
+        // Every corrected field is shown with its last value in each window. The corrected event
+        // may be older than the window, so the window stands beside the value.
         const auto rows = view.GetEventRows({2000, "UAV-4", HistoryMode::Retrospective},
                                             {"ObservationEvaluation"});
         NS_TEST_ASSERT_MSG_EQ(rows.size(), 1, "evaluation");
@@ -931,8 +930,8 @@ class ViewerReplayChecksTestCase : public TestCase
                               "manifest.json: invalid JSON at byte 0: expected a value",
                               "R-08");
 
-        // R-04: the two outcomes of 24:30 stand in sequence order at each seek, after the 22 initial
-        // states.
+        // R-04: the two outcomes of 24:30 stand in sequence order at each seek, after the 22
+        // initial states.
         for (int i = 0; i < 2; ++i)
         {
             const auto rows = view.GetEventRows({1470000, "UAV-4"}, {"MissionOutcome"});

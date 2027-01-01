@@ -211,8 +211,9 @@ ReplayPanels::DrawMission()
         Text("Recorded mission outcomes, newest first: " + std::to_string(rows.size()));
         for (auto row = rows.rbegin(); row != rows.rend(); ++row)
         {
-            const std::string text = ToTimeText(row->event->timeMs) + "  " + row->event->platformId +
-                                     "  " + ToFieldText(row->event->payload);
+            const std::string text = ToTimeText(row->event->timeMs) + "  " +
+                                     row->event->platformId + "  " +
+                                     ToFieldText(row->event->payload);
             ImGui::PushID(static_cast<int>(row->event->sequence));
             if (ImGui::Selectable(text.c_str()) && !row->event->platformId.empty())
             {
