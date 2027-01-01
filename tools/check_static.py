@@ -733,9 +733,13 @@ def blank_preprocessor(code):
 
 
 def is_constant(declaration):
-    """True if a declared variable can never change: constexpr, or const on the variable itself."""
+    """True if a declared variable can never change: constexpr, or const on the variable itself.
+
+    A constant smart pointer counts only if the object behind it is constant too."""
     if re.search(r'\bconstexpr\b', declaration):
         return True
+    if re.search(r'\b(?:unique_ptr|shared_ptr|Ptr)\s*<(?!\s*const\b)', declaration):
+        return False
     return bool(re.search(r'\bconst\b', declaration[declaration.rfind('*') + 1:]))
 
 
@@ -775,14 +779,27 @@ def shared_variables(code):
         pos += 1
     skipped = (r'(?:using|typedef|template|class|struct|enum|union|friend|static_assert|static|thread_local|'
                r'concept|operator)\b')
+    after_type = False  # the statement before ended with the braces of a type
+    # An argument that is a literal or a variable name; names of types are in CamelCase here.
+    value = (r'["\d]|(?!(?:const|unsigned|signed|int|bool|char|short|long|float|double|auto|void|size_t|\w+_t)\b)'
+             r'[a-z]\w*$')
     for begin, text in statements:
+        named = after_type and re.match(r'\s*([*&]*\s*\w+)\s*(?:\[[^\]]*\]\s*)?(?:=.*)?$', text, re.S)
+        if named:  # struct A { ... } name;
+            yield begin + named.start(1), named.group(1)
+        after_type = bool(re.match(r'\s*(?:struct|class|union|enum)\b', text))
+        if named:
+            continue
         head = re.sub(r'^(?:\s|\[\[.*?\]\]|[A-Z][A-Z0-9_]+\s*\([^()]*\))*', '', text, flags=re.S)
         declared = head.split('=')[0]
         if not declared.strip() or re.match(skipped, declared) or is_constant(declared) \
                 or re.search(r'\boperator\b', text):
             continue
-        call = re.search(r'\(\s*(.?)', declared, re.S)
-        if call and not re.match(r'["\d]', call.group(1)):
+        plain = declared
+        while '<' in plain and plain != (plain := re.sub(r'<[^<>]*>', '', plain)):
+            pass  # a parenthesis inside template arguments starts no parameter list
+        call = re.search(r'\(([^()]*)', plain)
+        if call and not all(re.match(value, a.strip()) for a in call.group(1).split(',')):
             continue  # a function
         if re.match(r'(?:extern\s+|inline\s+)*[\w:]+(?:\s*<.*>)?(?:\s*[*&]+\s*|\s+)\w+', declared, re.S):
             yield begin + len(text) - len(head), ' '.join(declared.split())
