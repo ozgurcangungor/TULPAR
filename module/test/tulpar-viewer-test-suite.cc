@@ -11,6 +11,7 @@
 #include "ns3/test.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -806,6 +807,38 @@ class ViewerCursorTestCase : public TestCase
     }
 };
 
+/// Visibility of the display layers.
+class ViewerLayerTestCase : public TestCase
+{
+  public:
+    ViewerLayerTestCase()
+        : TestCase("RSD-VIS-10g hiding a display layer changes no other layer")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        constexpr std::array LAYERS{SceneLayer::Regions, SceneLayer::Markers, SceneLayer::Sensors};
+        LayerSelection layers;
+        for (const SceneLayer hidden : LAYERS)
+        {
+            layers.SetShown(hidden, false);
+            for (const SceneLayer layer : LAYERS)
+            {
+                NS_TEST_EXPECT_MSG_EQ(layers.IsShown(layer),
+                                      layer != hidden,
+                                      "one layer is hidden");
+            }
+            layers.SetShown(hidden, true);
+            for (const SceneLayer layer : LAYERS)
+            {
+                NS_TEST_EXPECT_MSG_EQ(layers.IsShown(layer), true, "every layer is shown again");
+            }
+        }
+    }
+};
+
 /**
  * @ingroup tulpar-tests
  * Tests of the viewer code that needs no SIMDIS SDK (RSD unit test U-18 and replay checks R-01 to
@@ -824,6 +857,7 @@ class TulparViewerTestSuite : public TestSuite
         AddTestCase(new ViewerSampleTestCase, Duration::QUICK);
         AddTestCase(new ViewerReplayChecksTestCase, Duration::QUICK);
         AddTestCase(new ViewerCursorTestCase, Duration::QUICK);
+        AddTestCase(new ViewerLayerTestCase, Duration::QUICK);
     }
 };
 

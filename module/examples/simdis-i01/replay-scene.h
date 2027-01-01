@@ -7,6 +7,7 @@
 #define TULPAR_REPLAY_SCENE_H
 
 #include "replay-dataset.h"
+#include "replay-view.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -21,14 +22,6 @@
 
 namespace tulpar_viewer
 {
-
-/// Display layers that the user can hide (RSD-VIS-10g).
-enum class SceneLayer
-{
-    Regions, ///< area, land and restricted zones
-    Markers, ///< platform markers
-    Sensors  ///< illustrative sensor circles
-};
 
 /**
  * The SIMDIS scene of a dataset. It has one SIMDIS platform for each platform of the dataset and
@@ -56,11 +49,8 @@ class ReplayScene
      */
     void SetLabel(const std::string& platformId, const std::string& text);
 
-    /**
-     * @param layer a layer
-     * @param visible true to show it
-     */
-    void SetVisible(SceneLayer layer, bool visible);
+    /// @param layers the layers that are shown
+    void ShowLayers(const LayerSelection& layers);
 
     /// Look at the operating area from above.
     void ResetCamera();
@@ -85,12 +75,11 @@ class ReplayScene
     /// Keep the labels of platforms that stand close together apart.
     void PlaceLabels();
 
-    simVis::Viewer& m_viewer;                               ///< the SIMDIS viewer
-    const ReplayDataset& m_dataset;                         ///< the dataset
-    simData::MemoryDataStore m_store;                       ///< the samples for SIMDIS
-    std::map<std::string, Entity> m_entities;               ///< the platforms by PlatformId
-    std::map<SceneLayer, osg::ref_ptr<osg::Group>> m_roots; ///< layers that move with no platform
-    std::map<SceneLayer, bool> m_visible;                   ///< visibility of the layers
+    simVis::Viewer& m_viewer;                 ///< the SIMDIS viewer
+    const ReplayDataset& m_dataset;           ///< the dataset
+    simData::MemoryDataStore m_store;         ///< the samples for SIMDIS
+    std::map<std::string, Entity> m_entities; ///< the platforms by PlatformId
+    osg::ref_ptr<osg::Group> m_regions;       ///< area, land and zones
 };
 
 /// Color of a sensor profile or a platform kind in the scene and in the legend.
