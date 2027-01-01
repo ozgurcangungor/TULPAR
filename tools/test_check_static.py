@@ -409,6 +409,19 @@ def dependency_direction(tmp):
     yield 'RSD-ARC-02e a shared value type causes no report', not violations(case)
 
 
+def boundary_checks():
+    """Checks of RSD-ARC-01e and RSD-ARC-02e that look at more than the violated rule."""
+    wrong = [code for code, count in SHARED_STATE if len(list(shared_variables(code))) != count]
+    with tempfile.TemporaryDirectory() as tmp:
+        results = list(dependency_direction(tmp))
+    results.append((f'RSD-ARC-01e shared variables are told from other code {wrong}', not wrong))
+    for title, ok in results:
+        print(('PASS' if ok else 'FAIL') + f' {title}')
+    failures = sum(not ok for _, ok in results)
+    print(f'boundary checks: {len(results) - failures}/{len(results)} passed')
+    return 1 if failures else 0
+
+
 def main():
     failures = 0
     with tempfile.TemporaryDirectory() as tmp:
@@ -443,17 +456,10 @@ def main():
         failures += bool(found)
         print(('PASS' if not found else 'FAIL') + f' the scenario installs OLSR and enables forwarding (RSD-COM-01a): '
               f'expected no violation, got {sorted(found)}')
-        directions = list(dependency_direction(tmp))
-        for title, ok in directions:
-            failures += not ok
-            print(('PASS' if ok else 'FAIL') + f' {title}')
-    wrong = [code for code, count in SHARED_STATE if len(list(shared_variables(code))) != count]
-    failures += bool(wrong)
-    print(('PASS' if not wrong else 'FAIL') + f' RSD-ARC-01e shared variables are told from other code {wrong}')
-    total = len(CASES) + 4 + len(directions)
+    total = len(CASES) + 3
     print(f'test_check_static: {total - failures}/{total} passed')
     return 1 if failures else 0
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(main() | boundary_checks())
