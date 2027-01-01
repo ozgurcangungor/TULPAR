@@ -120,16 +120,14 @@ def get_changes(scenario):
                         (ms('26:02.5'), 'Available')):
         for platform in everyone:
             yield time, 'SatcomEvent', {'platform_id': platform}, {'state': state}
-    for platform in everyone:
-        yield 0, 'ConnectivityLog', {'platform_id': platform}, {'state': 'Connected'}
-        if group[platform] == 'C':
-            for time, state in (('15:02.5', 'Partial'), ('17:32.5', 'Connected')):
-                yield ms(time), 'ConnectivityLog', {'platform_id': platform}, {'state': state}
+    yield from get_connectivity(everyone, group)
     yield from get_guest_records()
-    for time, need, budget in (('03:10', 'Pending', 3), ('21:05', 'Pending', 2),
-                               ('22:35', 'Pending', 1), ('25:05', 'Exhausted', 0)):
+    for time, need, budget, used in (('03:10', 'Pending', 3, None), ('21:05', 'Pending', 2, 'OPP-V1'),
+                                     ('22:35', 'Pending', 1, 'OPP-V2'),
+                                     ('25:05', 'Exhausted', 0, 'OPP-V3')):
         yield (ms(time), 'BacklogUpdate', {'observer_id': 'UAV-4'},
-               {'claimId': 'K4.exists', 'need': need, 'budget': budget})
+               {'claimId': 'K4.exists', 'need': need, 'budget': budget,
+                **({'opportunityId': used} if used else {})})
     commands = [('23:00', '23:05', 'HOLD', 'GROUP B', ['OP-1', 'OP-2'], 'APPLIED'),
                 ('24:00', '24:05', 'SUPPORT', 'OPP-G1', ['OP-1'], 'APPLIED'),
                 ('25:30', '26:05', 'RESUME', 'GROUP B', ['OP-1', 'OP-2'], 'APPLIED'),
@@ -146,6 +144,31 @@ def get_changes(scenario):
     for platform in scenario['platforms']:
         yield (get_track(scenario, platform)[-1][1], 'MissionOutcome',
                {'platform_id': platform['platformId']}, {'movement': 'Return', 'state': 'Returned'})
+
+
+def get_connectivity(everyone, group):
+    """Yield the physical links and the connectivity classes (RSD Tables 3.9 and 3.10)."""
+    bridges = [('UAV-1', 'UAV-5'), ('UAV-2', 'UAV-9'), ('UAV-7', 'UAV-10')]
+    pairs = [(a, b) for i, a in enumerate(everyone) for b in everyone[i + 1:]
+             if group[a] == group[b] or (a, b) in bridges]
+    isolated = (ms('14:02.5'), ms('14:57.5'), [pair for pair in pairs if 'USV-2' in pair])
+    separated = (ms('15:02.5'), ms('17:32.5'), bridges[1:])
+    changes = [(0, pairs, 'Open')]
+    for start, end, closed in (isolated, separated):
+        changes += [(start, closed, 'Closed'), (end, closed, 'Open')]
+    for time, links, state in changes:
+        for platform, peer in links:
+            yield (time, 'ConnectivityLog', {'platform_id': platform},
+                   {'view': 'Physical', 'peerId': peer, 'state': state})
+    for platform in everyone:
+        classes = [(0, 'Connected')]
+        if platform == 'USV-2':
+            classes += [(isolated[0], 'Alone'), (isolated[1], 'Connected')]
+        if group[platform] == 'C':
+            classes += [(separated[0], 'Partial'), (separated[1], 'Connected')]
+        for time, state in classes:
+            yield (time, 'ConnectivityLog', {'platform_id': platform},
+                   {'view': 'Logical', 'state': state})
 
 
 def get_guest_records():
@@ -171,11 +194,12 @@ def get_guest_records():
 
 
 def get_evaluations():
-    """Yield (time, claim, window, sum, status) of UAV-4 (RSD Table 3.12)."""
-    yield ms('01:10'), 'K1.exists', 12, 8832, 'Confirmed'
-    yield ms('03:10'), 'K4.exists', 36, 2944, 'Pending'
-    yield ms('05:10'), 'K3.exists', 60, -8832, 'Refuted'
-    yield ms('25:05'), 'K4.exists', 299, 2944, 'Unknown'
+    """Yield (time, claim, window, sum, status, sources) of UAV-4 (RSD Tables 3.4 and 3.12)."""
+    yield ms('01:10'), 'K1.exists', 12, 8832, 'Confirmed', ['UAV-2', 'UAV-3', 'USV-1']
+    yield ms('03:10'), 'K4.exists', 36, 2944, 'Pending', ['USV-1']
+    yield (ms('05:10'), 'K3.exists', 60, -8832, 'Refuted',
+           ['UAV-5', 'UAV-6', 'UAV-7', 'USV-3', 'USV-5'])
+    yield ms('25:05'), 'K4.exists', 299, 2944, 'Unknown', ['USV-1']
 
 
 def make_events(scenario, identity):
@@ -189,9 +213,12 @@ def make_events(scenario, identity):
         events.append((time, 'LocalSecurityAssessment',
                        {'observer_id': observer, 'subject_id': subject},
                        {'state': state}, POLICY, [record(name) for name in findings]))
-    for time, claim, window, value, status in get_evaluations():
+    roots = {platform['platformId']: f"{platform['profileId']}/{platform['buildClass']}"
+             for platform in scenario['platforms']}
+    for time, claim, window, value, status, sources in get_evaluations():
         events.append((time, 'ObservationEvaluation', {'observer_id': 'UAV-4'},
-                       {'claimId': claim, 'window': window, 'sum': value, 'status': status},
+                       {'claimId': claim, 'window': window, 'sum': value, 'status': status,
+                        'roots': sorted(roots[source] for source in sources)},
                        POLICY, []))
     for time in (*REFUSALS, REFUSALS.stop):
         result = ({'result': 'Refused', 'reason': 'RestrictedZone'} if time in REFUSALS else

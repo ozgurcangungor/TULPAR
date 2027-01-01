@@ -58,6 +58,19 @@ struct SecurityRow
     EventRow assessment;   ///< the assessment; its event is null if there is none
 };
 
+/// Network and SATCOM panel of one platform (RSD-VIS-10f).
+struct NetworkView
+{
+    std::string satcom;             ///< recorded SATCOM state, or "Not available"
+    std::vector<EventRow> physical; ///< last record of each physical link of the platform
+    std::vector<EventRow> logical;  ///< last connectivity class that the platform recorded
+};
+
+/// Label of the physical link view.
+inline constexpr std::string_view PHYSICAL_LABEL = "Physical links (simulated channel)";
+/// Label of the logical connectivity view.
+inline constexpr std::string_view LOGICAL_LABEL = "Logical connectivity (own routing table)";
+
 /**
  * @param payload a recorded payload
  * @return its fields as "name: value", in their recorded order
@@ -103,6 +116,25 @@ class ReplayView
      */
     std::vector<EventRow> GetEventRows(const Selection& selection,
                                        std::initializer_list<std::string_view> types = {}) const;
+
+    /**
+     * Last event at or before the selected time for each type, platform, observer and value of one
+     * payload field.
+     * @param selection the selection; its observer does not matter
+     * @param types the event types
+     * @param field name of the payload field, for example the claim
+     * @return the events in the order in which their group first occurs
+     */
+    std::vector<EventRow> GetCurrentRows(const Selection& selection,
+                                         std::initializer_list<std::string_view> types,
+                                         const std::string& field) const;
+
+    /**
+     * @param selection the selection; its observer does not matter
+     * @param platformId a platform
+     * @return its network and SATCOM panel
+     */
+    NetworkView GetNetworkView(const Selection& selection, const std::string& platformId) const;
 
   private:
     /**

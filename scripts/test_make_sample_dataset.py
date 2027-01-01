@@ -70,6 +70,24 @@ def test_movements_follow_the_commands_of_rsd_table_3_11():
             position('USV-4', 1710000) == (900, 1000))
 
 
+def test_links_are_those_of_rsd_tables_3_9_and_3_10():
+    counts = []
+    for time in (0, 870000, 960000, 1805000):
+        links = {(e['platform_id'], e['payload']['peerId']): e['payload']['state'] for e in EVENTS
+                 if e['event_type'] == 'ConnectivityLog' and e['payload']['view'] == 'Physical' and
+                 e['sim_time'] <= time}
+        counts.append(list(links.values()).count('Open'))
+    return counts == [54, 49, 52, 54]
+
+
+def test_sums_have_the_roots_of_rsd_table_3_12():
+    found = {e['payload']['claimId']: e['payload']['roots'] for e in EVENTS
+             if e['event_type'] == 'ObservationEvaluation'}
+    return ({claim: len(roots) for claim, roots in found.items()} ==
+            {'K1.exists': 3, 'K3.exists': 5, 'K4.exists': 1} and
+            all(len(set(roots)) == len(roots) for roots in found.values()))
+
+
 def test_guest_states_are_those_of_rsd_table_4_16():
     found = {(e['payload']['opportunityId'], e['observer_id']): e['payload'] for e in EVENTS
              if e['event_type'] == 'GuestOutcome'}
