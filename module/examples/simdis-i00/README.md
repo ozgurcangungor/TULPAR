@@ -19,7 +19,7 @@ powershell -ExecutionPolicy Bypass -File scripts\i00_windows.ps1 -OutputDir <run
 powershell -ExecutionPolicy Bypass -File scripts\i00_windows.ps1 -OutputDir <run-dir> -RunId <run-id>
 ```
 
-`-SdkRoot` defaults to `%USERPROFILE%\Desktop\SimdisSDK` and holds `sdk`, `build`, `install`, `data` and `downloads`. The offline viewer prototype (`module/examples/simdis-i01`) is built and run against the same installed SDK with `-Program simdis-i01`; it plays its synthetic position file and opens no network connection.
+`-SdkRoot` defaults to `%USERPROFILE%\Desktop\SimdisSDK` and holds `sdk`, `build`, `install`, `data` and `downloads`. The replay viewer (`module/examples/simdis-i01`) is built and run against the same installed SDK with `-Program simdis-i01`; a run also needs `-Dataset <dataset-dir>` with an absolute path.
 
 The program opens a native 800 x 600 window with an empty scene and renders for 8 s. It exits with 0 when the window realizes, the scene holds no drawable and at least 12 frames are rendered. The run fails if the SDK is not at the pinned commit.
 

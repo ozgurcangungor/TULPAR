@@ -39,6 +39,29 @@ ToLabel(HistoryMode mode)
                                               : "Retrospective view: later corrections included";
 }
 
+std::string
+ToFieldText(const Json& payload)
+{
+    std::string text;
+    for (const auto& [name, value] : payload.members)
+    {
+        text += (text.empty() ? "" : ", ") + name + ": " + value.ToText();
+    }
+    return text;
+}
+
+std::string
+ToStatusText(const SecurityRow& row)
+{
+    if (!row.assessment.event)
+    {
+        return row.status;
+    }
+    return ToFieldText(row.assessment.event->payload) +
+           (row.assessment.corrected ? " [corrected later: " + *row.assessment.corrected + "]"
+                                     : "");
+}
+
 ReplayView::ReplayView(const ReplayDataset& dataset)
     : m_dataset(dataset)
 {

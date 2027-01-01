@@ -58,6 +58,18 @@ struct SecurityRow
 };
 
 /**
+ * @param payload a recorded payload
+ * @return its fields as "name: value", in their recorded order
+ */
+std::string ToFieldText(const Json& payload);
+
+/**
+ * @param row a row of the security panel
+ * @return the recorded state, with a later correction beside it, or why there is none
+ */
+std::string ToStatusText(const SecurityRow& row);
+
+/**
  * The recorded state of a dataset at a selected time. Every result depends only on the dataset and
  * on the selection, so a seek in any direction gives the same state (RSD-VIS-07a). Nothing is
  * derived from the payloads (RSD-VIS-08b).
