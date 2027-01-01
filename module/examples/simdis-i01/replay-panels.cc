@@ -55,6 +55,45 @@ TextWithTooltip(const std::string& text)
     }
 }
 
+/**
+ * @param title title of a panel that is collapsed at the start
+ * @param place its place in the column below the other panels
+ * @return true if the panel is open
+ */
+bool
+BeginCollapsed(const char* title, int place)
+{
+    const float y = 585.0F + 24.0F * static_cast<float>(place);
+    ImGui::SetNextWindowCollapsed(true, ImGuiCond_FirstUseEver);
+    return Begin(title, 10, y, 420, 890.0F - y);
+}
+
+/**
+ * @param event an event
+ * @return the platforms that it names
+ */
+std::string
+ToIdentityText(const ReplayEvent& event)
+{
+    std::string identity;
+    for (const std::string& id : {event.platformId, event.observerId, event.subjectId})
+    {
+        identity += (identity.empty() || id.empty() ? "" : " / ") + id;
+    }
+    return identity;
+}
+
+/**
+ * @param row a row
+ * @return its label and its recorded value, with a later correction beside it
+ */
+std::string
+ToValueText(const EventRow& row)
+{
+    return (row.label.empty() ? "" : "[" + row.label + "] ") + ToFieldText(row.event->payload) +
+           (row.corrected ? "  [corrected later: " + *row.corrected + "]" : "");
+}
+
 } // namespace
 
 ReplayPanels::ReplayPanels(const ReplayDataset& dataset, ReplayScene& scene)
@@ -104,17 +143,11 @@ ReplayPanels::draw(osg::RenderInfo&)
     DrawPlatform();
     DrawSecurity();
     DrawLayers();
-    ImGui::SetNextWindowCollapsed(true, ImGuiCond_FirstUseEver);
-    DrawEvents("Observation / Backlog Inspector", {"ObservationEvaluation", "BacklogUpdate"}, true);
-    ImGui::SetNextWindowCollapsed(true, ImGuiCond_FirstUseEver);
-    DrawEvents("Guest Participation", {"GuestOutcome"});
-    ImGui::SetNextWindowCollapsed(true, ImGuiCond_FirstUseEver);
-    DrawEvents("Network Monitor: recorded connectivity", {"ConnectivityLog"});
-    ImGui::SetNextWindowCollapsed(true, ImGuiCond_FirstUseEver);
-    DrawEvents("SATCOM Monitor", {"SatcomEvent"});
-    ImGui::SetNextWindowCollapsed(true, ImGuiCond_FirstUseEver);
-    DrawEvents("Operator history", {"OperatorInput", "OperatorOutcome"});
-    DrawEvents("Event list", {});
+    DrawClaims();
+    DrawGuests();
+    DrawNetwork();
+    DrawOperators();
+    DrawEventList();
 }
 
 void
@@ -316,88 +349,163 @@ ReplayPanels::DrawLayers()
 }
 
 void
-ReplayPanels::DrawEvents(const char* title,
-                         std::initializer_list<std::string_view> types,
-                         bool onlyObserver)
+ReplayPanels::DrawClaims()
 {
-    const bool isList = types.size() == 0;
-    // The collapsed panels stand in one column below the others.
-    static const std::vector<std::string_view> ORDER{"Observation / Backlog Inspector",
-                                                     "Guest Participation",
-                                                     "Network Monitor: recorded connectivity",
-                                                     "SATCOM Monitor",
-                                                     "Operator history"};
-    const auto place = std::find(ORDER.begin(), ORDER.end(), title) - ORDER.begin();
-    const bool open = isList ? Begin(title, 440, 720, 560, 170)
-                             : Begin(title, 10, 585.0F + 24.0F * place, 420, 220);
-    if (open)
+    if (BeginCollapsed("Observation / Backlog Inspector", 0))
     {
-        std::vector<EventRow> rows = m_view.GetEventRows(m_selection, types);
-        if (onlyObserver)
-        {
+        const auto keepObserver = [this](std::vector<EventRow> rows) {
             std::erase_if(rows, [this](const EventRow& row) {
                 return row.event->observerId != m_selection.observerId;
             });
-        }
-        if (rows.empty())
-        {
-            Text("No recorded event");
-        }
-        else if (ImGui::BeginTable("events",
-                                   isList ? 4 : 2,
-                                   ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
-                                       ImGuiTableFlags_Resizable))
-        {
-            ImGui::TableSetupScrollFreeze(0, 1);
-            ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthFixed, 75);
-            if (isList)
-            {
-                ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 160);
-                ImGui::TableSetupColumn("Identity", ImGuiTableColumnFlags_WidthFixed, 110);
-            }
-            ImGui::TableSetupColumn("Recorded value");
-            ImGui::TableHeadersRow();
-            ImGuiListClipper clipper;
-            clipper.Begin(static_cast<int>(rows.size()));
-            while (clipper.Step())
-            {
-                for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i)
-                {
-                    // The newest event stands first.
-                    const EventRow& row = rows[rows.size() - 1 - i];
-                    const ReplayEvent& event = *row.event;
-                    ImGui::TableNextRow();
-                    ImGui::TableNextColumn();
-                    Text(ToTimeText(event.timeMs));
-                    std::string identity;
-                    for (const std::string& id :
-                         {event.platformId, event.observerId, event.subjectId})
-                    {
-                        identity += (identity.empty() || id.empty() ? "" : " / ") + id;
-                    }
-                    ImGui::TableNextColumn();
-                    if (isList)
-                    {
-                        Text(event.type);
-                        ImGui::TableNextColumn();
-                        Text(identity);
-                        ImGui::TableNextColumn();
-                    }
-                    else
-                    {
-                        // The narrow panels have no room for the value beside type and identity.
-                        Text(event.type + "  " + identity);
-                    }
-                    TextWithTooltip(
-                        (row.label.empty() ? "" : "[" + row.label + "] ") +
-                        ToFieldText(event.payload) +
-                        (row.corrected ? "  [corrected later: " + *row.corrected + "]" : ""));
-                }
-            }
-            ImGui::EndTable();
-        }
+            return rows;
+        };
+        const auto types = {std::string_view("ObservationEvaluation"),
+                            std::string_view("BacklogUpdate")};
+        Text("Last record of each claim at " + m_selection.observerId);
+        DrawCurrent(keepObserver(m_view.GetCurrentRows(m_selection, types, "claimId")));
+        ImGui::SeparatorText("History");
+        DrawTable(keepObserver(m_view.GetEventRows(m_selection, types)), false);
     }
     ImGui::End();
+}
+
+void
+ReplayPanels::DrawGuests()
+{
+    if (BeginCollapsed("Guest Participation", 1))
+    {
+        for (const auto& [isGuest, title] :
+             {std::pair{false, "Recorded by the host"}, std::pair{true, "Recorded by the guest"}})
+        {
+            auto rows = m_view.GetCurrentRows(m_selection, {"GuestOutcome"}, "opportunityId");
+            std::erase_if(rows, [isGuest](const EventRow& row) {
+                return (row.event->observerId == row.event->platformId) != isGuest;
+            });
+            ImGui::SeparatorText(title);
+            DrawCurrent(rows);
+        }
+        ImGui::SeparatorText("History");
+        DrawTable(m_view.GetEventRows(m_selection, {"GuestOutcome"}), false);
+    }
+    ImGui::End();
+}
+
+void
+ReplayPanels::DrawNetwork()
+{
+    if (BeginCollapsed("Network / SATCOM Monitor", 2))
+    {
+        const NetworkView network = m_view.GetNetworkView(m_selection, m_subject);
+        const ImU32 color = network.satcom == "Available"     ? IM_COL32(90, 200, 120, 255)
+                            : network.satcom == "Unavailable" ? IM_COL32(255, 90, 75, 255)
+                                                              : IM_COL32(150, 150, 150, 255);
+        const float size = ImGui::GetTextLineHeight();
+        const ImVec2 corner = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddCircleFilled(
+            ImVec2(corner.x + size / 2, corner.y + size / 2),
+            size / 2,
+            color);
+        ImGui::Dummy(ImVec2(size, size));
+        ImGui::SameLine();
+        Text("SATCOM of " + m_subject + ": " + network.satcom);
+        ImGui::SeparatorText(std::string(LOGICAL_LABEL).c_str());
+        DrawCurrent(network.logical);
+        ImGui::SeparatorText(std::string(PHYSICAL_LABEL).c_str());
+        DrawCurrent(network.physical);
+    }
+    ImGui::End();
+}
+
+void
+ReplayPanels::DrawOperators()
+{
+    if (BeginCollapsed("Operator history", 3))
+    {
+        DrawTable(m_view.GetEventRows(m_selection, {"OperatorInput", "OperatorOutcome"}), false);
+    }
+    ImGui::End();
+}
+
+void
+ReplayPanels::DrawEventList()
+{
+    if (Begin("Event list", 440, 720, 560, 170))
+    {
+        DrawTable(m_view.GetEventRows(m_selection), true);
+    }
+    ImGui::End();
+}
+
+void
+ReplayPanels::DrawCurrent(const std::vector<EventRow>& rows)
+{
+    for (const EventRow& row : rows)
+    {
+        ImGui::TextWrapped("%s  %s  %s",
+                           ToTimeText(row.event->timeMs).c_str(),
+                           ToIdentityText(*row.event).c_str(),
+                           ToValueText(row).c_str());
+    }
+    if (rows.empty())
+    {
+        Text("Not available");
+    }
+}
+
+void
+ReplayPanels::DrawTable(const std::vector<EventRow>& rows, bool isWide)
+{
+    if (rows.empty())
+    {
+        Text("No recorded event");
+        return;
+    }
+    const ImVec2 size(0, std::max(ImGui::GetContentRegionAvail().y, 100.0F));
+    if (!ImGui::BeginTable("events",
+                           isWide ? 4 : 2,
+                           ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
+                               ImGuiTableFlags_Resizable,
+                           size))
+    {
+        return;
+    }
+    ImGui::TableSetupScrollFreeze(0, 1);
+    ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthFixed, 75);
+    if (isWide)
+    {
+        ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 160);
+        ImGui::TableSetupColumn("Identity", ImGuiTableColumnFlags_WidthFixed, 110);
+    }
+    ImGui::TableSetupColumn("Recorded value");
+    ImGui::TableHeadersRow();
+    ImGuiListClipper clipper;
+    clipper.Begin(static_cast<int>(rows.size()));
+    while (clipper.Step())
+    {
+        for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i)
+        {
+            // The newest event stands first.
+            const EventRow& row = rows[rows.size() - 1 - i];
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            Text(ToTimeText(row.event->timeMs));
+            ImGui::TableNextColumn();
+            if (isWide)
+            {
+                Text(row.event->type);
+                ImGui::TableNextColumn();
+                Text(ToIdentityText(*row.event));
+                ImGui::TableNextColumn();
+            }
+            else
+            {
+                // The narrow panels have no room for the value beside type and identity.
+                Text(row.event->type + "  " + ToIdentityText(*row.event));
+            }
+            TextWithTooltip(ToValueText(row));
+        }
+    }
+    ImGui::EndTable();
 }
 
 void

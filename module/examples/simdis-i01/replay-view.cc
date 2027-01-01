@@ -31,6 +31,18 @@ FindLast(const std::vector<const ReplayEvent*>& events, uint64_t timeMs)
     return next == events.begin() ? nullptr : *std::prev(next);
 }
 
+/**
+ * @param event an event
+ * @param field name of a payload field
+ * @return the recorded value as text, or "" if the payload does not have the field
+ */
+std::string
+GetField(const ReplayEvent& event, const std::string& field)
+{
+    const Json* value = event.payload.Find(field);
+    return value ? value->ToText() : "";
+}
+
 } // namespace
 
 std::string
@@ -143,6 +155,55 @@ ReplayView::GetEventRows(const Selection& selection,
         }
     }
     return rows;
+}
+
+std::vector<EventRow>
+ReplayView::GetCurrentRows(const Selection& selection,
+                           std::initializer_list<std::string_view> types,
+                           const std::string& field) const
+{
+    std::vector<EventRow> rows;
+    std::map<std::array<std::string, 4>, std::size_t> places;
+    for (EventRow& row : GetEventRows(selection, types))
+    {
+        const ReplayEvent& event = *row.event;
+        const auto [place, isNew] = places.try_emplace(
+            {event.type, event.platformId, event.observerId, GetField(event, field)},
+            rows.size());
+        if (isNew)
+        {
+            rows.emplace_back();
+        }
+        rows[place->second] = std::move(row);
+    }
+    return rows;
+}
+
+NetworkView
+ReplayView::GetNetworkView(const Selection& selection, const std::string& platformId) const
+{
+    NetworkView network{"Not available", {}, {}};
+    // Only the record of a physical link names a peer.
+    for (EventRow& row : GetCurrentRows(selection, {"SatcomEvent", "ConnectivityLog"}, "peerId"))
+    {
+        const bool isOwn = row.event->platformId == platformId;
+        if (row.event->type == "SatcomEvent")
+        {
+            network.satcom = isOwn ? GetField(*row.event, "state") : network.satcom;
+        }
+        else if (GetField(*row.event, "view") == "Physical")
+        {
+            if (isOwn || GetField(*row.event, "peerId") == platformId)
+            {
+                network.physical.push_back(std::move(row));
+            }
+        }
+        else if (isOwn)
+        {
+            network.logical.push_back(std::move(row));
+        }
+    }
+    return network;
 }
 
 EventRow

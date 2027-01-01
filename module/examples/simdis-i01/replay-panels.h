@@ -10,11 +10,10 @@
 #include "replay-scene.h"
 #include "replay-view.h"
 
-#include <initializer_list>
 #include <map>
 #include <osgEarthImGui/ImGuiEventHandler>
 #include <string>
-#include <string_view>
+#include <vector>
 
 namespace tulpar_viewer
 {
@@ -55,15 +54,24 @@ class ReplayPanels : public osgEarth::ImGuiEventHandler
     void DrawSecurity();
     /// Layers and legend.
     void DrawLayers();
+    /// Claims and backlog of the selected observer (RSD-VIS-10d).
+    void DrawClaims();
+    /// Guest requests as host and guest recorded them (RSD-VIS-10e).
+    void DrawGuests();
+    /// SATCOM, links and connectivity of the selected platform (RSD-VIS-10f).
+    void DrawNetwork();
+    /// Commands and their outcomes.
+    void DrawOperators();
+    /// All events except the position samples.
+    void DrawEventList();
+    /// @param rows the last recorded values, shown as text
+    static void DrawCurrent(const std::vector<EventRow>& rows);
     /**
-     * Table of recorded events.
-     * @param title title of the panel
-     * @param types the event types; empty for all except the position samples
-     * @param onlyObserver true to leave out the events of other observers
+     * Table of recorded events, the newest first.
+     * @param rows the events in sequence order
+     * @param isWide true for separate columns of type and identity
      */
-    void DrawEvents(const char* title,
-                    std::initializer_list<std::string_view> types,
-                    bool onlyObserver = false);
+    static void DrawTable(const std::vector<EventRow>& rows, bool isWide);
     /**
      * Combo box of the platforms.
      * @param label label of the box
