@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 
 namespace tulpar_viewer
 {
@@ -219,6 +220,18 @@ double
 PlaybackCursor::GetSpeed() const
 {
     return m_speed;
+}
+
+void
+LayerSelection::SetShown(SceneLayer layer, bool shown)
+{
+    m_shown.at(static_cast<std::size_t>(layer)) = shown;
+}
+
+bool
+LayerSelection::IsShown(SceneLayer layer) const
+{
+    return m_shown.at(static_cast<std::size_t>(layer));
 }
 
 std::string

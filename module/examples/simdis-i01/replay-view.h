@@ -8,6 +8,7 @@
 
 #include "replay-dataset.h"
 
+#include <array>
 #include <cstdint>
 #include <initializer_list>
 #include <map>
@@ -150,6 +151,34 @@ class PlaybackCursor
     double m_timeMs{0.0};  ///< logical time with the fraction of the last step
     double m_speed{1.0};   ///< the speed
     bool m_playing{false}; ///< true during the playback
+};
+
+/// Display layers that the user can hide (RSD-VIS-10g).
+enum class SceneLayer
+{
+    Regions, ///< area, land and restricted zones
+    Markers, ///< platform markers
+    Sensors  ///< illustrative sensor circles
+};
+
+/// Visibility of the display layers. Every layer is shown at the start.
+class LayerSelection
+{
+  public:
+    /**
+     * @param layer a layer
+     * @param shown true to show it; the other layers stay as they are
+     */
+    void SetShown(SceneLayer layer, bool shown);
+
+    /**
+     * @param layer a layer
+     * @return true if it is shown
+     */
+    bool IsShown(SceneLayer layer) const;
+
+  private:
+    std::array<bool, 3> m_shown{true, true, true}; ///< one value for each SceneLayer
 };
 
 /**

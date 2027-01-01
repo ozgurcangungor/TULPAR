@@ -153,10 +153,6 @@ ReplayScene::ReplayScene(simVis::Viewer& viewer, const ReplayDataset& dataset)
     m_viewer.setMapNode(new osgEarth::MapNode(new osgEarth::Map));
     m_store.enableInterpolation(false);
     m_viewer.getSceneManager()->getScenario()->bind(&m_store);
-    for (const SceneLayer layer : {SceneLayer::Regions, SceneLayer::Markers, SceneLayer::Sensors})
-    {
-        m_visible[layer] = true;
-    }
     AddRegions();
     for (const PlatformInfo& platform : m_dataset.platforms)
     {
@@ -192,7 +188,7 @@ ReplayScene::AddRegions()
         add(zone.region, osg::Vec4(1.0F, 0.35F, 0.3F, 1.0F), 3.0F);
     }
     m_viewer.getSceneManager()->getMapNode()->addChild(root);
-    m_roots[SceneLayer::Regions] = root;
+    m_regions = root;
 }
 
 void
@@ -353,22 +349,16 @@ ReplayScene::SetLabel(const std::string& platformId, const std::string& text)
 }
 
 void
-ReplayScene::SetVisible(SceneLayer layer, bool visible)
+ReplayScene::ShowLayers(const LayerSelection& layers)
 {
-    if (m_visible.at(layer) == visible)
-    {
-        return;
-    }
-    m_visible.at(layer) = visible;
-    const unsigned mask = visible ? MASK_SHOWN : 0U;
-    if (layer == SceneLayer::Regions)
-    {
-        m_roots.at(layer)->setNodeMask(mask);
-        return;
-    }
+    const auto mask = [&layers](SceneLayer layer) {
+        return layers.IsShown(layer) ? MASK_SHOWN : 0U;
+    };
+    m_regions->setNodeMask(mask(SceneLayer::Regions));
     for (auto& [platformId, entity] : m_entities)
     {
-        entity.node->getChild(layer == SceneLayer::Markers ? 0 : 1)->setNodeMask(mask);
+        entity.node->getChild(0)->setNodeMask(mask(SceneLayer::Markers));
+        entity.node->getChild(1)->setNodeMask(mask(SceneLayer::Sensors));
     }
 }
 
