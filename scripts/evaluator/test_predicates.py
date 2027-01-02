@@ -197,6 +197,10 @@ CASES = [
      lambda: branches() == [['PASS', None], [None, 'PASS']]),
     ('RSD-EXP-09e a decision point without a recorded choice is INCONCLUSIVE', lambda: verdict(
         {'precondition': [CHOICE]}, claim(60000, GOOD)) == 'INCONCLUSIVE'),
+    ('RSD-EXP-15b an event without observer_id is a record of its platform', lambda: [
+        predicates.select([{'event_type': 'ConnectivityLog', 'platform_id': platform}],
+                          {'eventType': 'ConnectivityLog', 'observer': 'USV-2', 'select': {}}) != []
+        for platform in ('USV-2', 'USV-1')] == [True, False]),
     ('RSD-EXP-15b an invalid log line is named', lambda: [log_error(raw) for raw in (
         log_of(claim(60000, GOOD)) + b'{}', log_of(claim(5, GOOD), claim(4, GOOD)),
         log_of().replace(b'1805000', b'1805000.0'))] == [

@@ -3,110 +3,30 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """The evaluator follows the recorded choice at DP1 to DP4 (RSD-EXP-09, RSD Table 3.11).
 
-The predicates of both branches of every decision point are written in the form of oracle.json and
-judged on small logs for the 16 combinations of choices. The logs are made up and hold only the
-payload fields that the predicates read (docs/design/run-event-log.md); these predicates are not the
-registered ones.
+The predicates of oracle.json for both branches of every decision point are judged on small logs for
+the 16 combinations of choices. The logs are made up and hold only the payload fields that the
+predicates read (docs/design/run-event-log.md).
 """
 import json
 import sys
 
+import make_oracle
 import predicates
+from make_oracle import END as END_MS, GROUP_B, STEPS
 
-GROUP_B = ('UAV-5', 'UAV-6', 'UAV-7', 'UAV-8', 'USV-3', 'USV-4', 'USV-5')
-STEPS = range(1625000, 1680000, 5000)  # Z1 blocks the Return of USV-7 (27:05 to 27:55)
-END_MS = 1805000
-
-
-def chosen(point, command=True):
-    return {'eventType': 'OperatorInput', 'select': {'payload': {'point': point}},
-            'expected': {'payload': {'choice': 'Command' if command else 'None'}}}
-
-
-def expect(name, conditions, observer, kind, select, times, mode, expected):
-    return {'id': name, 'requirements': [f'RSD-EXP-09{name[0]}'], 'observer': observer,
-            'backup': False, 'eventType': kind, 'select': {'payload': select} if select else {},
-            'precondition': conditions, 'fromMs': times[0], 'toMs': times[1],
-            'networkDependent': False, 'mode': mode, 'expected': {'payload': expected}}
-
-
-def applied(name, conditions, observer, command, times, result='APPLIED'):
-    return expect(name, conditions, observer, 'OperatorOutcome',
-                  {'command': command, 'layer': 'Application'}, times, 'Occurs', {'result': result})
-
-
-def make_predicates():
-    """Return the predicates of both branches of the four decision points."""
-    task = {'taskId': 'T.UAV-8.2'}
-    hold, resume = [chosen('DP1')], [chosen('DP1'), chosen('DP3')]
-    support, both = [chosen('DP2')], [chosen('DP4')]
-    found = [applied(f'a.hold.{member}', hold, member, 'HOLD', (1385000, 1385000))
-             for member in GROUP_B]
-    found += [
-        expect('a.deferred', hold, 'UAV-8', 'MissionOutcome', task, (1470000, 1564999), 'Holds',
-               {'state': 'Deferred'}),
-        expect('a.none', [chosen('DP1', False)], 'UAV-8', 'MissionOutcome', task,
-               (1470000, 1470000), 'Occurs', {'state': 'Active'}),
-        applied('b.host', support, 'UAV-9', 'SUPPORT', (1445000, 1445000)),
-        applied('b.guest', support, 'UAV-3', 'SUPPORT', (1445000, 1445000)),
-        expect('b.accepted', support, 'UAV-9', 'GuestOutcome', {'opportunityId': 'OPP-G1'},
-               (1445000, 1445000), 'Occurs', {'state': 'Accepted'}),
-        expect('b.active', support, 'UAV-3', 'GuestOutcome', {'opportunityId': 'OPP-G1'},
-               (1445000, 1590000), 'Occurs', {'state': 'Active'}),
-        expect('b.ended', support, 'UAV-3', 'GuestOutcome', {'opportunityId': 'OPP-G1'},
-               (1590000, END_MS), 'Holds', {'state': 'Ended'}),
-        # A predicate needs an event to look at, so the absence of a participation is read from
-        # all task outcomes of the guest.
-        expect('b.none', [chosen('DP2', False)], 'UAV-3', 'MissionOutcome', {}, (1440000, END_MS),
-               'Never', {'taskId': 'T.OPP-G1', 'state': 'Active'})]
-    found += [applied(f'c.resume.{member}', resume, member, 'RESUME', (1565000, 1575000))
-              for member in GROUP_B]
-    found += [
-        expect('c.active', resume, 'UAV-8', 'MissionOutcome', task, (1565000, 1575000), 'Occurs',
-               {'state': 'Active'}),
-        expect('c.none', [chosen('DP1'), chosen('DP3', False)], 'UAV-8', 'MissionOutcome', task,
-               (1470000, 1709999), 'Holds', {'state': 'Deferred'}),
-        # Without a HOLD there is nothing to resume (RSD-HTL-07d).
-        applied('c.void', [chosen('DP1', False), chosen('DP3')], 'UAV-8', 'RESUME',
-                (1565000, 1575000), 'VOID'),
-        applied('d.abort', both, 'USV-7', 'ABORT', (1625000, 1625000)),
-        applied('d.support', both, 'USV-1', 'SUPPORT', (1625000, 1625000)),
-        expect('d.aborted', both, 'USV-7', 'MissionOutcome', {'taskId': 'T.USV-7.1'},
-               (1625000, END_MS), 'Holds', {'state': 'Aborted'}),
-        expect('d.declined', both, 'USV-1', 'GuestOutcome', {'opportunityId': 'OPP-G2'},
-               (1625000, 1625000), 'Occurs', {'state': 'Declined', 'reason': 'PermissionDeclined'})]
-    view = expect('d.view', both, 'USV-1', 'LocalSecurityAssessment', {}, (1625000, 1625000),
-                  'Holds', {'state': 'Restricted'})
-    found.append({**view, 'select': {'subject_id': 'USV-4'}})
-    found += [expect(f'd.refused.{time}', both, 'USV-7', 'SafetyDecision', {}, (time, time),
-                     'Occurs', {'result': 'Refused', 'reason': 'RestrictedZone'}) for time in STEPS]
-    found += [
-        expect('d.not-earlier', both, 'USV-7', 'SafetyDecision', {}, (STEPS.start, STEPS.stop - 1),
-               'Never', {'result': 'Accepted'}),
-        expect('d.accepted', both, 'USV-7', 'SafetyDecision', {}, (STEPS.stop, STEPS.stop),
-               'Occurs', {'result': 'Accepted'}),
-        expect('d.returned', both, 'USV-7', 'MissionOutcome', {'movement': 'Return'},
-               (1737623, 1737623), 'Occurs', {'state': 'Returned'}),
-        expect('d.none', [chosen('DP4', False)], 'USV-7', 'SafetyDecision', {}, (1710000, 1710000),
-               'Occurs', {'result': 'Accepted'}),
-        expect('d.no-abort', [chosen('DP4', False)], 'USV-7', 'MissionOutcome',
-               {'taskId': 'T.USV-7.1'}, (1625000, END_MS), 'Never', {'state': 'Aborted'})]
-    return found
-
-
-PREDICATES = make_predicates()
+PREDICATES = make_oracle.decision_predicates()
 
 
 def make_events(choices):
-    """Return the events (time, type, observer, subject, payload) of a run with these choices."""
+    """Return the events (time, type, observer, ids, payload) of a run with these choices."""
     dp1, dp2, dp3, dp4 = choices
-    events = [(time, 'OperatorInput', None, None,
+    events = [(time, 'OperatorInput', None, {},
                {'point': f'DP{i + 1}', 'choice': 'Command' if choice else 'None'})
               for i, (time, choice) in enumerate(
                   zip((1380000, 1440000, 1530000, 1620000), choices))]
 
-    def add(time, kind, observer, payload, subject=None):
-        events.append((time, kind, observer, subject, payload))
+    def add(time, kind, observer, payload, **ids):
+        events.append((time, kind, observer, ids, payload))
 
     def command(time, observer, name, result='APPLIED'):
         add(time, 'OperatorOutcome', observer,
@@ -117,7 +37,7 @@ def make_events(choices):
     def task(time, observer, name, state):
         add(time, 'MissionOutcome', observer, {'taskId': name, 'state': state})
 
-    add(765000, 'LocalSecurityAssessment', 'USV-1', {'state': 'Restricted'}, 'USV-4')
+    add(765000, 'LocalSecurityAssessment', 'USV-1', {'state': 'Restricted'}, subject_id='USV-4')
     task(0, 'UAV-3', 'T.UAV-3.1', 'Active')
     task(0, 'USV-7', 'T.USV-7.1', 'Active')
     task(1470000, 'UAV-8', 'T.UAV-8.2', 'Deferred' if dp1 else 'Active')
@@ -125,6 +45,9 @@ def make_events(choices):
         if dp1:
             command(1385000, member, 'HOLD')
         if dp3:
+            for time, result in ((1562500, 'Submitted'), (1563000, 'Delivered')):
+                add(time, 'OperatorOutcome', 'SUP-EP', {'command': 'RESUME', 'layer': 'Delivery',
+                                                        'result': result}, platform_id=member)
             command(1565000, member, 'RESUME', 'APPLIED' if dp1 else 'VOID')
     if dp1 and dp3:
         task(1565000, 'UAV-8', 'T.UAV-8.2', 'Active')
@@ -154,12 +77,12 @@ def make_events(choices):
 def judge(events):
     """Return the results of the whole run."""
     lines = []
-    for sequence, (time, kind, observer, subject, payload) in enumerate(
-            sorted([*events, (END_MS, 'PlatformSample', None, None, {})], key=lambda e: e[0])):
+    for sequence, (time, kind, observer, ids, payload) in enumerate(
+            sorted([*events, (END_MS, 'PlatformSample', None, {}, {})], key=lambda e: e[0])):
         event = {'run_id': 'a' * 96, 'sequence': sequence, 'sim_time': time, 'event_type': kind,
                  'payload': payload}
         lines.append(json.dumps({**event, **({'observer_id': observer} if observer else {}),
-                                 **({'subject_id': subject} if subject else {})}))
+                                 **ids}))
     oracle = {'schemaVersion': 1, 'groundTruth': {'contacts': [], 'misbehavior': []},
               'predicates': PREDICATES}
     return predicates.judge_run(predicates.load_oracle(json.dumps(oracle).encode()),
@@ -175,7 +98,8 @@ def branch(dp1, dp2, dp3, dp4):
     names = {p['id'] for p in PREDICATES}
     a = {n for n in names if n[0] == 'a' and (n != 'a.none') == dp1}
     b = {n for n in names if n[0] == 'b' and (n != 'b.none') == dp2}
-    c = {'c.none'} if dp1 and not dp3 else {'c.void'} if dp3 and not dp1 else set()
+    sending = {n for n in names if n.startswith(('c.sent', 'c.not-earlier', 'c.delivered'))}
+    c = {'c.none'} if dp1 and not dp3 else {'c.void'} | sending if dp3 and not dp1 else set()
     c = {n for n in names if n[0] == 'c'} - {'c.none', 'c.void'} if dp1 and dp3 else c
     d = {n for n in names if n[0] == 'd' and (n not in ('d.none', 'd.no-abort')) == dp4}
     return a | b | c | d
@@ -210,6 +134,9 @@ CASES = [
     ('RSD-EXP-09c a RESUME applied after 26:15 fails', lambda: failed(
         [(1580000, *e[1:]) if e[0] == 1565000 and e[2] == 'USV-3' else e for e in CARD])
         == ('FAIL', ['c.resume.USV-3'])),
+    ('RSD-EXP-09c a RESUME sent during the outage fails', lambda: failed(
+        [(1535000, *e[1:]) if e[0] == 1562500 and e[3] == {'platform_id': 'UAV-8'} else e
+         for e in CARD]) == ('FAIL', ['c.sent.UAV-8', 'c.not-earlier.UAV-8'])),
     ('RSD-EXP-09d ten refusals instead of eleven fail', lambda: failed(
         without(1650000, 'SafetyDecision', 'USV-7')) == ('FAIL', ['d.refused.1650000'])),
     ('RSD-EXP-09d an acceptance before 28:00 fails', lambda: failed(

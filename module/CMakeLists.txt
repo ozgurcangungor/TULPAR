@@ -110,12 +110,14 @@ build_lib(
                sim/tulpar-json-schema.cc
                sim/tulpar-scenario-input.cc
                sim/tulpar-observation-input.cc
+               sim/tulpar-platform-network.cc
                sim/tulpar-harness-input.cc
                sim/tulpar-result-manifest.cc
                sim/tulpar-run-identity.cc
                sim/tulpar-run-life-cycle.cc
                sim/tulpar-replay-log.cc
                sim/tulpar-scenario.cc
+               sim/tulpar-streams.cc
                sim/tulpar-ground-truth.cc
                sim/tulpar-event-log.cc
   HEADER_FILES sim/tulpar-exporter.h
@@ -123,21 +125,25 @@ build_lib(
                sim/tulpar-json-schema.h
                sim/tulpar-scenario-input.h
                sim/tulpar-observation-input.h
+               sim/tulpar-platform-network.h
                sim/tulpar-harness-input.h
                sim/tulpar-result-manifest.h
                sim/tulpar-run-identity.h
                sim/tulpar-run-life-cycle.h
                sim/tulpar-replay-log.h
                sim/tulpar-scenario.h
+               sim/tulpar-streams.h
   LIBRARIES_TO_LINK ${libcore}
                     ${libnetwork}
                     ${libinternet}
                     ${libmobility}
+                    ${libolsr}
                     ${libwifi}
   TEST_SOURCES test/tulpar-g0-test-suite.cc
                test/tulpar-cry-test-suite.cc
                test/tulpar-del-test-suite.cc
                test/tulpar-sim-test-suite.cc
+               test/tulpar-time-test-suite.cc
 )
 
 # The crypto and delivery suites call their respective modules directly. ns-3 links the test

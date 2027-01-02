@@ -5,6 +5,8 @@
  */
 
 #include "../examples/simdis-i01/replay-coordinates.h"
+#include "../examples/simdis-i01/replay-dataset.h"
+#include "../examples/simdis-i01/replay-view.h"
 
 #include "ns3/constant-velocity-mobility-model.h"
 #include "ns3/nstime.h"
@@ -14,6 +16,7 @@
 #include "ns3/tulpar-json.h"
 #include "ns3/tulpar-replay-log.h"
 
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -23,6 +26,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace ns3
@@ -609,6 +613,229 @@ class DatasetTestCase : public ReplayTestCase
     JsonSchema m_scenarioSchema; ///< schema of scenario.json
 };
 
+/// I-06: what the viewer shows at a time is what the run recorded up to that time.
+class ExecutedReplayTestCase : public ReplayTestCase
+{
+  public:
+    ExecutedReplayTestCase()
+        : ReplayTestCase("I-06 RSD-VIS-04c RSD-VIS-06a the viewer shows the recorded time, "
+                         "identity and state of an executed run")
+    {
+    }
+
+  private:
+    static constexpr uint64_t END_MS = 10000; ///< end of the run
+
+    /// An event of the run and the text that the viewer must show for its payload.
+    struct Recorded
+    {
+        ReplayEvent event; ///< the event
+        std::string shown; ///< its fields
+    };
+
+    /**
+     * @param path a file below module/sim/inputs
+     * @return its bytes
+     */
+    static std::string ReadInput(const std::string& path)
+    {
+        std::ifstream file(std::string(TULPAR_INPUT_DIR) + "/" + path, std::ios::binary);
+        return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    }
+
+    /// @return the events of the run besides the position samples, in the order of their times
+    static std::vector<Recorded> MakeEvents()
+    {
+        const auto assess =
+            [](uint64_t timeMs, const std::string& observer, const std::string& state) {
+                return Recorded{{.timeMs = timeMs,
+                                 .type = "LocalSecurityAssessment",
+                                 .observerId = observer,
+                                 .subjectId = "UAV-11",
+                                 .policyVersion = POLICY,
+                                 .payload = R"({"state": ")" + state + R"("})"},
+                                "state: " + state};
+            };
+        return {assess(0, "UAV-4", "Trusted"),
+                assess(0, "UAV-12", "Trusted"),
+                assess(5000, "UAV-12", "Quarantined"),
+                {{.timeMs = 5400,
+                  .type = "MissionOutcome",
+                  .platformId = "USV-7",
+                  .observerId = "USV-7",
+                  .payload = R"({"taskId": "T.USV-7.1", "state": "Aborted", )"
+                             R"("previousState": "Active", "reason": "Aborted"})"},
+                 "taskId: T.USV-7.1, state: Aborted, previousState: Active, reason: Aborted"},
+                {{.timeMs = 5400,
+                  .type = "SafetyDecision",
+                  .platformId = "USV-7",
+                  .observerId = "USV-7",
+                  .policyVersion = POLICY,
+                  .payload = R"({"requestId": "Return.USV-7", "result": "Refused", )"
+                             R"("reason": "RestrictedZone"})"},
+                 "requestId: Return.USV-7, result: Refused, reason: RestrictedZone"},
+                assess(8001, "UAV-4", "Watch")};
+    }
+
+    /**
+     * Run two moving platforms and record the events.
+     * @param recorded the events; each gets its sequence number
+     * @param positions position of each platform in mm at every whole second, as the viewer
+     * must show it
+     * @return events.jsonl
+     */
+    std::string Run(std::vector<Recorded>& recorded,
+                    std::map<std::string, std::vector<std::string>>& positions) const
+    {
+        ReplayLog log(m_schema, RUN_ID, END_MS);
+        PlatformSampler sampler;
+        std::map<std::string, Ptr<ConstantVelocityMobilityModel>> platforms;
+        for (const auto& [id, start, velocity] :
+             std::vector<std::tuple<std::string, Vector, Vector>>{
+                 {"UAV-4", Vector(60.0, 900.0, 150.0), Vector(0.0, 25.0, 0.0)},
+                 {"USV-7", Vector(500.0, 50.0, 0.0), Vector(8.0, 0.0, 0.0)}})
+        {
+            platforms[id] = CreateObject<ConstantVelocityMobilityModel>();
+            platforms[id]->SetPosition(start);
+            platforms[id]->SetVelocity(velocity);
+            sampler.Add(id, platforms[id]);
+        }
+        // Events outside the replay catalog use every second number of eventlog.jsonl.
+        uint64_t sequence = 0;
+        const auto next = [&sequence] { return sequence += 2; };
+        ScheduleSamples(END_MS, [&] {
+            sampler.Record(log, next);
+            for (const auto& [id, mobility] : platforms)
+            {
+                const Vector p = mobility->GetPosition();
+                positions[id].push_back("xMm: " + std::to_string(std::llround(p.x * 1000)) +
+                                        ", yMm: " + std::to_string(std::llround(p.y * 1000)));
+            }
+        });
+        for (Recorded& entry : recorded)
+        {
+            Simulator::Schedule(MilliSeconds(entry.event.timeMs), [&log, &entry, next] {
+                entry.event.sequence = next();
+                log.Record(entry.event);
+            });
+        }
+        // The platforms stop between two samples.
+        Simulator::Schedule(MilliSeconds(4300), [&platforms] {
+            for (const auto& [id, mobility] : platforms)
+            {
+                mobility->SetVelocity(Vector(0.0, 0.0, 0.0));
+            }
+        });
+        Simulator::Run();
+        Simulator::Destroy();
+        return log.GetText();
+    }
+
+    void DoRun() override
+    {
+        std::vector<Recorded> recorded = MakeEvents();
+        std::map<std::string, std::vector<std::string>> positions;
+        const std::string events = Run(recorded, positions);
+        JsonSchema scenarioSchema;
+        std::string error;
+        NS_TEST_ASSERT_MSG_EQ(scenarioSchema.Load(ReadInput("schema/scenario.schema.json"), error),
+                              true,
+                              error);
+        const std::filesystem::path root = CreateTempDirFilename("executed");
+        ExportDataset(root,
+                      scenarioSchema,
+                      {ReadInput("reference/scenario.json"), events, "{}"},
+                      "{\"schemaVersion\": 1, \"runId\": \"" + RUN_ID +
+                          "\", \"lifeCycleResult\": \"Completed\", \"timeBoundsMs\": {\"start\": "
+                          "0, \"end\": " +
+                          std::to_string(END_MS) +
+                          "}, \"coordinates\": {\"x\": \"East\", \"y\": \"North\", \"unit\": "
+                          "\"m\"}, \"display\": {\"datum\": \"WGS 84\", \"originLatitudeDeg\": "
+                          "40.6, \"originLongitudeDeg\": 27.6}}");
+
+        const auto dataset = tulpar_viewer::LoadDataset(root);
+        const tulpar_viewer::ReplayView view(dataset);
+        NS_TEST_EXPECT_MSG_EQ(dataset.runId, RUN_ID, "identity of the run");
+        NS_TEST_EXPECT_MSG_EQ(dataset.endMs, END_MS, "end of the run");
+        for (uint64_t timeMs = 0; timeMs <= END_MS; timeMs += 100)
+        {
+            CheckTime(view, timeMs, recorded, positions);
+        }
+        // One millisecond decides whether a change is shown.
+        CheckTime(view, 4999, recorded, positions);
+        CheckTime(view, 8001, recorded, positions);
+    }
+
+    /**
+     * Compare what the viewer shows at a time with the run.
+     * @param view the view of the exported dataset
+     * @param timeMs the time
+     * @param recorded the events of the run
+     * @param positions positions of the run
+     */
+    void CheckTime(const tulpar_viewer::ReplayView& view,
+                   uint64_t timeMs,
+                   const std::vector<Recorded>& recorded,
+                   const std::map<std::string, std::vector<std::string>>& positions)
+    {
+        const std::string at = " at " + std::to_string(timeMs) + " ms";
+        for (const auto& [id, track] : positions)
+        {
+            const auto* sample = view.FindSample(id, timeMs);
+            NS_TEST_ASSERT_MSG_NE(sample, nullptr, id << at);
+            NS_TEST_EXPECT_MSG_EQ(sample->platformId, id, "identity" << at);
+            NS_TEST_EXPECT_MSG_EQ(sample->timeMs, timeMs / 1000 * 1000, id << at);
+            NS_TEST_EXPECT_MSG_EQ(
+                tulpar_viewer::ToFieldText(sample->payload).find(track[timeMs / 1000]),
+                0,
+                "position of " << id << at);
+        }
+
+        std::map<std::string, std::string> states; // last state of UAV-11 for each observer
+        std::vector<const Recorded*> past;
+        for (const Recorded& entry : recorded)
+        {
+            if (entry.event.timeMs <= timeMs)
+            {
+                past.push_back(&entry);
+                if (!entry.event.subjectId.empty())
+                {
+                    states[entry.event.observerId] = entry.shown;
+                }
+            }
+        }
+        for (const auto& [observer, state] : states)
+        {
+            for (const auto& row : view.GetSecurityRows({timeMs, observer}))
+            {
+                if (row.subjectId == "UAV-11")
+                {
+                    NS_TEST_EXPECT_MSG_EQ(tulpar_viewer::ToStatusText(row),
+                                          state,
+                                          "UAV-11 in the view of " << observer << at);
+                }
+            }
+        }
+
+        const auto rows = view.GetEventRows({timeMs, "UAV-4"});
+        NS_TEST_ASSERT_MSG_EQ(rows.size(), past.size(), "number of events" << at);
+        for (std::size_t i = 0; i < rows.size(); ++i)
+        {
+            const auto& shown = *rows[i].event;
+            const ReplayEvent& event = past[i]->event;
+            NS_TEST_EXPECT_MSG_EQ(shown.sequence, event.sequence, "sequence number" << at);
+            NS_TEST_EXPECT_MSG_EQ(shown.timeMs, event.timeMs, "time of an event" << at);
+            NS_TEST_EXPECT_MSG_EQ(shown.type, event.type, "type of an event" << at);
+            NS_TEST_EXPECT_MSG_EQ(shown.platformId, event.platformId, "platform" << at);
+            NS_TEST_EXPECT_MSG_EQ(shown.observerId, event.observerId, "observer" << at);
+            NS_TEST_EXPECT_MSG_EQ(shown.subjectId, event.subjectId, "subject" << at);
+            NS_TEST_EXPECT_MSG_EQ(tulpar_viewer::ToFieldText(shown.payload),
+                                  past[i]->shown,
+                                  "fields of an event" << at);
+        }
+    }
+};
+
 /**
  * Test suite of the replay log of M-SIM and of the viewer code that needs no SIMDIS SDK.
  */
@@ -625,6 +852,7 @@ class TulparReplayTestSuite : public TestSuite
         AddTestCase(new CoordinatesTestCase, Duration::QUICK);
         AddTestCase(new PlatformSamplerTestCase, Duration::QUICK);
         AddTestCase(new DatasetTestCase, Duration::QUICK);
+        AddTestCase(new ExecutedReplayTestCase, Duration::QUICK);
     }
 };
 
