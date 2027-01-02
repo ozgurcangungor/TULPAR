@@ -2,191 +2,78 @@
  * Copyright (c) 2026 TULPAR project team
  *
  * SPDX-License-Identifier: GPL-2.0-only
- *
- * Offline viewer prototype: plays the positions of a file ("tick label x y" rows) in a SIMDIS
- * SDK 1.25 window. It reads files only and opens no network connection (RSD-VIS-01b). Display
- * only; not verification evidence.
  */
-#include <chrono>
-#include <cmath>
-#include <iomanip>
-#include <limits>
-#include <locale>
-#include <fstream>
-#include <iostream>
-#include <map>
-#include <set>
-#include <sstream>
-#include <stdexcept>
-#include <string>
-#include <thread>
-#include <vector>
+// Offline replay viewer (RSD-VIS-05): tulpar_viewer DATASET_DIRECTORY [TIME_MS OBSERVER]
 
-#include <osg/Geode>
-#include <osg/PositionAttitudeTransform>
-#include <osg/ShapeDrawable>
-#include <osgText/Text>
-#include <osgViewer/GraphicsWindow>
+#include "replay-dataset.h"
+#include "replay-panels.h"
+#include "replay-scene.h"
+
+#include <charconv>
+#include <chrono>
+#include <cstdint>
+#include <exception>
+#include <iostream>
+#include <osg/ref_ptr>
 #include <simCore/Common/Version.h>
 #include <simVis/View.h>
 #include <simVis/Viewer.h>
+#include <string>
+#include <string_view>
 
-using Positions = std::map<std::string, osg::Vec3d>;
-using Snapshots = std::map<unsigned, Positions>;
-
-Snapshots loadSnapshots(const char* path)
+namespace
 {
-    std::ifstream input(path);
-    if (!input)
-        throw std::runtime_error("Cannot open position file");
 
-    Snapshots snapshots;
-    std::string line;
-    for (unsigned number = 1; std::getline(input, line); ++number)
-    {
-        std::istringstream row(line);
-        long long tick;
-        std::string label;
-        double x;
-        double y;
-        row.imbue(std::locale::classic());
-        std::string extra;
-        if (!(row >> tick >> label >> x >> y) || (row >> extra) ||
-            tick < 0 || tick > std::numeric_limits<unsigned>::max() ||
-            !std::isfinite(x) || !std::isfinite(y) || x < 25 || x > 650 || y < 25 || y > 500 ||
-            !snapshots[tick].emplace(label, osg::Vec3d(x, y, 0.0)).second)
-        {
-            throw std::runtime_error("Invalid position row " + std::to_string(number));
-        }
-    }
-    if (snapshots.size() < 2 || snapshots.begin()->second.size() != 2)
-        throw std::runtime_error("Expected at least two snapshots of two nodes");
-
-    const auto& expected = snapshots.begin()->second;
-    for (const auto& entry : snapshots)
-    {
-        const auto& positions = entry.second;
-        if (positions.size() != expected.size())
-            throw std::runtime_error("Unexpected number of labels");
-        for (const auto& initial : expected)
-            if (!positions.contains(initial.first))
-                throw std::runtime_error("Snapshot label differs from the initial snapshot");
-    }
-    return snapshots;
-}
-
-class FrameCounter : public osg::Camera::DrawCallback
-{
-public:
-    void operator()(osg::RenderInfo&) const override { ++count; }
-    mutable unsigned count = 0;
-};
-
-osgText::Text* makeLabel(const std::string& text, const osg::Vec3& position)
-{
-    auto* label = new osgText::Text;
-    label->setText(text);
-    label->setPosition(position);
-    label->setCharacterSize(20.0f);
-    label->setColor(osg::Vec4(1.f, 1.f, 1.f, 1.f));
-    return label;
-}
-
-int runViewer(const Snapshots& snapshots)
+/**
+ * Show a dataset until the window is closed.
+ * @param dataset the dataset
+ * @param timeMs logical time at the start
+ * @param observerId observer at the start
+ */
+void
+Run(const tulpar_viewer::ReplayDataset& dataset, uint64_t timeMs, const std::string& observerId)
 {
     simCore::checkVersionThrow();
     osg::ref_ptr<simVis::Viewer> viewer =
-        new simVis::Viewer(simVis::Viewer::WINDOWED, 100, 100, 800, 600);
-    auto* composite = viewer->getViewer();
-    composite->setThreadingModel(osgViewer::ViewerBase::SingleThreaded);
-    auto* mainView = viewer->getMainView();
-    mainView->setCameraManipulator(nullptr);
-    auto* camera = mainView->getCamera();
-    camera->setProjectionMatrixAsOrtho(0, 800, 0, 600, 1, 100);
-    camera->setViewMatrixAsLookAt(osg::Vec3(0, 0, 50), osg::Vec3(0, 0, 0), osg::Vec3(0, 1, 0));
-    camera->setComputeNearFarMode(osg::CullSettings::DO_NOT_COMPUTE_NEAR_FAR);
-    camera->setClearColor(osg::Vec4(0.04f, 0.07f, 0.12f, 1.f));
+        new simVis::Viewer(simVis::Viewer::WINDOWED, 40, 40, 1440, 900);
+    viewer->getViewer()->setThreadingModel(osgViewer::ViewerBase::SingleThreaded);
+    tulpar_viewer::ReplayScene scene(*viewer, dataset);
+    osg::ref_ptr<tulpar_viewer::ReplayPanels> panels =
+        new tulpar_viewer::ReplayPanels(dataset, scene);
+    panels->Select(timeMs, observerId);
+    viewer->getMainView()->getEventHandlers().emplace_front(panels.get());
 
-    osg::ref_ptr<osg::Group> scene = new osg::Group;
-    scene->getOrCreateStateSet()->setMode(GL_LIGHTING, osg::StateAttribute::OFF);
-    osg::ref_ptr<osg::Geode> heading = new osg::Geode;
-    heading->addDrawable(makeLabel("SYNTHETIC FIXTURE - NO NS-3 RUN", osg::Vec3(24, 560, 0)));
-    scene->addChild(heading.get());
-
-    std::map<std::string, osg::ref_ptr<osg::PositionAttitudeTransform>> markers;
-    std::map<std::string, osg::ref_ptr<osgText::Text>> labels;
-    for (const auto& initial : snapshots.begin()->second)
+    auto last = std::chrono::steady_clock::now();
+    while (!viewer->getViewer()->done())
     {
-        auto* transform = new osg::PositionAttitudeTransform;
-        transform->setName(initial.first);
-        auto* geode = new osg::Geode;
-        auto* marker = new osg::ShapeDrawable(new osg::Sphere(osg::Vec3(), 9.f));
-        marker->setColor(osg::Vec4(0.1f, 0.75f, 0.85f, 1.f));
-        geode->addDrawable(marker);
-        auto* label = makeLabel(initial.first, osg::Vec3(18, 0, 0));
-        geode->addDrawable(label);
-        labels.emplace(initial.first, label);
-        transform->addChild(geode);
-        scene->addChild(transform);
-        markers.emplace(initial.first, transform);
+        const auto now = std::chrono::steady_clock::now();
+        panels->Advance(std::chrono::duration<double, std::milli>(now - last).count());
+        last = now;
+        viewer->frame();
     }
-
-    mainView->setSceneData(scene.get());
-    auto* window = dynamic_cast<osgViewer::GraphicsWindow*>(camera->getGraphicsContext());
-    if (window == nullptr)
-        throw std::runtime_error("No native graphics window");
-    window->setWindowName("Tulpar - synthetic position playback");
-
-    osg::ref_ptr<FrameCounter> frames = new FrameCounter;
-    camera->setFinalDrawCallback(frames.get());
-    composite->realize();
-    if (!window->isRealized())
-        throw std::runtime_error("OpenGL window failed to initialize");
-
-    std::cout.imbue(std::locale::classic());
-    std::cout << std::setprecision(std::numeric_limits<double>::max_digits10);
-    std::set<std::string> moved;
-    const auto& initial = snapshots.begin()->second;
-    for (const auto& [tick, positions] : snapshots)
-    {
-        for (const auto& [label, position] : positions)
-        {
-            auto* marker = markers.at(label).get();
-            marker->setPosition(position);
-            if (marker->getPosition() != initial.at(label))
-                moved.insert(label);
-        }
-        const unsigned previous = frames->count;
-        for (unsigned frame = 0; frame < 18 && !composite->done(); ++frame)
-        {
-            viewer->frame();
-            std::this_thread::sleep_for(std::chrono::milliseconds(16));
-        }
-        if (frames->count == previous)
-            throw std::runtime_error("Snapshot did not render");
-        for (const auto& [label, position] : positions)
-        {
-            const auto& rendered = markers.at(label)->getPosition();
-            std::cout << "tick=" << tick << " label=" << labels.at(label)->getText().createUTF8EncodedString()
-                      << " x=" << rendered.x() << " y=" << rendered.y() << '\n';
-        }
-        std::cout << "snapshot=" << tick << " rendered_frames=" << frames->count - previous << '\n';
-    }
-    std::cout << "nodes=" << markers.size() << " moved=" << moved.size()
-              << " snapshots=" << snapshots.size() << " rendered_frames=" << frames->count << '\n';
-    return 0;
 }
 
-int main(int argc, char** argv)
+} // namespace
+
+int
+main(int argc, char** argv)
 {
-    if (argc != 2)
+    uint64_t timeMs = 0;
+    const std::string_view time = argc == 4 ? argv[2] : "0";
+    const auto parsed = std::from_chars(time.data(), time.data() + time.size(), timeMs);
+    if ((argc != 2 && argc != 4) || parsed.ec != std::errc() ||
+        parsed.ptr != time.data() + time.size())
     {
-        std::cerr << "Usage: tulpar_viewer_prototype POSITION_FILE\n";
+        std::cerr << "Usage: tulpar_viewer DATASET_DIRECTORY [TIME_MS OBSERVER]\n";
         return 2;
     }
     try
     {
-        return runViewer(loadSnapshots(argv[1]));
+        const auto dataset = tulpar_viewer::LoadDataset(argv[1]);
+        std::cout << "loaded " << dataset.platforms.size() << " platforms and "
+                  << dataset.events.size() << " events of run " << dataset.runId << std::endl;
+        Run(dataset, timeMs, argc == 4 ? argv[3] : dataset.platforms.front().platformId);
+        return 0;
     }
     catch (const std::exception& error)
     {
