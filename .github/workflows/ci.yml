@@ -97,6 +97,9 @@ jobs:
       - name: Run viewer model test suite tulpar-viewer (RSD-VIS-02c to RSD-VIS-02g, RSD-VIS-05c, RSD-VIS-05d, RSD-VIS-06a to RSD-VIS-06c, RSD-VIS-07a to RSD-VIS-07d, RSD-VIS-09a to RSD-VIS-09c, RSD-VIS-10b, RSD-VIS-10c)
         working-directory: external/ns-3
         run: ./ns3 run --no-build "test-runner --test-name=tulpar-viewer --verbose"
+      - name: Logical time test suite tulpar-time (RSD-EVS-01, RSD-EVS-02)
+        working-directory: external/ns-3
+        run: ./ns3 run --no-build "test-runner --test-name=tulpar-time --verbose"
       - name: Upload G0 evidence
         if: always()
         uses: actions/upload-artifact@v4
