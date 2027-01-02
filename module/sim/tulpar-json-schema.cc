@@ -388,6 +388,17 @@ JsonSchema::Check(const JsonValue& value, const std::string& file, uint32_t firs
     return checker.m_problems;
 }
 
+std::vector<ConfigProblem>
+JsonSchema::CheckDefinition(const std::string& definition,
+                            const JsonValue& value,
+                            const std::string& file,
+                            uint32_t firstLine) const
+{
+    Checker checker(m_document, file, value, firstLine);
+    checker.Check(m_document.At("$defs").At(definition), value, "");
+    return checker.m_problems;
+}
+
 const JsonValue&
 JsonSchema::GetDocument() const
 {

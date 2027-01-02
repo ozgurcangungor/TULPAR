@@ -1,0 +1,463 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "One line of events.jsonl",
+  "description": "Envelope of a replay event (RSD-VIS-02). A reader checks each line against this schema and then against the entry of $defs that event_type names. The entries are those of docs/design/run-event.schema.json. Order, time bounds and references between lines are checked by scripts/check_replay.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "sequence", "sim_time", "event_type", "reason_refs", "payload"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "run_id": {"description": "RunId in 96 lowercase hexadecimal characters (RSD Table 4.24).", "type": "string", "pattern": "^[0-9a-f]{96}$"},
+    "sequence": {"description": "Unique and strictly increasing in file order (RSD-VIS-02c).", "type": "integer", "minimum": 0},
+    "sim_time": {"description": "Logical time in ms from the start of the run (RSD-VIS-02c).", "type": "integer", "minimum": 0},
+    "event_type": {
+      "description": "Event catalog of RSD-VIS-02b.",
+      "enum": [
+        "PlatformSample",
+        "LocalSecurityAssessment",
+        "ChannelStateChange",
+        "ObservationEvaluation",
+        "BacklogUpdate",
+        "MissionOutcome",
+        "GuestOutcome",
+        "ConnectivityLog",
+        "SatcomEvent",
+        "OperatorInput",
+        "OperatorOutcome",
+        "SafetyDecision",
+        "HistoryCorrection",
+        "Diagnostic"
+      ]
+    },
+    "platform_id": {"$ref": "#/$defs/id"},
+    "observer_id": {"$ref": "#/$defs/id"},
+    "subject_id": {"$ref": "#/$defs/id"},
+    "policy_version": {"description": "PolicyId; present in every decision event (RSD-VIS-02f).", "$ref": "#/$defs/digest"},
+    "reason_refs": {
+      "description": "References of the decision basis without a fixed limit (RSD-EVS-13); empty if there is none. A record is named by its RecordId, a decision event by its sequence number.",
+      "type": "array",
+      "items": {"pattern": "^[0-9a-f]{96}$", "minimum": 0}
+    },
+    "payload": {"type": "object"}
+  },
+  "$defs": {
+    "id": {
+      "description": "Identifier defined by the scenario; absent if it does not apply and never empty (RSD-VIS-02e).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "text": {"type": "string", "pattern": "."},
+    "digest": {
+      "description": "SHA-384 in 96 lowercase hexadecimal characters (RSD-IFC-01c).",
+      "type": "string",
+      "pattern": "^[0-9a-f]{96}$"
+    },
+    "window": {"description": "WindowIndex, uint32.", "type": "integer", "minimum": 0, "maximum": 4294967295},
+    "PlatformSample": {
+      "type": "object",
+      "required": ["platform_id"],
+      "properties": {
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["xMm", "yMm", "heightMm", "headingMdeg"],
+          "properties": {
+            "xMm": {"type": "integer"},
+            "yMm": {"type": "integer"},
+            "heightMm": {"type": "integer"},
+            "headingMdeg": {
+              "description": "Thousandths of a degree, clockwise from north.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 359999
+            }
+          }
+        }
+      }
+    },
+    "LocalSecurityAssessment": {
+      "type": "object",
+      "required": ["observer_id", "subject_id", "policy_version"],
+      "properties": {
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state"],
+          "properties": {
+            "state": {"enum": ["Trusted", "Watch", "Restricted", "Probation", "Quarantined"]},
+            "window": {"$ref": "#/$defs/window"},
+            "grade": {"enum": ["G1", "G2", "G3"]},
+            "view": {"enum": ["TestSubject"]},
+            "episode": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["episodeId", "boundary", "logicalTimeMs", "actualApplyTimeMs", "endTimeMs"],
+              "properties": {
+                "episodeId": {"type": "integer", "minimum": 1},
+                "boundary": {"enum": ["Start", "End"]},
+                "logicalTimeMs": {"type": "integer", "minimum": 0},
+                "actualApplyTimeMs": {"type": "integer", "minimum": 0},
+                "endTimeMs": {"description": "null while the episode is open (RSD-EVS-14b).", "minimum": 0}
+              }
+            },
+            "explanation": {"$ref": "#/$defs/text"}
+          }
+        }
+      }
+    },
+    "ChannelStateChange": {
+      "type": "object",
+      "required": ["observer_id", "subject_id", "policy_version"],
+      "properties": {
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["channelId", "state"],
+          "properties": {
+            "channelId": {"$ref": "#/$defs/id"},
+            "state": {"enum": ["Normal", "Flagged", "Limited"]},
+            "window": {"$ref": "#/$defs/window"},
+            "grade": {"enum": ["G1", "G2"]}
+          }
+        }
+      }
+    },
+    "ObservationEvaluation": {
+      "type": "object",
+      "required": ["observer_id", "policy_version"],
+      "properties": {
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "claimId",
+            "status",
+            "sum",
+            "positiveSum",
+            "negativeSum",
+            "positiveRoots",
+            "negativeRoots",
+            "positiveModalities",
+            "negativeModalities",
+            "roots"
+          ],
+          "properties": {
+            "claimId": {"$ref": "#/$defs/id"},
+            "window": {"$ref": "#/$defs/window"},
+            "status": {
+              "enum": ["Reported", "Corroborated", "Confirmed", "Contested", "Refuted", "Retracted", "Unknown"]
+            },
+            "sum": {"type": "integer"},
+            "positiveSum": {"type": "integer", "minimum": 0},
+            "negativeSum": {"type": "integer", "maximum": 0},
+            "positiveRoots": {"type": "integer", "minimum": 0},
+            "negativeRoots": {"type": "integer", "minimum": 0},
+            "positiveModalities": {"type": "integer", "minimum": 0, "maximum": 3},
+            "negativeModalities": {"type": "integer", "minimum": 0, "maximum": 3},
+            "roots": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["root", "contribution", "recordIds"],
+                "properties": {
+                  "root": {"$ref": "#/$defs/text"},
+                  "modality": {"enum": ["EO", "IR", "Radar"]},
+                  "contribution": {"type": "integer", "minimum": -3000, "maximum": 3000},
+                  "recordIds": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"$ref": "#/$defs/digest"}}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "BacklogUpdate": {
+      "type": "object",
+      "required": ["observer_id"],
+      "properties": {
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["claimId", "episodeId", "need", "budget"],
+          "properties": {
+            "claimId": {"$ref": "#/$defs/id"},
+            "episodeId": {"type": "integer", "minimum": 1},
+            "need": {"enum": ["Open", "Pending", "Resolved", "Exhausted"]},
+            "budget": {"type": "integer", "minimum": 0, "maximum": 3},
+            "opportunityId": {"$ref": "#/$defs/id"},
+            "window": {"$ref": "#/$defs/window"}
+          }
+        }
+      }
+    },
+    "MissionOutcome": {
+      "type": "object",
+      "required": ["observer_id", "platform_id"],
+      "properties": {
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state"],
+          "properties": {
+            "taskId": {"$ref": "#/$defs/id"},
+            "movement": {"enum": ["Return"]},
+            "state": {
+              "enum": [
+                "NotStarted",
+                "Deferred",
+                "Active",
+                "Completed",
+                "TimedOut",
+                "Rejected",
+                "Aborted",
+                "Returned",
+                "ReturnBlocked",
+                "ReturnIncomplete"
+              ]
+            },
+            "previousState": {"enum": ["NotStarted", "Deferred", "Active", "Completed", "TimedOut", "Rejected", "Aborted"]},
+            "reason": {
+              "enum": [
+                "StartConditionsMet",
+                "HoldActive",
+                "PredecessorNotTerminal",
+                "LocalSafetyRefusal",
+                "PermissionMissing",
+                "SessionMissing",
+                "WaypointsCompleted",
+                "DeadlinePassed",
+                "PermissionDeclined",
+                "PermissionWithdrawn",
+                "OpportunityClosed",
+                "SessionSetupFailed",
+                "ParticipationCompleted",
+                "Aborted",
+                "MissionEnded"
+              ]
+            },
+            "lastRefusal": {"enum": ["Malformed", "OutsideArea", "OnLand", "RestrictedZone"]},
+            "commandId": {"$ref": "#/$defs/id"}
+          }
+        }
+      }
+    },
+    "GuestOutcome": {
+      "type": "object",
+      "required": ["observer_id", "platform_id"],
+      "properties": {
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["requestId", "opportunityId", "state"],
+          "properties": {
+            "requestId": {"$ref": "#/$defs/id"},
+            "opportunityId": {"$ref": "#/$defs/id"},
+            "state": {"enum": ["Proposed", "Accepted", "Declined", "Inapplicable", "Active", "Ended"]},
+            "reason": {
+              "enum": [
+                "PermissionDeclined",
+                "PermissionWithdrawn",
+                "OpportunityClosed",
+                "SessionSetupFailed",
+                "ParticipationCompleted",
+                "Aborted",
+                "MissionEnded"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "ConnectivityLog": {
+      "type": "object",
+      "required": ["platform_id"],
+      "properties": {
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["view"],
+          "properties": {
+            "view": {"enum": ["Physical", "Logical", "Peer"]},
+            "peerId": {"$ref": "#/$defs/id"},
+            "state": {"enum": ["Open", "Closed", "Connected", "Partial", "Alone", "Unknown"]},
+            "window": {"$ref": "#/$defs/window"},
+            "routePresent": {"type": "boolean"},
+            "freshness": {"enum": ["Fresh", "Stale", "Missing"]},
+            "successCount": {"type": "integer", "minimum": 0},
+            "failureCount": {"type": "integer", "minimum": 0}
+          }
+        }
+      }
+    },
+    "SatcomEvent": {
+      "type": "object",
+      "required": ["platform_id"],
+      "properties": {
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state"],
+          "properties": {"state": {"enum": ["Available", "Unavailable"]}}
+        }
+      }
+    },
+    "OperatorInput": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["point", "choice", "scripted"],
+          "properties": {
+            "point": {"$ref": "#/$defs/id"},
+            "choice": {"enum": ["Command", "None"]},
+            "scripted": {"type": "boolean"},
+            "commandId": {"$ref": "#/$defs/id"},
+            "command": {"enum": ["HOLD", "RESUME", "ABORT", "SUPPORT"]},
+            "target": {"$ref": "#/$defs/target"},
+            "operatorIds": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"$ref": "#/$defs/id"}},
+            "expiresMs": {"type": "integer", "minimum": 0},
+            "holdCommandId": {"$ref": "#/$defs/id"}
+          }
+        }
+      }
+    },
+    "OperatorOutcome": {
+      "type": "object",
+      "required": ["observer_id", "platform_id"],
+      "properties": {
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["commandId", "command", "target", "layer", "result"],
+          "properties": {
+            "commandId": {"$ref": "#/$defs/id"},
+            "command": {"enum": ["HOLD", "RESUME", "ABORT", "SUPPORT"]},
+            "target": {"$ref": "#/$defs/target"},
+            "layer": {"enum": ["Delivery", "Acceptance", "Application"]},
+            "result": {
+              "enum": [
+                "Queued",
+                "Submitted",
+                "Deferred",
+                "Delivered",
+                "Expired",
+                "Rejected",
+                "Failed",
+                "Admitted",
+                "Duplicate",
+                "APPLIED",
+                "VOID",
+                "REJECTED"
+              ]
+            },
+            "reason": {
+              "enum": [
+                "CapacityExceeded",
+                "RetryExhausted",
+                "BadSignature",
+                "UnknownOrigin",
+                "RoleMismatch",
+                "Schema",
+                "Expired",
+                "OtherMission",
+                "InvalidProof",
+                "PolicyDenied",
+                "OutOfScope",
+                "HoldNotActive",
+                "RequestOpen",
+                "ParticipationCompleted",
+                "OpportunityClosed",
+                "Aborted",
+                "MissionEnded"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "target": {
+      "description": "A PlatformId, GROUP and a group, MISSION or an OpportunityId.",
+      "type": "string",
+      "pattern": "^(GROUP )?[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "SafetyDecision": {
+      "type": "object",
+      "required": ["observer_id", "platform_id", "policy_version"],
+      "properties": {
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["requestId", "result"],
+          "properties": {
+            "requestId": {"$ref": "#/$defs/text"},
+            "result": {"enum": ["Accepted", "Refused"]},
+            "reason": {"enum": ["Malformed", "OutsideArea", "OnLand", "RestrictedZone"]}
+          }
+        }
+      }
+    },
+    "HistoryCorrection": {
+      "description": "One event for each changed field; the values have the type of that field, or are null if it was absent.",
+      "type": "object",
+      "required": ["observer_id"],
+      "properties": {
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["correctedSequence", "window", "field", "previousValue", "correctedValue"],
+          "properties": {
+            "correctedSequence": {"type": "integer", "minimum": 0},
+            "window": {"$ref": "#/$defs/window"},
+            "field": {
+              "enum": [
+                "status",
+                "sum",
+                "positiveSum",
+                "negativeSum",
+                "positiveRoots",
+                "negativeRoots",
+                "positiveModalities",
+                "negativeModalities",
+                "roots",
+                "need",
+                "budget",
+                "opportunityId",
+                "state",
+                "grade",
+                "logicalTimeMs",
+                "endTimeMs"
+              ]
+            },
+            "previousValue": {},
+            "correctedValue": {}
+          }
+        }
+      }
+    },
+    "Diagnostic": {
+      "type": "object",
+      "required": ["observer_id"],
+      "properties": {
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": {"enum": ["UnauthenticatedMessage", "FindingExamination", "OriginTainted"]},
+            "window": {"$ref": "#/$defs/window"},
+            "grade": {"enum": ["G0"]},
+            "result": {"enum": ["Supported", "Unsupported", "Inconclusive"]},
+            "recordId": {"$ref": "#/$defs/digest"},
+            "rawDigest": {"$ref": "#/$defs/digest"},
+            "claimedOriginId": {"$ref": "#/$defs/id"},
+            "findingType": {"enum": ["F1", "F2", "F3"]},
+            "text": {"$ref": "#/$defs/text"}
+          }
+        }
+      }
+    }
+  }
+}

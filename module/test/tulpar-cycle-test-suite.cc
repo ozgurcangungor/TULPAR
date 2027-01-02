@@ -8,11 +8,23 @@
 #include "../common/tulpar-received.h"
 #include "../sim/tulpar-evaluation-barrier.h"
 
+#include "ns3/abort.h"
+#include "ns3/inet-socket-address.h"
+#include "ns3/ipv4.h"
+#include "ns3/packet.h"
+#include "ns3/rng-seed-manager.h"
 #include "ns3/simulator.h"
+#include "ns3/socket.h"
 #include "ns3/test.h"
+#include "ns3/tulpar-json.h"
+#include "ns3/tulpar-platform-network.h"
+#include "ns3/udp-socket-factory.h"
 
+#include <algorithm>
 #include <cstdint>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -253,6 +265,122 @@ class TulparCycleBarrierTestCase : public TestCase
 
 /**
  * @ingroup tulpar-tests
+ * RSD-ARC-05c in the small scenario: its four platforms send their outputs over the simulated
+ * network when they publish. The stages are stand-ins until the modules have their own.
+ */
+class TulparCycleSmallScenarioTestCase : public TestCase
+{
+  public:
+    TulparCycleSmallScenarioTestCase()
+        : TestCase("RSD-ARC-05c all evaluations of the small scenario end before the first "
+                   "publication")
+    {
+    }
+
+  private:
+    /**
+     * @param name file of the small scenario
+     * @return its content; the suite tulpar-inputs checks the files
+     */
+    static JsonValue ReadInput(const std::string& name)
+    {
+        std::ifstream file(std::string(TULPAR_INPUT_DIR) + "/small/" + name, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(file),
+                               std::istreambuf_iterator<char>()};
+        JsonValue value;
+        std::string error;
+        NS_ABORT_MSG_UNLESS(JsonValue::Parse(text, value, error), name << ": " << error);
+        return value;
+    }
+
+    void DoRun() override
+    {
+        RngSeedManager::SetSeed(1);
+        RngSeedManager::SetRun(1);
+        RngSeedManager::ResetNextStreamIndex();
+        const PlatformNetwork network =
+            SetUpPlatformNetwork(ReadInput("scenario.json"), ReadInput("harness.json"));
+        const std::vector<std::string>& ids = network.platformIds;
+        NS_TEST_ASSERT_MSG_EQ(ids.size(), 4U, "platforms of the small scenario");
+
+        constexpr uint16_t PORT = 9000;
+        constexpr uint64_t END_MS = 60000;
+        CycleRun run(ids);
+        std::vector<Ptr<Socket>> sockets;
+        for (uint32_t i = 0; i < ids.size(); ++i)
+        {
+            const Ptr<Socket> socket =
+                Socket::CreateSocket(network.nodes.Get(i), UdpSocketFactory::GetTypeId());
+            socket->Bind(InetSocketAddress(Ipv4Address::GetAny(), PORT));
+            CycleAgent* agent = run.agents.at(ids[i]).get();
+            socket->SetRecvCallback(Callback<void, Ptr<Socket>>([agent](Ptr<Socket> from) {
+                while (const Ptr<Packet> packet = from->Recv())
+                {
+                    std::string text(packet->GetSize(), '\0');
+                    packet->CopyData(reinterpret_cast<uint8_t*>(text.data()), packet->GetSize());
+                    agent->Receive(text, std::stoull(text.substr(text.find('@') + 1)));
+                }
+            }));
+            agent->onPublish = [&network, socket, i, id = ids[i]](const StepSnapshot& snapshot) {
+                const std::string text = id + "@" + std::to_string(snapshot.stepMs);
+                for (uint32_t k = 0; k < network.nodes.GetN(); ++k)
+                {
+                    if (k != i)
+                    {
+                        const Ipv4Address address =
+                            network.nodes.Get(k)->GetObject<Ipv4>()->GetAddress(1, 0).GetLocal();
+                        socket->SendTo(Create<Packet>(reinterpret_cast<const uint8_t*>(text.data()),
+                                                      text.size()),
+                                       0,
+                                       InetSocketAddress(address, PORT));
+                    }
+                }
+            };
+            sockets.push_back(socket);
+        }
+        Simulator::Stop(MilliSeconds(END_MS + 1)); // OLSR sends without an end
+        run.Run(END_MS);
+
+        std::map<uint64_t, std::vector<std::string>> evaluated;
+        std::map<uint64_t, std::size_t> published;
+        for (const auto& call : run.trace)
+        {
+            const uint64_t stepMs = call.snapshot.stepMs;
+            if (call.stage == "Publish")
+            {
+                NS_TEST_EXPECT_MSG_EQ(evaluated[stepMs].size(),
+                                      ids.size(),
+                                      call.agent << " publishes at " << stepMs << " ms");
+                ++published[stepMs];
+            }
+            else if (call.stage == "Apply")
+            {
+                evaluated[stepMs].push_back(call.agent);
+            }
+        }
+        NS_TEST_EXPECT_MSG_EQ(published.size(), END_MS / 5000, "steps of the run");
+        std::vector<std::string> ascending = ids;
+        std::sort(ascending.begin(), ascending.end());
+        for (const auto& [stepMs, agents] : evaluated)
+        {
+            NS_TEST_EXPECT_MSG_EQ((agents == ascending), true, "order at " << stepMs << " ms");
+            NS_TEST_EXPECT_MSG_EQ(published[stepMs], ids.size(), "outputs at " << stepMs << " ms");
+        }
+        // Outputs of the step at 50 000 ms are evaluated two steps later, after the routes exist.
+        for (const auto& [receiver, agent] : run.agents)
+        {
+            for (const std::string& sender : ids)
+            {
+                const bool found =
+                    agent->outputs.at(END_MS).find(sender + "@50000,") != std::string::npos;
+                NS_TEST_EXPECT_MSG_EQ(found, sender != receiver, sender << " at " << receiver);
+            }
+        }
+    }
+};
+
+/**
+ * @ingroup tulpar-tests
  * RSD-ARC-05d a decision is not visible before the publication of its step.
  */
 class TulparCycleVisibilityTestCase : public TestCase
@@ -486,6 +614,7 @@ class TulparCycleTestSuite : public TestSuite
     {
         AddTestCase(new TulparCycleStagesTestCase, Duration::QUICK);
         AddTestCase(new TulparCycleBarrierTestCase, Duration::QUICK);
+        AddTestCase(new TulparCycleSmallScenarioTestCase, Duration::QUICK);
         AddTestCase(new TulparCycleVisibilityTestCase, Duration::QUICK);
         AddTestCase(new TulparCycleOrderTestCase, Duration::QUICK);
         AddTestCase(new TulparCycleTimesTestCase, Duration::QUICK);

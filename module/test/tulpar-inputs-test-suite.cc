@@ -17,6 +17,7 @@
 #include <iterator>
 #include <map>
 #include <set>
+#include <sstream>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -242,14 +243,15 @@ class ScenarioReferenceTestCase : public ScenarioChangeTestCase
 };
 
 /**
- * RSD-EXP-13a: the reference scenario holds the roster, area, plan and opportunities of RSD
- * Section 1.4 and Section 3.11.
+ * RSD-EXP-03d and RSD-EXP-13a: the reference scenario holds the roster, area, plan and
+ * opportunities of RSD Section 1.4 and Section 3.11.
  */
 class ReferenceScenarioTestCase : public TestCase
 {
   public:
     ReferenceScenarioTestCase()
-        : TestCase("RSD-EXP-13a the reference scenario follows Section 1.4 and Section 3.11")
+        : TestCase("RSD-EXP-03d RSD-EXP-13a the reference scenario follows Section 1.4 and "
+                   "Section 3.11")
     {
     }
 
@@ -355,18 +357,74 @@ class ReferenceScenarioTestCase : public TestCase
         NS_TEST_EXPECT_MSG_EQ(second.At("waypoints").GetElements().front().At("xM").GetInteger(),
                               960,
                               "second task");
+        CheckTables(scenario);
+    }
+
+    /**
+     * Compare the area, the zone, the contacts of RSD Table 3.4 and the opportunities of RSD Table
+     * 3.5, which are written here as JSON.
+     * @param scenario the reference scenario
+     */
+    void CheckTables(const JsonValue& scenario)
+    {
+        const std::map<std::string, std::string> tables{
+            {"areaM", R"({"xMinM": 0, "xMaxM": 1000, "yMinM": 0, "yMaxM": 1000})"},
+            {"landM", R"({"xMinM": 400, "xMaxM": 600, "yMinM": 400, "yMaxM": 600})"},
+            {"zones", R"([{"zoneId": "Z1", "activeFromMs": 1590000, "activeToMs": 1680000,
+                "regionM": {"xMinM": 600, "xMaxM": 750, "yMinM": 100, "yMaxM": 250}}])"},
+            {"planEndMs", "1710000"},
+            {"missionEndMs", "1800000"},
+            {"verificationOpportunities", R"([
+                {"opportunityId": "OPP-V1", "claimId": "K4.exists", "platformId": "UAV-2",
+                 "firstWindow": 240, "lastWindow": 251},
+                {"opportunityId": "OPP-V2", "claimId": "K4.exists", "platformId": "UAV-4",
+                 "firstWindow": 258, "lastWindow": 269},
+                {"opportunityId": "OPP-V3", "claimId": "K4.exists", "platformId": "UAV-1",
+                 "firstWindow": 288, "lastWindow": 299}])"},
+            {"guestOpportunities", R"([
+                {"opportunityId": "OPP-G1", "hostId": "UAV-9", "guestId": "UAV-3",
+                 "targetGroupId": "C", "startMs": 1440000, "endMs": 1590000,
+                 "maxParticipationMs": 120000, "meetingPointM": {"xM": 400, "yM": 200}},
+                {"opportunityId": "OPP-G2", "hostId": "USV-1", "guestId": "USV-4",
+                 "targetGroupId": "A", "startMs": 1620000, "endMs": 1680000,
+                 "maxParticipationMs": 120000, "meetingPointM": {"xM": 380, "yM": 980}}])"}};
+        for (const auto& [name, text] : tables)
+        {
+            JsonValue expected;
+            std::string error;
+            NS_TEST_ASSERT_MSG_EQ(JsonValue::Parse(text, expected, error), true, error);
+            NS_TEST_EXPECT_MSG_EQ((scenario.At(name) == expected), true, name);
+        }
+        const std::vector<std::pair<int64_t, int64_t>> positions{{220, 720},
+                                                                 {800, 720},
+                                                                 {700, 650},
+                                                                 {150, 650},
+                                                                 {250, 200},
+                                                                 {300, 450},
+                                                                 {150, 300}};
+        const auto& contacts = scenario.At("contacts").GetElements();
+        NS_TEST_ASSERT_MSG_EQ(contacts.size(), positions.size(), "wrong number of contacts");
+        for (std::size_t i = 0; i < contacts.size(); ++i)
+        {
+            const std::string id = "K" + std::to_string(i + 1);
+            const JsonValue& position = contacts[i].At("positionM");
+            NS_TEST_EXPECT_MSG_EQ(contacts[i].At("contactId").GetString(), id, "contact");
+            NS_TEST_EXPECT_MSG_EQ(position.At("xM").GetInteger(), positions[i].first, id);
+            NS_TEST_EXPECT_MSG_EQ(position.At("yM").GetInteger(), positions[i].second, id);
+        }
     }
 };
 
 /**
- * RSD-EXP-01c: the agent-facing schemas have no field for the experiment type or an expected
- * outcome, and every object refuses fields that the schema does not name.
+ * RSD-EXP-01c and RSD-EXP-03b: the agent-facing schemas have no field for the experiment type, an
+ * expected outcome or a state, and every object refuses fields that the schema does not name.
  */
 class AgentFacingSchemaTestCase : public TestCase
 {
   public:
     AgentFacingSchemaTestCase()
-        : TestCase("RSD-EXP-01c the agent-facing schemas hold no experiment type or outcome")
+        : TestCase("RSD-EXP-01c RSD-EXP-03b the agent-facing schemas hold no experiment type, "
+                   "outcome or state")
     {
     }
 
@@ -659,14 +717,16 @@ class HarnessReferenceTestCase : public HarnessTestCase
 };
 
 /**
- * RSD-EXP-13d and RSD-EXP-02d: the link table, its changes and the SATCOM outage of RSD Section
- * 3.11.5. The graph properties of RSD Table 3.9 are computed from the table and not read from it.
+ * RSD-EXP-13d, RSD-EXP-02d and RSD-EXP-03c: the link table, its changes and the SATCOM outage of
+ * RSD Section 3.11.5. Every change is 2.5 s away from the window boundaries. The graph properties
+ * of RSD Table 3.9 are computed from the table and not read from it.
  */
 class HarnessLinkTestCase : public HarnessTestCase
 {
   public:
     HarnessLinkTestCase()
-        : HarnessTestCase("RSD-EXP-13d RSD-EXP-02d the links and outages follow Section 3.11.5")
+        : HarnessTestCase("RSD-EXP-13d RSD-EXP-02d RSD-EXP-03c the links and outages follow "
+                          "Section 3.11.5")
     {
     }
 
@@ -776,6 +836,15 @@ class HarnessLinkTestCase : public HarnessTestCase
         NS_TEST_ASSERT_MSG_EQ(outage.size(), 2, "SATCOM changes");
         NS_TEST_EXPECT_MSG_EQ(outage[0].At("atMs").GetInteger(), 1502500, "outage start");
         NS_TEST_EXPECT_MSG_EQ(outage[1].At("atMs").GetInteger(), 1562500, "outage end");
+        for (const auto* list : {&changes, &outage})
+        {
+            for (const JsonValue& change : *list)
+            {
+                NS_TEST_EXPECT_MSG_EQ(change.At("atMs").GetInteger() % 5000,
+                                      2500,
+                                      "distance to the window boundary");
+            }
+        }
     }
 
     std::set<std::pair<std::string, std::string>> m_open; ///< open links
@@ -873,6 +942,153 @@ class HarnessFixtureTestCase : public HarnessTestCase
                               "S5 MalformedRecord TEST-S5 257 1290000 Direct UAV-4\n",
                               "signed fixtures");
     }
+};
+
+/**
+ * RSD-EXP-13a to RSD-EXP-13c: the files of the small scenario of RSD Section 5.1. It has four
+ * platforms of the reference scenario in a chain, lasts 120 s and has one contact that all four
+ * observe.
+ */
+class SmallScenarioTestCase : public TestCase
+{
+  public:
+    SmallScenarioTestCase()
+        : TestCase("RSD-EXP-13a RSD-EXP-13b RSD-EXP-13c the small scenario follows Section 5.1")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        JsonSchema schemas[3];
+        const std::string names[3]{"scenario", "observation", "harness"};
+        std::string error;
+        for (std::size_t i = 0; i < 3; ++i)
+        {
+            NS_TEST_ASSERT_MSG_EQ(
+                schemas[i].Load(ReadInput("schema/" + names[i] + ".schema.json"), error),
+                true,
+                error);
+        }
+        const ScenarioInput reference =
+            ReadScenario(schemas[0], ReadInput("reference/scenario.json"), SCENARIO);
+        const ScenarioInput small =
+            ReadScenario(schemas[0], ReadInput("small/scenario.json"), SCENARIO);
+        NS_TEST_ASSERT_MSG_EQ(small.problems.empty(), true, "scenario.json refused");
+        const ObservationInput observations =
+            ReadObservations(schemas[1],
+                             small.scenario,
+                             ReadInput("small/observations.jsonl"),
+                             "observations.jsonl");
+        NS_TEST_ASSERT_MSG_EQ(observations.problems.empty(), true, "observations.jsonl refused");
+        const HarnessInput harness = ReadHarness(schemas[2],
+                                                 small.scenario,
+                                                 observations.rows,
+                                                 ReadInput("small/harness.json"),
+                                                 "harness.json");
+        NS_TEST_ASSERT_MSG_EQ(harness.problems.empty(), true, "harness.json refused");
+
+        NS_TEST_EXPECT_MSG_EQ(small.scenario.At("missionEndMs").GetInteger(), 120000, "duration");
+        NS_TEST_EXPECT_MSG_EQ(small.scenario.At("contacts").GetElements().size(), 1, "contacts");
+        std::string platforms;
+        for (const JsonValue& platform : small.scenario.At("platforms").GetElements())
+        {
+            platforms += platform.At("platformId").GetString() + " " +
+                         platform.At("groupId").GetString() + "\n";
+            NS_TEST_EXPECT_MSG_EQ(
+                std::ranges::count(reference.scenario.At("platforms").GetElements(), platform),
+                1,
+                platform.At("platformId").GetString() << " differs from the reference scenario");
+        }
+        NS_TEST_EXPECT_MSG_EQ(platforms, "UAV-1 A\nUAV-2 A\nUAV-5 B\nUSV-3 B\n", "platforms");
+        std::string links;
+        for (const JsonValue& link : harness.harness.At("links").GetElements())
+        {
+            links +=
+                link.GetElements()[0].GetString() + " " + link.GetElements()[1].GetString() + "\n";
+        }
+        NS_TEST_EXPECT_MSG_EQ(links, "UAV-1 UAV-2\nUAV-2 UAV-5\nUAV-5 USV-3\n", "chain");
+        std::map<int64_t, std::set<std::string>> observers;
+        for (const JsonValue& row : observations.rows)
+        {
+            observers[row.At("eventTimeMs").GetInteger()].insert(row.At("platformId").GetString());
+        }
+        NS_TEST_EXPECT_MSG_EQ(observers.size(), 12, "observed windows");
+        for (const auto& [time, ids] : observers)
+        {
+            NS_TEST_EXPECT_MSG_EQ(ids.size(), 4, "observers at " << time << " ms");
+        }
+    }
+};
+
+/**
+ * RSD-VIS-02a, RSD-VIS-02b, RSD-VIS-02d and RSD-VIS-02f: M-SIM reads the same replay schema and the
+ * same files as scripts/test_check_replay.py.
+ */
+class ReplaySchemaTestCase : public TestCase
+{
+  public:
+    ReplaySchemaTestCase()
+        : TestCase("RSD-VIS-02a RSD-VIS-02b RSD-VIS-02d RSD-VIS-02f the replay schema in M-SIM")
+    {
+    }
+
+  private:
+    /**
+     * Check every line of a file against the envelope and the entry of its event type.
+     * @param name name of the file
+     * @return the problems, one per line
+     */
+    std::string CheckEvents(const std::string& name)
+    {
+        std::string problems;
+        std::istringstream lines(ReadInput("../../test/replay/" + name));
+        std::string line;
+        for (uint32_t number = 1; std::getline(lines, line); ++number)
+        {
+            JsonValue event;
+            std::string error;
+            if (!JsonValue::Parse(line, event, error))
+            {
+                return name + ": " + error;
+            }
+            std::vector<ConfigProblem> found = m_schema.Check(event, name, number);
+            if (found.empty())
+            {
+                const std::string& type = event.At("event_type").GetString();
+                m_types.insert(type);
+                found = m_schema.CheckDefinition(type, event, name, number);
+            }
+            for (const ConfigProblem& problem : found)
+            {
+                problems += problem.ToText() + "\n";
+            }
+        }
+        return problems;
+    }
+
+    void DoRun() override
+    {
+        std::string error;
+        NS_TEST_ASSERT_MSG_EQ(m_schema.Load(ReadInput("schema/replay-event.schema.json"), error),
+                              true,
+                              error);
+        NS_TEST_EXPECT_MSG_EQ(CheckEvents("events.jsonl"), "", "sample refused");
+        NS_TEST_EXPECT_MSG_EQ(m_types.size(), 14, "event types in the sample");
+        const std::string unknown = CheckEvents("unknown-type.jsonl");
+        NS_TEST_EXPECT_MSG_EQ(unknown.starts_with("unknown-type.jsonl:3: /event_type: BadSchema: "),
+                              true,
+                              unknown);
+        const std::string missing = CheckEvents("missing-field.jsonl");
+        NS_TEST_EXPECT_MSG_EQ(
+            missing.starts_with("missing-field.jsonl:2: /policy_version: MissingField: "),
+            true,
+            missing);
+        NS_TEST_EXPECT_MSG_EQ(std::ranges::count(unknown + missing, '\n'), 2, unknown + missing);
+    }
+
+    JsonSchema m_schema;           ///< the replay schema
+    std::set<std::string> m_types; ///< event types of the valid lines
 };
 
 /**
@@ -994,6 +1210,8 @@ class TulparInputsTestSuite : public TestSuite
         AddTestCase(new HarnessReferenceTestCase, Duration::QUICK);
         AddTestCase(new HarnessLinkTestCase, Duration::QUICK);
         AddTestCase(new HarnessFixtureTestCase, Duration::QUICK);
+        AddTestCase(new SmallScenarioTestCase, Duration::QUICK);
+        AddTestCase(new ReplaySchemaTestCase, Duration::QUICK);
         AddTestCase(new ExpectedResultTestCase, Duration::QUICK);
         AddTestCase(new AgentFacingSchemaTestCase, Duration::QUICK);
         AddTestCase(new ReferenceScenarioTestCase, Duration::QUICK);
