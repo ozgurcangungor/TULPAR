@@ -5,6 +5,8 @@
  */
 #include "tulpar-agent-module.h"
 
+#include "tulpar-time.h"
+
 #include "ns3/simulator.h"
 
 namespace ns3
@@ -16,7 +18,7 @@ Event
 AgentModule::MakeEvent(const std::string& type) const
 {
     Event e;
-    e.timeNs = Simulator::Now().GetNanoSeconds();
+    e.timeMs = ToMsRoundedDown(Simulator::Now());
     e.vehicle = m_self.name;
     e.module = Code();
     e.type = type;
