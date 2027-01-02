@@ -77,5 +77,32 @@ Some acceptance criteria need the work of a later issue or the reference run. Su
 | TULPAR-506 (Berra) | RSD-MSN-04a, RSD-MSN-05b, RSD-MSN-05c, RSD-MSN-06d | TULPAR-508 (Berkan) |
 | TULPAR-507 (Çağlar) | RSD-EXP-13a | TULPAR-78 (Berra) |
 | TULPAR-507 (Çağlar) | RSD-EXP-03a | TULPAR-508 (Berkan) |
+| TULPAR-512 (Çağlar) | RSD-VIS-05b | TULPAR-508 (Berkan) |
 | TULPAR-513 (Özgür) | RSD-IFC-07b | TULPAR-78 (Berra) |
 | TULPAR-513 (Özgür) | RSD-IFC-07f | TULPAR-508 (Berkan) |
+
+## Integration tests
+
+RSD Table 5.7 requires I-01 to I-07 at G5. Each test has one author and one issue.
+
+| Test | Author | Issue |
+|---|---|---|
+| I-01 Record life cycle | Özgür | TULPAR-45 |
+| I-02 Observation and backlog | Berra | TULPAR-39 |
+| I-03 Security and mission | Berkan | TULPAR-508 |
+| I-04 Late record | Özgür | TULPAR-45 |
+| I-05 Supervision | Berra | TULPAR-78 |
+| I-06 Executed replay | Çağlar | TULPAR-512 |
+| I-07 Independence | Çağlar | TULPAR-87 |
+
+## Dates before the reference run
+
+| Date | Ready | Issue |
+|---|---|---|
+| 29 January 2027 | First version of `policy.json`, used by the fusion and security modules; frozen at G4 | TULPAR-510 |
+| 26 March 2027 | `oracle.json` on `main`; it does not change after the trial run (RSD-EXP-15c) | TULPAR-87 |
+| Week of 29 March 2027 | Trial run without the console | TULPAR-508 |
+| 2 April 2027 | Scripted console, Summary and `operator_trace.jsonl` | TULPAR-78 |
+| 2 April 2027 | Code that writes `metrics.json` | TULPAR-514 |
+| 5 to 9 April 2027 | Reference run | TULPAR-508 |
+| 20 April 2027 | Recorded human session | TULPAR-78 |
