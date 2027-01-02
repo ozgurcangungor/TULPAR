@@ -47,7 +47,8 @@ struct EventRow
 {
     const ReplayEvent* event{nullptr};    ///< the event, unchanged
     std::string label;                    ///< "Correction of event N", or "" for another event
-    std::optional<std::string> corrected; ///< value corrected later; only in the retrospective view
+    std::optional<std::string> corrected; ///< fields corrected later, with the first window of
+                                          ///< each value (retrospective view)
 };
 
 /// Row of the security panel about one platform.
@@ -64,16 +65,20 @@ struct NetworkView
     std::string satcom;             ///< recorded SATCOM state, or "Not available"
     std::vector<EventRow> physical; ///< last record of each physical link of the platform
     std::vector<EventRow> logical;  ///< last connectivity class that the platform recorded
+    std::vector<EventRow> peers;    ///< last observation of each peer that the platform recorded
 };
 
 /// Label of the physical link view.
 inline constexpr std::string_view PHYSICAL_LABEL = "Physical links (simulated channel)";
 /// Label of the logical connectivity view.
 inline constexpr std::string_view LOGICAL_LABEL = "Logical connectivity (own routing table)";
+/// Label of the observations of RSD-COM-09a.
+inline constexpr std::string_view PEER_LABEL = "Observed peers (route, freshness, delivery)";
 
 /**
  * @param payload a recorded payload
- * @return its fields as "name: value", in their recorded order
+ * @return its fields as "name: value", in their recorded order; of each independent root, the key
+ *         and the contribution, because its RecordIds stand in the references of the event
  */
 std::string ToFieldText(const Json& payload);
 
@@ -118,16 +123,16 @@ class ReplayView
                                        std::initializer_list<std::string_view> types = {}) const;
 
     /**
-     * Last event at or before the selected time for each type, platform, observer and value of one
-     * payload field.
+     * Last event at or before the selected time for each type, platform, observer and combination
+     * of values of some payload fields.
      * @param selection the selection; its observer does not matter
      * @param types the event types
-     * @param field name of the payload field, for example the claim
+     * @param fields names of the payload fields, for example the claim
      * @return the events in the order in which their group first occurs
      */
     std::vector<EventRow> GetCurrentRows(const Selection& selection,
                                          std::initializer_list<std::string_view> types,
-                                         const std::string& field) const;
+                                         std::initializer_list<std::string_view> fields) const;
 
     /**
      * @param selection the selection; its observer does not matter
@@ -149,8 +154,8 @@ class ReplayView
     std::map<std::string, std::vector<const ReplayEvent*>> m_samples;
     /// Assessments of each observer and subject.
     std::map<std::pair<std::string, std::string>, std::vector<const ReplayEvent*>> m_assessments;
-    /// Last correction of each corrected event, by its sequence number.
-    std::map<uint64_t, const ReplayEvent*> m_corrections;
+    /// Last corrected value of each field in each window, by the number of the corrected event.
+    std::map<uint64_t, std::map<std::string, std::map<int64_t, std::string>>> m_corrections;
 };
 
 /// Playback position. It reads and changes nothing but itself (RSD-VIS-07d).

@@ -27,7 +27,7 @@ PlatformSampler::Add(const std::string& platformId, Ptr<const MobilityModel> mob
 }
 
 void
-PlatformSampler::Record(ReplayLog& log)
+PlatformSampler::Record(ReplayLog& log, const std::function<uint64_t()>& nextSequence)
 {
     const auto toMm = [](double meters) { return std::to_string(std::llround(meters * 1000.0)); };
     for (Platform& platform : m_platforms)
@@ -39,7 +39,8 @@ PlatformSampler::Record(ReplayLog& log)
             platform.headingMdeg = (std::llround(degrees * 1000.0) + 360000) % 360000;
         }
         const Vector position = platform.mobility->GetPosition();
-        log.Record({.timeMs = static_cast<uint64_t>(Simulator::Now().GetMilliSeconds()),
+        log.Record({.sequence = nextSequence(),
+                    .timeMs = static_cast<uint64_t>(Simulator::Now().GetMilliSeconds()),
                     .type = "PlatformSample",
                     .platformId = platform.platformId,
                     .payload = "{\"xMm\": " + toMm(position.x) + ", \"yMm\": " + toMm(position.y) +

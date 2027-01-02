@@ -276,6 +276,10 @@ ReadScenario(std::string_view text, ReplayDataset& dataset)
     {
         throw LoadError("no platform is declared");
     }
+    for (const Json& subject : Get(scenario, "ungroupedVehicleIds", Json::Type::Array).elements)
+    {
+        dataset.testSubjects.insert(subject.text);
+    }
     dataset.area = GetRegion(scenario, "areaM");
     dataset.land = GetRegion(scenario, "landM");
     for (const Json& zone : Get(scenario, "zones", Json::Type::Array).elements)
@@ -344,8 +348,8 @@ class EventReader
     /// @return true if the type is a decision event, which has a policy (RSD-VIS-02f)
     static bool IsDecision(std::string_view type)
     {
-        return type == "LocalSecurityAssessment" || type == "ObservationEvaluation" ||
-               type == "SafetyDecision";
+        return type == "LocalSecurityAssessment" || type == "ChannelStateChange" ||
+               type == "ObservationEvaluation" || type == "SafetyDecision";
     }
 
     /**
@@ -415,7 +419,10 @@ class EventReader
         if (event.type == "LocalSecurityAssessment")
         {
             RequirePlatform("observer_id", event.observerId);
-            RequirePlatform("subject_id", event.subjectId);
+            if (!m_dataset.testSubjects.contains(event.subjectId))
+            {
+                RequirePlatform("subject_id", event.subjectId);
+            }
         }
     }
 
@@ -480,6 +487,7 @@ class EventReader
                 throw LoadError("correctedSequence names no earlier event");
             }
             GetInteger(event.payload, "window", 0, UINT32_MAX);
+            GetText(event.payload, "field");
             for (const char* name : {"previousValue", "correctedValue"})
             {
                 if (!event.payload.Find(name))

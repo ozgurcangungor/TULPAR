@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -67,6 +68,7 @@ struct ReplayDataset
     uint64_t endMs{0};                   ///< logical end of the run
     GeodeticPosition origin;             ///< display origin
     std::vector<PlatformInfo> platforms; ///< the platforms in file order
+    std::set<std::string> testSubjects;  ///< identities outside the roster (RSD-KEY-09c)
     ReplayRegion area;                   ///< operating area
     ReplayRegion land;                   ///< land square
     std::vector<ReplayZone> zones;       ///< restricted zones
