@@ -23,8 +23,9 @@ BOTAN_HEADER = f"{RULES['botan_build']['dir']}/botan_all.h"
 
 
 def make_tree(dst):
-    """Copy what the checker reads: the module and the vendored Botan header."""
+    """Copy what the checker reads: the module, the scripts and the vendored Botan header."""
     shutil.copytree(ROOT / 'module', dst / 'module')
+    shutil.copytree(ROOT / 'scripts', dst / 'scripts')
     (dst / BOTAN_HEADER).parent.mkdir(parents=True)
     shutil.copy2(ROOT / BOTAN_HEADER, dst / BOTAN_HEADER)
 
@@ -43,6 +44,13 @@ def append(root, rel, text):
     path.write_text(path.read_text(encoding='utf-8') + text, encoding='utf-8')
 
 
+def extend(root, rel, text):
+    """Append to a file, or create it."""
+    path = Path(root) / rel
+    path.write_text((path.read_text(encoding='utf-8') if path.exists() else '') + text,
+                    encoding='utf-8')
+
+
 def add_mesh_core_source(root, filename, separate_call=False):
     """Add a transport-dependent file with an arbitrary name to the mesh core target."""
     (root / 'module/agent/com' / filename).write_text('#include <ns3/socket.h>\n', encoding='utf-8')
@@ -55,6 +63,19 @@ def add_mesh_core_source(root, filename, separate_call=False):
                 source + f'\n          ${{TULPAR_DIR}}/agent/com/{filename}')
 
 
+def add_harness_source(root, name, target):
+    """Compile a new source file of M-SIM into an agent target."""
+    (root / 'module/sim' / f'{name}.cc').write_text('int g_harness;\n', encoding='utf-8')
+    append(root, 'module/CMakeLists.txt',
+           f'\ntarget_sources({target} PRIVATE ${{TULPAR_DIR}}/sim/{name}.cc)\n')
+
+
+def include_harness_header(root, name, source):
+    """Include a new header of M-SIM in an agent source file."""
+    (root / 'module/sim' / f'{name}.h').write_text('#pragma once\n', encoding='utf-8')
+    append(root, source, f'\n#include "{name}.h"\n')
+
+
 def replace(root, rel, old, new):
     path = Path(root) / rel
     content = path.read_text(encoding='utf-8')
@@ -62,9 +83,53 @@ def replace(root, rel, old, new):
     path.write_text(content.replace(old, new, 1), encoding='utf-8')
 
 
+EVALUATOR = 'scripts/evaluator/evaluator.py'
 LSC_PUSH = '    m_modules.push_back(std::make_unique<LscModule>(m_self, *m_sink, SafetyMap{}));\n'
 
 CASES = [
+    ('M-SIM reads the host clock (RSD-EVS-01c)', 'host_time',
+     lambda r: append(r, 'module/sim/tulpar-scenario.cc',
+                      '\nstatic auto t0 = std::chrono::steady_clock::now();\n')),
+    ('M-SIM reads the host clock through an alias (RSD-EVS-01c)', 'host_time',
+     lambda r: append(r, 'module/sim/tulpar-scenario.cc',
+                      '\nusing Clock = std::chrono::system_clock;\n')),
+    ('an example reads the calendar time (RSD-EVS-01c)', 'host_time',
+     lambda r: append(r, 'module/examples/tulpar-g0.cc', '\nstatic auto t0 = std::time(nullptr);\n')),
+    ('a test reads the ns-3 wall clock (RSD-EVS-01c)', 'host_time',
+     lambda r: append(r, 'module/test/tulpar-sim-test-suite.cc',
+                      '\nstatic ns3::SystemWallClockMs g_clock;\n')),
+    ('an agent opens the oracle (RSD-EXP-17a)', 'oracle',
+     lambda r: append(r, 'module/agent/obs/tulpar-obs.cc',
+                      '\nstatic std::ifstream truth("oracle.json");\n')),
+    ('M-SIM opens the oracle (RSD-EXP-17a)', 'oracle',
+     lambda r: append(r, 'module/sim/tulpar-scenario.cc',
+                      '\nstatic std::ifstream truth("oracle.json");\n')),
+    ('the input manifest code opens a file (RSD-EXP-17a)', 'oracle',
+     lambda r: extend(r, 'module/sim/tulpar-run-identity.cc',
+                      '\nstatic const char* g_name = "oracle.json";\n'
+                      'static std::ifstream g_file(g_name);\n')),
+    ('a test that may name the oracle opens it (RSD-EXP-17a)', 'oracle',
+     lambda r: extend(r, 'module/test/tulpar-inputs-test-suite.cc',
+                      '\nstatic int g_a;\nstatic std::ifstream g_file("oracle.json");\n')),
+    ('a script other than the evaluator opens the oracle (RSD-EXP-17a)', 'oracle',
+     lambda r: append(r, 'scripts/g0_analyze.py', "\nopen('out/oracle.json')\n")),
+    ('an example includes the ground-truth store (RSD-EXP-17a)', 'oracle',
+     lambda r: append(r, 'module/examples/tulpar-g0.cc',
+                      '\n#include "../sim/tulpar-ground-truth.h"\n')),
+    ('the evaluator opens a file for writing (RSD-EXP-17b)', 'evaluator',
+     lambda r: append(r, EVALUATOR, "\nopen('scenario.json', 'w')\n")),
+    ('the evaluator opens a path for appending (RSD-EXP-17b)', 'evaluator',
+     lambda r: append(r, EVALUATOR, "\nPath('scenario.json').open(mode='a')\n")),
+    ('the evaluator opens a file in a computed mode (RSD-EXP-17b)', 'evaluator',
+     lambda r: append(r, EVALUATOR, "\nopen('scenario.json', sys.argv[1])\n")),
+    ('the evaluator opens a file through another name (RSD-EXP-17b)', 'evaluator',
+     lambda r: append(r, EVALUATOR, "\nwrite = open\nwrite('scenario.json', 'w')\n")),
+    ('the evaluator writes text to a path (RSD-EXP-17b)', 'evaluator',
+     lambda r: append(r, EVALUATOR, "\nPath('scenario.json').write_text('')\n")),
+    ('the evaluator imports a module that starts processes (RSD-EXP-17b)', 'evaluator',
+     lambda r: append(r, EVALUATOR, '\nimport subprocess\n')),
+    ('the evaluator is missing (RSD-EXP-17b)', 'evaluator',
+     lambda r: (r / EVALUATOR).unlink()),
     ('viewer includes the agent state source (RSD-ARC-01d)', 'viewer',
      lambda r: append(r, 'module/examples/simdis-i01/viewer.cpp',
                       '\n#include "../../agent/evs/tulpar-evs.h"\n')),
@@ -78,10 +143,10 @@ CASES = [
                       '\n#pragma comment(lib, "ws2_32.lib")\n')),
     ('viewer links a network library (RSD-VIS-01b)', 'viewer',
      lambda r: append(r, 'module/examples/simdis-i01/CMakeLists.txt',
-                      '\ntarget_link_libraries(tulpar_viewer_prototype PRIVATE ws2_32)\n')),
+                      '\ntarget_link_libraries(tulpar_viewer PRIVATE ws2_32)\n')),
     ('viewer links the simulation library (RSD-VIS-01b)', 'viewer',
      lambda r: append(r, 'module/examples/simdis-i01/CMakeLists.txt',
-                      '\ntarget_link_libraries(tulpar_viewer_prototype PRIVATE ${libtulpar})\n')),
+                      '\ntarget_link_libraries(tulpar_viewer PRIVATE ${libtulpar})\n')),
     ('viewer writes a file (RSD-VIS-08a)', 'viewer',
      lambda r: append(r, 'module/examples/simdis-i01/viewer.cpp',
                       '\nvoid Save() { std::ofstream file("events.jsonl"); }\n')),
@@ -103,7 +168,7 @@ CASES = [
                       '\n#include "ns3/./tulpar-scenario.h"\n')),
     ('agent includes the exported harness header (MD9)', 'harness',
      lambda r: append(r, 'module/agent/mis/tulpar-mis.cc', '\n#include "ns3/tulpar-scenario.h"\n')),
-    ('LSC includes an agent module (MD19)', 'lsc',
+    ('LSC includes an agent module (RSD-LSC-03a, MD19)', 'lsc',
      lambda r: append(r, 'module/agent/lsc/tulpar-lsc.cc', '\n#include "tulpar-cry.h"\n')),
     ('security includes mission (MD5)', 'sec_motion',
      lambda r: append(r, 'module/agent/sec/tulpar-sec.cc', '\n#include "tulpar-mis.h"\n')),
@@ -115,12 +180,12 @@ CASES = [
     ('delivery target links distributed security (RSD-NET-03a)', 'delivery_boundary',
      lambda r: append(r, 'module/CMakeLists.txt',
                       '\ntarget_link_libraries(tulpar_del PRIVATE tulpar_sec)\n')),
-    ('agent reads the wall clock (RSD-SIM-01a)', 'wall_clock',
+    ('agent reads the wall clock (RSD-ARC-03b)', 'wall_clock',
      lambda r: append(r, 'module/agent/com/tulpar-com.cc',
                       '\nstatic auto t0 = std::chrono::system_clock::now();\n')),
-    ('agent uses an unseeded random device (RSD-SIM-01c)', 'wall_clock',
+    ('agent uses an unseeded random device (RSD-ARC-03b, RSD-EXP-10d)', 'wall_clock',
      lambda r: append(r, 'module/agent/evs/tulpar-evs.cc', '\nstatic std::random_device rd;\n')),
-    ('LSC target links M-CRY (MD19)', 'lsc',
+    ('LSC target links M-CRY (RSD-LSC-03a, MD19)', 'lsc',
      lambda r: replace(r, 'module/CMakeLists.txt',
                        'INCLUDE ${TULPAR_DIR}/agent/lsc\n  DEPS tulpar_common',
                        'INCLUDE ${TULPAR_DIR}/agent/lsc\n  DEPS tulpar_common tulpar_cry')),
@@ -128,6 +193,26 @@ CASES = [
      lambda r: replace(r, 'module/CMakeLists.txt',
                        'INCLUDE ${TULPAR_DIR}/agent/cry\n  DEPS tulpar_common',
                        'INCLUDE ${TULPAR_DIR}/agent/cry\n  DEPS tulpar_common ${libtulpar}')),
+    ('agent root links the harness library (RSD-EXP-02e)', 'harness',
+     lambda r: append(r, 'module/CMakeLists.txt',
+                      '\ntarget_link_libraries(tulpar_agent PRIVATE tulpar)\n')),
+    ('agent target compiles the experiment driver (RSD-EXP-02e)', 'harness',
+     lambda r: add_harness_source(r, 'tulpar-experiment-driver', 'tulpar_agent')),
+    ('M-CRY target compiles the test signer (RSD-EXP-02e)', 'harness',
+     lambda r: add_harness_source(r, 'tulpar-test-signer', 'tulpar_cry')),
+    ('M-COM target compiles the test endpoint (RSD-EXP-02e)', 'harness',
+     lambda r: add_harness_source(r, 'tulpar-test-endpoint', 'tulpar_com')),
+    ('agent includes the experiment driver (RSD-EXP-02e)', 'harness',
+     lambda r: include_harness_header(r, 'tulpar-experiment-driver',
+                                      'module/agent/root/tulpar-agent.cc')),
+    ('M-CRY includes the test signer (RSD-EXP-02e)', 'harness',
+     lambda r: include_harness_header(r, 'tulpar-test-signer', 'module/agent/cry/tulpar-cry.cc')),
+    ('M-COM includes the test endpoint (RSD-EXP-02e)', 'harness',
+     lambda r: include_harness_header(r, 'tulpar-test-endpoint',
+                                      'module/agent/com/tulpar-com.cc')),
+    ('M-DEL target compiles a source of M-SEC (RSD-NET-03a)', 'delivery_boundary',
+     lambda r: append(r, 'module/CMakeLists.txt',
+                      '\ntarget_sources(tulpar_del PRIVATE ${TULPAR_DIR}/agent/sec/tulpar-sec.cc)\n')),
     ('mesh core includes an ns-3 socket (RSD-NET-01a)', 'mesh_core',
      lambda r: append(r, 'module/agent/com/tulpar-mesh-core.cc', '\n#include "ns3/socket.h"\n')),
     ('mesh core companion source includes a socket (RSD-NET-01a)', 'mesh_core',
@@ -163,7 +248,7 @@ CASES = [
     ('M-COM links Botan with target_link_libraries (RSD-CRY-01e)', 'crypto',
      lambda r: append(r, 'module/CMakeLists.txt',
                       '\ntarget_link_libraries(tulpar_com PRIVATE tulpar_botan)\n')),
-    ('LSC links M-CRY with target_link_libraries (MD19)', 'lsc',
+    ('LSC links M-CRY with target_link_libraries (RSD-LSC-03a, MD19)', 'lsc',
      lambda r: append(r, 'module/CMakeLists.txt',
                       '\ntarget_link_libraries(tulpar_lsc PRIVATE tulpar_cry)\n')),
     ('an agent module includes Botan in angle brackets (RSD-CRY-01e)', 'crypto',

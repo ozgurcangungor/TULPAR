@@ -10,14 +10,28 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Static checks (RSD-SIM-01a, RSD-SIM-02a, MD5, MD9, MD19)
+      - name: Static checks (RSD-SIM-01a, RSD-SIM-02a, RSD-EVS-01c, RSD-EXP-17a, RSD-EXP-17b, MD5, MD9, MD19)
         run: |
           python3 tools/check_static.py --root .
           python3 tools/test_check_static.py
+      - name: Evaluator (RSD-EXP-01b, RSD-EXP-07b, RSD-EXP-11b, RSD-EXP-11c, RSD-EXP-11e, RSD-EXP-15a, RSD-EXP-15b, I-07)
+        run: |
+          python3 scripts/test_evaluator.py
+          python3 scripts/evaluator/test_predicates.py
+          python3 scripts/evaluator/test_decision_points.py
+          python3 scripts/evaluator/test_reference.py
       - name: Observation generator (RSD-EXP-02a, RSD-EXP-14b, RSD-EXP-14c, RSD-EXP-14d, RSD-EXP-14e)
         run: python3 scripts/test_make_observations.py
       - name: Run identity in Python (RSD-EXP-16c, RSD-EXP-16e)
         run: python3 scripts/test_run_identity.py
+      - name: Manifest comparison (RSD-EXP-11d)
+        run: python3 scripts/test_compare_manifests.py
+      - name: Replay schema and checker (RSD-VIS-02a to RSD-VIS-02g)
+        run: python3 scripts/test_check_replay.py
+      - name: Sample dataset (RSD-VIS-01a, RSD-VIS-02a, RSD-VIS-04a, RSD-EXP-16b)
+        run: python3 scripts/test_make_sample_dataset.py
+      - name: Demonstration checklist (RSD-EXP-20a, RSD-EXP-20b)
+        run: python3 scripts/test_check_demonstration.py
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -29,21 +43,29 @@ jobs:
   build-and-g0:
     runs-on: ubuntu-24.04
     needs: static-checks
+    env:
+      CCACHE_MAXSIZE: 500M
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain (Ubuntu 24.04, GCC 13, CMake, Ninja)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends g++-13 cmake ninja-build python3
-      - name: Cache ns-3.49 build
+          sudo apt-get install -y --no-install-recommends g++-13 cmake ninja-build python3 ccache
+      # ns-3 enables ccache when it is installed. ccache compares file contents, so ns-3 compiles once
+      # and later runs reuse its objects.
+      - name: Cache compiled objects (ccache)
         uses: actions/cache@v4
         with:
-          path: external/ns-3
-          key: ns3-3.49-${{ runner.os }}-${{ hashFiles('scripts/bootstrap.sh') }}
+          path: ~/.cache/ccache
+          key: ccache-ns3.49-${{ runner.os }}-${{ hashFiles('scripts/bootstrap.sh', 'module/**', 'third_party/**') }}
+          restore-keys: ccache-ns3.49-${{ runner.os }}-
       - name: Bootstrap ns-3.49 with the TULPAR module
         run: scripts/bootstrap.sh
       - name: Build
-        run: scripts/build.sh
+        run: |
+          ccache --zero-stats
+          scripts/build.sh
+          ccache --show-stats
       - name: Gate G0 checks
         run: scripts/g0_checks.sh
       - name: Link-state sequence (RSD-NET-02e)
@@ -58,7 +80,7 @@ jobs:
       - name: Delivery test suite tulpar-del (RSD-NET-05c, RSD-NET-05f)
         working-directory: external/ns-3
         run: ./ns3 run --no-build "test-runner --test-name=tulpar-del --verbose"
-      - name: Simulation harness test suite tulpar-sim (TULPAR-490, RSD-COM-01a)
+      - name: Simulation harness test suite tulpar-sim (TULPAR-490, RSD-COM-01a, RSD-EXP-10b, RSD-EXP-10c, RSD-EXP-12b, RSD-EXP-12e)
         working-directory: external/ns-3
         run: ./ns3 run --no-build "test-runner --test-name=tulpar-sim --verbose"
       - name: Run input test suite tulpar-inputs (RSD-EXP-01a, RSD-EXP-01c, RSD-EXP-02d, RSD-EXP-13a, RSD-EXP-13b, RSD-EXP-13c, RSD-EXP-13d, RSD-EXP-13f)
@@ -73,6 +95,15 @@ jobs:
       - name: Run life cycle test suite tulpar-life-cycle (RSD-EXP-12a to RSD-EXP-12e, RSD-EXP-16f)
         working-directory: external/ns-3
         run: ./ns3 run --no-build "test-runner --test-name=tulpar-life-cycle --verbose"
+      - name: Run replay log test suite tulpar-replay (RSD-VIS-01a, RSD-VIS-01c, RSD-VIS-03a to RSD-VIS-03c, RSD-VIS-04a to RSD-VIS-04c, I-06)
+        working-directory: external/ns-3
+        run: ./ns3 run --no-build "test-runner --test-name=tulpar-replay --verbose"
+      - name: Run viewer model test suite tulpar-viewer (RSD-VIS-02c to RSD-VIS-02g, RSD-VIS-05c, RSD-VIS-05d, RSD-VIS-06a to RSD-VIS-06c, RSD-VIS-07a to RSD-VIS-07d, RSD-VIS-09a to RSD-VIS-09c, RSD-VIS-10b, RSD-VIS-10c)
+        working-directory: external/ns-3
+        run: ./ns3 run --no-build "test-runner --test-name=tulpar-viewer --verbose"
+      - name: Logical time test suite tulpar-time (RSD-EVS-01, RSD-EVS-02)
+        working-directory: external/ns-3
+        run: ./ns3 run --no-build "test-runner --test-name=tulpar-time --verbose"
       - name: Upload G0 evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -26,4 +26,4 @@ ln -sfn "$ROOT/module" "$NS3/contrib/tulpar"
 
 cd "$NS3"
 ./ns3 configure -G Ninja --build-profile=default --enable-examples --enable-tests \
-    --enable-modules="tulpar"
+    --enable-modules="tulpar" --filter-module-examples-and-tests="tulpar"

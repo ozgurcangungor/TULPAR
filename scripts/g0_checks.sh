@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # Gate G0 checks (RSD v1.1 Section 5.4):
-#   1. static checks and their self-test          RSD-SIM-01a, RSD-SIM-02a, MD5, MD9, MD19
+#   1. static checks and their self-test          RSD-SIM-01a, RSD-SIM-02a, RSD-EXP-17a,
+#                                                  RSD-EXP-17b, MD5, MD9, MD19
 #   2. ns-3 test suite tulpar-g0 (in one process)  RSD-SIM-01c, RSD-SIM-01d, RSD-SIM-02b,
 #                                                  RSD-NET-01c, RSD-EVS-01a
 #   3. same seed in two processes                  RSD-SIM-01d, gate I-07
