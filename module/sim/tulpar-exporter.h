@@ -14,6 +14,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -41,8 +42,9 @@ class PlatformSampler
      * Write one PlatformSample for each platform at the current time, in the order of Add. Use it
      * with ScheduleSamples.
      * @param log the replay log
+     * @param nextSequence gives the next sequence number of eventlog.jsonl
      */
-    void Record(ReplayLog& log);
+    void Record(ReplayLog& log, const std::function<uint64_t()>& nextSequence);
 
   private:
     /// A platform and its last heading.

@@ -243,14 +243,15 @@ class ScenarioReferenceTestCase : public ScenarioChangeTestCase
 };
 
 /**
- * RSD-EXP-13a: the reference scenario holds the roster, area, plan and opportunities of RSD
- * Section 1.4 and Section 3.11.
+ * RSD-EXP-03d and RSD-EXP-13a: the reference scenario holds the roster, area, plan and
+ * opportunities of RSD Section 1.4 and Section 3.11.
  */
 class ReferenceScenarioTestCase : public TestCase
 {
   public:
     ReferenceScenarioTestCase()
-        : TestCase("RSD-EXP-13a the reference scenario follows Section 1.4 and Section 3.11")
+        : TestCase("RSD-EXP-03d RSD-EXP-13a the reference scenario follows Section 1.4 and "
+                   "Section 3.11")
     {
     }
 
@@ -356,18 +357,74 @@ class ReferenceScenarioTestCase : public TestCase
         NS_TEST_EXPECT_MSG_EQ(second.At("waypoints").GetElements().front().At("xM").GetInteger(),
                               960,
                               "second task");
+        CheckTables(scenario);
+    }
+
+    /**
+     * Compare the area, the zone, the contacts of RSD Table 3.4 and the opportunities of RSD Table
+     * 3.5, which are written here as JSON.
+     * @param scenario the reference scenario
+     */
+    void CheckTables(const JsonValue& scenario)
+    {
+        const std::map<std::string, std::string> tables{
+            {"areaM", R"({"xMinM": 0, "xMaxM": 1000, "yMinM": 0, "yMaxM": 1000})"},
+            {"landM", R"({"xMinM": 400, "xMaxM": 600, "yMinM": 400, "yMaxM": 600})"},
+            {"zones", R"([{"zoneId": "Z1", "activeFromMs": 1590000, "activeToMs": 1680000,
+                "regionM": {"xMinM": 600, "xMaxM": 750, "yMinM": 100, "yMaxM": 250}}])"},
+            {"planEndMs", "1710000"},
+            {"missionEndMs", "1800000"},
+            {"verificationOpportunities", R"([
+                {"opportunityId": "OPP-V1", "claimId": "K4.exists", "platformId": "UAV-2",
+                 "firstWindow": 240, "lastWindow": 251},
+                {"opportunityId": "OPP-V2", "claimId": "K4.exists", "platformId": "UAV-4",
+                 "firstWindow": 258, "lastWindow": 269},
+                {"opportunityId": "OPP-V3", "claimId": "K4.exists", "platformId": "UAV-1",
+                 "firstWindow": 288, "lastWindow": 299}])"},
+            {"guestOpportunities", R"([
+                {"opportunityId": "OPP-G1", "hostId": "UAV-9", "guestId": "UAV-3",
+                 "targetGroupId": "C", "startMs": 1440000, "endMs": 1590000,
+                 "maxParticipationMs": 120000, "meetingPointM": {"xM": 400, "yM": 200}},
+                {"opportunityId": "OPP-G2", "hostId": "USV-1", "guestId": "USV-4",
+                 "targetGroupId": "A", "startMs": 1620000, "endMs": 1680000,
+                 "maxParticipationMs": 120000, "meetingPointM": {"xM": 380, "yM": 980}}])"}};
+        for (const auto& [name, text] : tables)
+        {
+            JsonValue expected;
+            std::string error;
+            NS_TEST_ASSERT_MSG_EQ(JsonValue::Parse(text, expected, error), true, error);
+            NS_TEST_EXPECT_MSG_EQ((scenario.At(name) == expected), true, name);
+        }
+        const std::vector<std::pair<int64_t, int64_t>> positions{{220, 720},
+                                                                 {800, 720},
+                                                                 {700, 650},
+                                                                 {150, 650},
+                                                                 {250, 200},
+                                                                 {300, 450},
+                                                                 {150, 300}};
+        const auto& contacts = scenario.At("contacts").GetElements();
+        NS_TEST_ASSERT_MSG_EQ(contacts.size(), positions.size(), "wrong number of contacts");
+        for (std::size_t i = 0; i < contacts.size(); ++i)
+        {
+            const std::string id = "K" + std::to_string(i + 1);
+            const JsonValue& position = contacts[i].At("positionM");
+            NS_TEST_EXPECT_MSG_EQ(contacts[i].At("contactId").GetString(), id, "contact");
+            NS_TEST_EXPECT_MSG_EQ(position.At("xM").GetInteger(), positions[i].first, id);
+            NS_TEST_EXPECT_MSG_EQ(position.At("yM").GetInteger(), positions[i].second, id);
+        }
     }
 };
 
 /**
- * RSD-EXP-01c: the agent-facing schemas have no field for the experiment type or an expected
- * outcome, and every object refuses fields that the schema does not name.
+ * RSD-EXP-01c and RSD-EXP-03b: the agent-facing schemas have no field for the experiment type, an
+ * expected outcome or a state, and every object refuses fields that the schema does not name.
  */
 class AgentFacingSchemaTestCase : public TestCase
 {
   public:
     AgentFacingSchemaTestCase()
-        : TestCase("RSD-EXP-01c the agent-facing schemas hold no experiment type or outcome")
+        : TestCase("RSD-EXP-01c RSD-EXP-03b the agent-facing schemas hold no experiment type, "
+                   "outcome or state")
     {
     }
 
@@ -660,14 +717,16 @@ class HarnessReferenceTestCase : public HarnessTestCase
 };
 
 /**
- * RSD-EXP-13d and RSD-EXP-02d: the link table, its changes and the SATCOM outage of RSD Section
- * 3.11.5. The graph properties of RSD Table 3.9 are computed from the table and not read from it.
+ * RSD-EXP-13d, RSD-EXP-02d and RSD-EXP-03c: the link table, its changes and the SATCOM outage of
+ * RSD Section 3.11.5. Every change is 2.5 s away from the window boundaries. The graph properties
+ * of RSD Table 3.9 are computed from the table and not read from it.
  */
 class HarnessLinkTestCase : public HarnessTestCase
 {
   public:
     HarnessLinkTestCase()
-        : HarnessTestCase("RSD-EXP-13d RSD-EXP-02d the links and outages follow Section 3.11.5")
+        : HarnessTestCase("RSD-EXP-13d RSD-EXP-02d RSD-EXP-03c the links and outages follow "
+                          "Section 3.11.5")
     {
     }
 
@@ -777,6 +836,15 @@ class HarnessLinkTestCase : public HarnessTestCase
         NS_TEST_ASSERT_MSG_EQ(outage.size(), 2, "SATCOM changes");
         NS_TEST_EXPECT_MSG_EQ(outage[0].At("atMs").GetInteger(), 1502500, "outage start");
         NS_TEST_EXPECT_MSG_EQ(outage[1].At("atMs").GetInteger(), 1562500, "outage end");
+        for (const auto* list : {&changes, &outage})
+        {
+            for (const JsonValue& change : *list)
+            {
+                NS_TEST_EXPECT_MSG_EQ(change.At("atMs").GetInteger() % 5000,
+                                      2500,
+                                      "distance to the window boundary");
+            }
+        }
     }
 
     std::set<std::pair<std::string, std::string>> m_open; ///< open links

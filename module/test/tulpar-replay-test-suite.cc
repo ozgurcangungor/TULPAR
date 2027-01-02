@@ -38,6 +38,18 @@ const std::string POLICY(96, 'b');         ///< PolicyId of the tests
 constexpr uint64_t REFERENCE_MS = 1805000; ///< end of the reference run
 
 /**
+ * @param sequence a sequence number
+ * @param event an event
+ * @return the event with the number
+ */
+ReplayEvent
+Numbered(uint64_t sequence, ReplayEvent event)
+{
+    event.sequence = sequence;
+    return event;
+}
+
+/**
  * @param timeMs logical time
  * @param platform the platform
  * @return a position sample
@@ -120,10 +132,13 @@ class SamplingTestCase : public ReplayTestCase
     void DoRun() override
     {
         ReplayLog log(m_schema, RUN_ID, REFERENCE_MS);
-        ScheduleSamples(REFERENCE_MS, [&log] {
+        uint64_t sequence = 0;
+        ScheduleSamples(REFERENCE_MS, [&] {
             for (int i = 1; i <= 19; ++i)
             {
-                log.Record(Sample(Simulator::Now().GetMilliSeconds(), "P-" + std::to_string(i)));
+                log.Record(
+                    Numbered(sequence++,
+                             Sample(Simulator::Now().GetMilliSeconds(), "P-" + std::to_string(i))));
             }
         });
         Simulator::Run();
@@ -159,26 +174,44 @@ class StateTestCase : public ReplayTestCase
     void DoRun() override
     {
         ReplayLog log(m_schema, RUN_ID, REFERENCE_MS);
-        NS_TEST_EXPECT_MSG_EQ(log.RecordState(Assessment(0, "UAV-6", "Normal")), 1, "initial");
-        NS_TEST_EXPECT_MSG_EQ(log.RecordState(Assessment(0, "UAV-6", "Normal")), 0, "duplicate");
-        NS_TEST_EXPECT_MSG_EQ(log.RecordState(Assessment(0, "USV-4", "Normal")), 2, "subject");
-        NS_TEST_EXPECT_MSG_EQ(log.RecordState(Assessment(5000, "UAV-6", "Normal")), 0, "same");
-        NS_TEST_EXPECT_MSG_EQ(log.RecordState(Assessment(10000, "UAV-6", "Limited")), 3, "change");
-        NS_TEST_EXPECT_MSG_EQ(log.RecordState(Assessment(15000, "UAV-6", "Normal")), 4, "return");
+        uint64_t sequence = 0;
+        const auto record = [&](const ReplayEvent& event, const std::string& item = "") {
+            return log.RecordState(Numbered(sequence++, event), item);
+        };
+        NS_TEST_EXPECT_MSG_EQ(record(Assessment(0, "UAV-6", "Trusted")), true, "initial");
+        NS_TEST_EXPECT_MSG_EQ(record(Assessment(0, "UAV-6", "Trusted")), false, "duplicate");
+        NS_TEST_EXPECT_MSG_EQ(record(Assessment(0, "USV-4", "Trusted")), true, "subject");
+        NS_TEST_EXPECT_MSG_EQ(record(Assessment(5000, "UAV-6", "Trusted")), false, "same");
+        NS_TEST_EXPECT_MSG_EQ(record(Assessment(10000, "UAV-6", "Watch")), true, "change");
+        NS_TEST_EXPECT_MSG_EQ(record(Assessment(15000, "UAV-6", "Trusted")), true, "return");
 
-        // Two claims have separate states although their identities are equal.
-        ReplayEvent claim{.timeMs = 15000,
-                          .type = "ObservationEvaluation",
-                          .observerId = "UAV-4",
-                          .policyVersion = POLICY};
-        NS_TEST_EXPECT_MSG_EQ(log.RecordState(claim, "K1"), 5, "first claim");
-        NS_TEST_EXPECT_MSG_EQ(log.RecordState(claim, "K2"), 6, "second claim");
-        NS_TEST_EXPECT_MSG_EQ(log.RecordState(claim, "K1"), 0, "unchanged claim");
+        // Two links have separate states although their identities are equal.
+        const auto link = [](const std::string& peer) {
+            return ReplayEvent{.timeMs = 15000,
+                               .type = "ConnectivityLog",
+                               .platformId = "UAV-4",
+                               .payload = R"({"view": "Physical", "peerId": )" +
+                                          ToJsonString(peer) + R"(, "state": "Open"})"};
+        };
+        NS_TEST_EXPECT_MSG_EQ(record(link("UAV-1"), "UAV-1"), true, "first link");
+        NS_TEST_EXPECT_MSG_EQ(record(link("UAV-2"), "UAV-2"), true, "second link");
+        NS_TEST_EXPECT_MSG_EQ(record(link("UAV-1"), "UAV-1"), false, "unchanged link");
 
         // An input is no state: two equal ones are two events.
-        const ReplayEvent input{.timeMs = 15000, .type = "OperatorInput"};
-        NS_TEST_EXPECT_MSG_EQ(log.Record(input), 7, "first input");
-        NS_TEST_EXPECT_MSG_EQ(log.Record(input), 8, "second input");
+        const ReplayEvent input{.timeMs = 15000,
+                                .type = "OperatorInput",
+                                .payload =
+                                    R"({"point": "DP1", "choice": "None", "scripted": true})"};
+        log.Record(Numbered(sequence++, input));
+        log.Record(Numbered(sequence++, input));
+
+        // The events keep their numbers; those that were not written leave gaps.
+        std::string numbers;
+        for (const JsonValue& event : Events(log))
+        {
+            numbers += std::to_string(event.At("sequence").GetInteger()) + " ";
+        }
+        NS_TEST_EXPECT_MSG_EQ(numbers, "0 2 4 5 6 7 9 10 ", "sequence numbers");
     }
 };
 
@@ -196,14 +229,16 @@ class OrderTestCase : public ReplayTestCase
     {
         const uint64_t endMs = 497000;
         ReplayLog log(m_schema, RUN_ID, endMs);
-        const auto change = [&log](const std::string& state) {
-            log.RecordState(Assessment(Simulator::Now().GetMilliSeconds(), "USV-4", state));
+        uint64_t next = 0;
+        const auto change = [&](const std::string& state) {
+            log.RecordState(
+                Numbered(next++, Assessment(Simulator::Now().GetMilliSeconds(), "USV-4", state)));
         };
-        ScheduleSamples(endMs, [&log] {
-            log.Record(Sample(Simulator::Now().GetMilliSeconds(), "UAV-4"));
+        ScheduleSamples(endMs, [&] {
+            log.Record(Numbered(next++, Sample(Simulator::Now().GetMilliSeconds(), "UAV-4")));
         });
         Simulator::Schedule(MilliSeconds(495000), [&] { change("Restricted"); }); // 08:15.000
-        Simulator::Schedule(MilliSeconds(495500), [&] { change("Normal"); });
+        Simulator::Schedule(MilliSeconds(495500), [&] { change("Trusted"); });
         Simulator::Run();
         Simulator::Destroy();
 
@@ -211,7 +246,7 @@ class OrderTestCase : public ReplayTestCase
         int64_t sequence = 0;
         for (const JsonValue& event : Events(log))
         {
-            NS_TEST_EXPECT_MSG_EQ(event.At("sequence").GetInteger(), ++sequence, "sequence");
+            NS_TEST_EXPECT_MSG_EQ(event.At("sequence").GetInteger(), sequence++, "sequence");
             const int64_t timeMs = event.At("sim_time").GetInteger();
             if (timeMs >= 495000)
             {
@@ -254,22 +289,24 @@ class RefusalTestCase : public ReplayTestCase
 
     /**
      * @param corrected sequence number of the corrected event
+     * @param previous previous value
      * @return a history correction
      */
-    static ReplayEvent Correction(uint64_t corrected)
+    static ReplayEvent Correction(uint64_t corrected, const std::string& previous = "8832")
     {
         return {.timeMs = 2000,
                 .type = "HistoryCorrection",
                 .observerId = "UAV-4",
                 .payload = "{\"correctedSequence\": " + std::to_string(corrected) +
-                           R"(, "window": 0, "previousValue": 8832, "correctedValue": 11776})"};
+                           R"(, "window": 0, "field": "sum", "previousValue": )" + previous +
+                           R"(, "correctedValue": 11776})"};
     }
 
     void DoRun() override
     {
         ReplayLog log(m_schema, RUN_ID, 3000);
-        log.Record(Sample(2000, "UAV-4"));
-        log.Record(Assessment(2000, "USV-4", "Normal"));
+        log.Record(Numbered(1, Sample(2000, "UAV-4")));
+        log.Record(Numbered(5, Assessment(2000, "USV-4", "Trusted"))); // other events between them
         const std::string text = log.GetText();
         NS_TEST_EXPECT_MSG_EQ(
             text,
@@ -279,19 +316,18 @@ class RefusalTestCase : public ReplayTestCase
                 "\"yMm\": -2000, \"heightMm\": 0, \"headingMdeg\": 0}}\n"
                 "{\"schema_version\": 1, \"run_id\": \"" +
                 RUN_ID +
-                "\", \"sequence\": 2, \"sim_time\": 2000, \"event_type\": "
+                "\", \"sequence\": 5, \"sim_time\": 2000, \"event_type\": "
                 "\"LocalSecurityAssessment\", \"observer_id\": \"UAV-4\", \"subject_id\": "
                 "\"USV-4\", \"policy_version\": \"" +
-                POLICY + "\", \"reason_refs\": [], \"payload\": {\"state\": \"Normal\"}}\n",
+                POLICY + "\", \"reason_refs\": [], \"payload\": {\"state\": \"Trusted\"}}\n",
             "form of the lines");
 
-        ReplayEvent noPolicy = Assessment(2000, "USV-4", "Normal");
+        ReplayEvent noPolicy = Assessment(2000, "USV-4", "Trusted");
         noPolicy.policyVersion = "";
-        const ReplayEvent real{.timeMs = 2000, .type = "Diagnostic", .payload = R"({"a": [0.5]})"};
         const ReplayEvent open{.timeMs = 2000, .type = "Diagnostic", .payload = "{"};
         const ReplayEvent lines{.timeMs = 2000, .type = "Diagnostic", .payload = "{\n}"};
         const auto referring = [](const std::string& references) {
-            ReplayEvent event = Assessment(2000, "USV-4", "Limited");
+            ReplayEvent event = Assessment(2000, "USV-4", "Watch");
             event.reasonRefs = references;
             return event;
         };
@@ -299,26 +335,35 @@ class RefusalTestCase : public ReplayTestCase
             {{.timeMs = 2000, .type = "RecordAdmission"}, "/event_type"},
             {Sample(3000, ""), "/platform_id"},
             {noPolicy, "/policy_version"},
-            {real, "no integer"},
+            {Correction(5, "[0.5]"), "no integer"},
             {open, "events.jsonl:3: "},
             {lines, "line break"},
-            {Assessment(1999, "USV-4", "Limited"), "time 1999 ms"},
-            {Assessment(3001, "USV-4", "Limited"), "time 3001 ms"},
+            {Assessment(1999, "USV-4", "Watch"), "time 1999 ms"},
+            {Assessment(3001, "USV-4", "Watch"), "time 3001 ms"},
             {Sample(2000, "UAV-5"), "after another event"},
-            {Correction(3), "not earlier"},
+            {Correction(7), "not earlier"},         // the event itself
+            {Correction(2), "not earlier"},         // not in this file
             {referring("[1]"), "neither a record"}, // a position sample
-            {referring("[3]"), "neither a record"}, // the event itself
+            {referring("[7]"), "neither a record"}, // the event itself
             {referring("[null]"), "neither a record"},
             {referring(R"(["abc"])"), "/reason_refs/0"},
         };
         for (const auto& [event, reason] : invalid)
         {
-            const std::string error = GetError(log, event);
+            const std::string error = GetError(log, Numbered(7, event));
             NS_TEST_EXPECT_MSG_NE(error.find(reason), std::string::npos, reason + ": " + error);
         }
+        for (const uint64_t sequence : {4, 5})
+        {
+            const std::string error =
+                GetError(log, Numbered(sequence, Assessment(2000, "USV-4", "Watch")));
+            NS_TEST_EXPECT_MSG_NE(error.find("follows 5"), std::string::npos, error);
+        }
         NS_TEST_EXPECT_MSG_EQ(log.GetText(), text, "a refused event changed the log");
-        NS_TEST_EXPECT_MSG_EQ(log.Record(Correction(2)), 3, "sequence after the refusals");
-        NS_TEST_EXPECT_MSG_EQ(log.Record(referring("[2, \"" + RUN_ID + "\"]")), 4, "references");
+        NS_TEST_EXPECT_MSG_EQ(GetError(log, Numbered(7, Correction(5))), "", "correction");
+        NS_TEST_EXPECT_MSG_EQ(GetError(log, Numbered(8, referring("[5, \"" + RUN_ID + "\"]"))),
+                              "",
+                              "references");
     }
 };
 
@@ -397,7 +442,8 @@ class PlatformSamplerTestCase : public ReplayTestCase
         PlatformSampler sampler;
         sampler.Add("UAV-1", mobility);
         ReplayLog log(m_schema, RUN_ID, 6000);
-        ScheduleSamples(6000, [&] { sampler.Record(log); });
+        uint64_t sequence = 0;
+        ScheduleSamples(6000, [&] { sampler.Record(log, [&] { return sequence++; }); });
         const std::vector<Vector> velocities{Vector(0.0, 25.0, 0.0),
                                              Vector(25.0, 0.0, 0.0),
                                              Vector(0.0, -8.0, 0.0),

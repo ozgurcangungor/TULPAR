@@ -8,6 +8,7 @@
 
 #include "replay-dataset.h"
 
+#include <array>
 #include <cstdint>
 #include <initializer_list>
 #include <map>
@@ -46,7 +47,8 @@ struct EventRow
 {
     const ReplayEvent* event{nullptr};    ///< the event, unchanged
     std::string label;                    ///< "Correction of event N", or "" for another event
-    std::optional<std::string> corrected; ///< value corrected later; only in the retrospective view
+    std::optional<std::string> corrected; ///< fields corrected later, with the first window of
+                                          ///< each value (retrospective view)
 };
 
 /// Row of the security panel about one platform.
@@ -56,6 +58,35 @@ struct SecurityRow
     std::string status;    ///< text if there is no assessment, otherwise ""
     EventRow assessment;   ///< the assessment; its event is null if there is none
 };
+
+/// Network and SATCOM panel of one platform (RSD-VIS-10f).
+struct NetworkView
+{
+    std::string satcom;             ///< recorded SATCOM state, or "Not available"
+    std::vector<EventRow> physical; ///< last record of each physical link of the platform
+    std::vector<EventRow> logical;  ///< last connectivity class that the platform recorded
+    std::vector<EventRow> peers;    ///< last observation of each peer that the platform recorded
+};
+
+/// Label of the physical link view.
+inline constexpr std::string_view PHYSICAL_LABEL = "Physical links (simulated channel)";
+/// Label of the logical connectivity view.
+inline constexpr std::string_view LOGICAL_LABEL = "Logical connectivity (own routing table)";
+/// Label of the observations of RSD-COM-09a.
+inline constexpr std::string_view PEER_LABEL = "Observed peers (route, freshness, delivery)";
+
+/**
+ * @param payload a recorded payload
+ * @return its fields as "name: value", in their recorded order; of each independent root, the key
+ *         and the contribution, because its RecordIds stand in the references of the event
+ */
+std::string ToFieldText(const Json& payload);
+
+/**
+ * @param row a row of the security panel
+ * @return the recorded state, with a later correction beside it, or why there is none
+ */
+std::string ToStatusText(const SecurityRow& row);
 
 /**
  * The recorded state of a dataset at a selected time. Every result depends only on the dataset and
@@ -91,6 +122,25 @@ class ReplayView
     std::vector<EventRow> GetEventRows(const Selection& selection,
                                        std::initializer_list<std::string_view> types = {}) const;
 
+    /**
+     * Last event at or before the selected time for each type, platform, observer and combination
+     * of values of some payload fields.
+     * @param selection the selection; its observer does not matter
+     * @param types the event types
+     * @param fields names of the payload fields, for example the claim
+     * @return the events in the order in which their group first occurs
+     */
+    std::vector<EventRow> GetCurrentRows(const Selection& selection,
+                                         std::initializer_list<std::string_view> types,
+                                         std::initializer_list<std::string_view> fields) const;
+
+    /**
+     * @param selection the selection; its observer does not matter
+     * @param platformId a platform
+     * @return its network and SATCOM panel
+     */
+    NetworkView GetNetworkView(const Selection& selection, const std::string& platformId) const;
+
   private:
     /**
      * @param event an event
@@ -104,8 +154,8 @@ class ReplayView
     std::map<std::string, std::vector<const ReplayEvent*>> m_samples;
     /// Assessments of each observer and subject.
     std::map<std::pair<std::string, std::string>, std::vector<const ReplayEvent*>> m_assessments;
-    /// Last correction of each corrected event, by its sequence number.
-    std::map<uint64_t, const ReplayEvent*> m_corrections;
+    /// Last corrected value of each field in each window, by the number of the corrected event.
+    std::map<uint64_t, std::map<std::string, std::map<int64_t, std::string>>> m_corrections;
 };
 
 /// Playback position. It reads and changes nothing but itself (RSD-VIS-07d).
@@ -138,6 +188,34 @@ class PlaybackCursor
     double m_timeMs{0.0};  ///< logical time with the fraction of the last step
     double m_speed{1.0};   ///< the speed
     bool m_playing{false}; ///< true during the playback
+};
+
+/// Display layers that the user can hide (RSD-VIS-10g).
+enum class SceneLayer
+{
+    Regions, ///< area, land and restricted zones
+    Markers, ///< platform markers
+    Sensors  ///< illustrative sensor circles
+};
+
+/// Visibility of the display layers. Every layer is shown at the start.
+class LayerSelection
+{
+  public:
+    /**
+     * @param layer a layer
+     * @param shown true to show it; the other layers stay as they are
+     */
+    void SetShown(SceneLayer layer, bool shown);
+
+    /**
+     * @param layer a layer
+     * @return true if it is shown
+     */
+    bool IsShown(SceneLayer layer) const;
+
+  private:
+    std::array<bool, 3> m_shown{true, true, true}; ///< one value for each SceneLayer
 };
 
 /**

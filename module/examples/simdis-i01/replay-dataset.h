@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -42,6 +43,24 @@ struct ReplayEvent
     Json payload;                 ///< the payload, unchanged
 };
 
+/// Rectangle in meters of the local frame.
+struct ReplayRegion
+{
+    double xMinM{0.0}; ///< western edge
+    double xMaxM{0.0}; ///< eastern edge
+    double yMinM{0.0}; ///< southern edge
+    double yMaxM{0.0}; ///< northern edge
+};
+
+/// Restricted zone of the scenario.
+struct ReplayZone
+{
+    std::string zoneId;  ///< its identifier
+    ReplayRegion region; ///< its region
+    uint64_t fromMs{0};  ///< first logical time at which it is active
+    uint64_t toMs{0};    ///< first logical time at which it is no longer active
+};
+
 /// A loaded dataset. The viewer never changes it.
 struct ReplayDataset
 {
@@ -49,6 +68,10 @@ struct ReplayDataset
     uint64_t endMs{0};                   ///< logical end of the run
     GeodeticPosition origin;             ///< display origin
     std::vector<PlatformInfo> platforms; ///< the platforms in file order
+    std::set<std::string> testSubjects;  ///< identities outside the roster (RSD-KEY-09c)
+    ReplayRegion area;                   ///< operating area
+    ReplayRegion land;                   ///< land square
+    std::vector<ReplayZone> zones;       ///< restricted zones
     std::vector<ReplayEvent> events;     ///< the events in sequence order
 };
 

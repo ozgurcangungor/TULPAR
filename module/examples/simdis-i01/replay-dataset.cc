@@ -183,7 +183,7 @@ RequireVersion(const Json& object, std::string_view name)
  * @return the number
  */
 double
-GetDegrees(const Json& object, std::string_view name, double limit)
+GetNumber(const Json& object, std::string_view name, double limit)
 {
     const Json* value = object.Find(name);
     if (!value || (value->type != Json::Type::Integer && value->type != Json::Type::Real))
@@ -221,13 +221,29 @@ ReadManifest(std::string_view text, ReplayDataset& dataset)
     Require(coordinates, "unit", "m");
     const Json& display = Get(manifest, "display", Json::Type::Object);
     Require(display, "datum", "WGS 84");
-    dataset.origin.latitudeDeg = GetDegrees(display, "originLatitudeDeg", 90.0);
-    dataset.origin.longitudeDeg = GetDegrees(display, "originLongitudeDeg", 180.0);
+    dataset.origin.latitudeDeg = GetNumber(display, "originLatitudeDeg", 90.0);
+    dataset.origin.longitudeDeg = GetNumber(display, "originLongitudeDeg", 180.0);
+}
+
+/**
+ * @param object an object
+ * @param name name of a region that must exist
+ * @return the region
+ */
+ReplayRegion
+GetRegion(const Json& object, std::string_view name)
+{
+    constexpr double LIMIT_M = 1.0e6;
+    const Json& region = Get(object, name, Json::Type::Object);
+    return {GetNumber(region, "xMinM", LIMIT_M),
+            GetNumber(region, "xMaxM", LIMIT_M),
+            GetNumber(region, "yMinM", LIMIT_M),
+            GetNumber(region, "yMaxM", LIMIT_M)};
 }
 
 /**
  * @param text text of scenario.json
- * @param dataset receives the platforms
+ * @param dataset receives the platforms and the regions
  */
 void
 ReadScenario(std::string_view text, ReplayDataset& dataset)
@@ -259,6 +275,19 @@ ReadScenario(std::string_view text, ReplayDataset& dataset)
     if (dataset.platforms.empty())
     {
         throw LoadError("no platform is declared");
+    }
+    for (const Json& subject : Get(scenario, "ungroupedVehicleIds", Json::Type::Array).elements)
+    {
+        dataset.testSubjects.insert(subject.text);
+    }
+    dataset.area = GetRegion(scenario, "areaM");
+    dataset.land = GetRegion(scenario, "landM");
+    for (const Json& zone : Get(scenario, "zones", Json::Type::Array).elements)
+    {
+        dataset.zones.push_back({GetText(zone, "zoneId"),
+                                 GetRegion(zone, "regionM"),
+                                 static_cast<uint64_t>(GetInteger(zone, "activeFromMs", 0)),
+                                 static_cast<uint64_t>(GetInteger(zone, "activeToMs", 0))});
     }
 }
 
@@ -319,8 +348,8 @@ class EventReader
     /// @return true if the type is a decision event, which has a policy (RSD-VIS-02f)
     static bool IsDecision(std::string_view type)
     {
-        return type == "LocalSecurityAssessment" || type == "ObservationEvaluation" ||
-               type == "SafetyDecision";
+        return type == "LocalSecurityAssessment" || type == "ChannelStateChange" ||
+               type == "ObservationEvaluation" || type == "SafetyDecision";
     }
 
     /**
@@ -390,7 +419,10 @@ class EventReader
         if (event.type == "LocalSecurityAssessment")
         {
             RequirePlatform("observer_id", event.observerId);
-            RequirePlatform("subject_id", event.subjectId);
+            if (!m_dataset.testSubjects.contains(event.subjectId))
+            {
+                RequirePlatform("subject_id", event.subjectId);
+            }
         }
     }
 
@@ -455,6 +487,7 @@ class EventReader
                 throw LoadError("correctedSequence names no earlier event");
             }
             GetInteger(event.payload, "window", 0, UINT32_MAX);
+            GetText(event.payload, "field");
             for (const char* name : {"previousValue", "correctedValue"})
             {
                 if (!event.payload.Find(name))
