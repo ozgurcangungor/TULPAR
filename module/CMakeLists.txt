@@ -105,7 +105,8 @@ set_source_files_properties(sim/tulpar-result-manifest.cc PROPERTIES COMPILE_DEF
 
 build_lib(
   LIBNAME tulpar
-  SOURCE_FILES sim/tulpar-json.cc
+  SOURCE_FILES sim/tulpar-exporter.cc
+               sim/tulpar-json.cc
                sim/tulpar-json-schema.cc
                sim/tulpar-scenario-input.cc
                sim/tulpar-observation-input.cc
@@ -113,10 +114,12 @@ build_lib(
                sim/tulpar-result-manifest.cc
                sim/tulpar-run-identity.cc
                sim/tulpar-run-life-cycle.cc
+               sim/tulpar-replay-log.cc
                sim/tulpar-scenario.cc
                sim/tulpar-ground-truth.cc
                sim/tulpar-event-log.cc
-  HEADER_FILES sim/tulpar-json.h
+  HEADER_FILES sim/tulpar-exporter.h
+               sim/tulpar-json.h
                sim/tulpar-json-schema.h
                sim/tulpar-scenario-input.h
                sim/tulpar-observation-input.h
@@ -124,6 +127,7 @@ build_lib(
                sim/tulpar-result-manifest.h
                sim/tulpar-run-identity.h
                sim/tulpar-run-life-cycle.h
+               sim/tulpar-replay-log.h
                sim/tulpar-scenario.h
   LIBRARIES_TO_LINK ${libcore}
                     ${libnetwork}
@@ -145,6 +149,11 @@ if(TARGET tulpar-test)
   target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-inputs-test-suite.cc)
   target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-manifest-test-suite.cc)
   target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-life-cycle-test-suite.cc)
+  target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-replay-test-suite.cc)
+  target_sources(tulpar-test PRIVATE ${TULPAR_DIR}/test/tulpar-viewer-test-suite.cc
+                                     ${TULPAR_DIR}/examples/simdis-i01/replay-json.cc
+                                     ${TULPAR_DIR}/examples/simdis-i01/replay-dataset.cc
+                                     ${TULPAR_DIR}/examples/simdis-i01/replay-view.cc)
   target_compile_definitions(tulpar-test PRIVATE
     TULPAR_INPUT_DIR="${TULPAR_DIR}/sim/inputs"
     TULPAR_VECTOR_FILE="${TULPAR_DIR}/test/tulpar-run-identity-vectors.json")

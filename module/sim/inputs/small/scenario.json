@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "scenarioId": "small",
+  "planEndMs": 100000,
+  "missionEndMs": 120000,
+  "areaM": {"xMinM": 0, "xMaxM": 1000, "yMinM": 0, "yMaxM": 1000},
+  "landM": {"xMinM": 400, "xMaxM": 600, "yMinM": 400, "yMaxM": 600},
+  "displayOrigin": {"latitudeDeg": 40.6, "longitudeDeg": 27.6},
+  "motion": [
+    {"kind": "UAV", "speedMps": 25, "heightM": 150},
+    {"kind": "USV", "speedMps": 8, "heightM": 0}
+  ],
+  "zones": [],
+  "groups": [
+    {"groupId": "A", "centerM": {"xM": 100, "yM": 900}, "regionM": {"xMinM": 0, "xMaxM": 390, "yMinM": 610, "yMaxM": 1000}},
+    {"groupId": "B", "centerM": {"xM": 900, "yM": 900}, "regionM": {"xMinM": 610, "xMaxM": 1000, "yMinM": 610, "yMaxM": 1000}}
+  ],
+  "platforms": [
+    {"platformId": "UAV-1", "groupId": "A", "kind": "UAV", "profileId": "EO-X", "buildClass": "E", "startM": {"xM": 0, "yM": 900}, "returnM": {"xM": 0, "yM": 900}},
+    {"platformId": "UAV-2", "groupId": "A", "kind": "UAV", "profileId": "EO-X", "buildClass": "I", "startM": {"xM": 20, "yM": 900}, "returnM": {"xM": 20, "yM": 900}},
+    {"platformId": "UAV-5", "groupId": "B", "kind": "UAV", "profileId": "EO-X", "buildClass": "I", "startM": {"xM": 800, "yM": 900}, "returnM": {"xM": 800, "yM": 900}},
+    {"platformId": "USV-3", "groupId": "B", "kind": "USV", "profileId": "Radar-Z", "buildClass": "E", "startM": {"xM": 880, "yM": 900}, "returnM": {"xM": 880, "yM": 900}}
+  ],
+  "operatorIds": ["OP-1", "OP-2"],
+  "supervisionEndpointId": "SUP-EP",
+  "ungroupedVehicleIds": [],
+  "contacts": [
+    {"contactId": "K1", "positionM": {"xM": 220, "yM": 720}}
+  ],
+  "claims": [
+    {"claimId": "K1.exists", "contactId": "K1", "kind": "Exists"}
+  ],
+  "verificationOpportunities": [],
+  "guestOpportunities": [],
+  "tasks": [
+    {"taskId": "T.UAV-1.1", "platformId": "UAV-1", "groupId": "A", "taskType": "Own", "earliestStartMs": 0, "latestEndMs": 100000, "prerequisiteTaskIds": [], "waypoints": [{"xM": 0, "yM": 1000, "waitUntilMs": 100000}]},
+    {"taskId": "T.UAV-2.1", "platformId": "UAV-2", "groupId": "A", "taskType": "Own", "earliestStartMs": 0, "latestEndMs": 100000, "prerequisiteTaskIds": [], "waypoints": [{"xM": 20, "yM": 1000, "waitUntilMs": 100000}]},
+    {"taskId": "T.UAV-5.1", "platformId": "UAV-5", "groupId": "B", "taskType": "Own", "earliestStartMs": 0, "latestEndMs": 100000, "prerequisiteTaskIds": [], "waypoints": [{"xM": 800, "yM": 1000, "waitUntilMs": 100000}]},
+    {"taskId": "T.USV-3.1", "platformId": "USV-3", "groupId": "B", "taskType": "Own", "earliestStartMs": 0, "latestEndMs": 100000, "prerequisiteTaskIds": [], "waypoints": [{"xM": 880, "yM": 1000, "waitUntilMs": 100000}]}
+  ]
+}

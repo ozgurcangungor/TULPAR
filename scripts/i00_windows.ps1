@@ -6,14 +6,15 @@
 #   -Build   build the program against the installed SDK
 #   (none)   run the program and write the run record to -OutputDir
 #
-# -Program selects module/examples/simdis-i00 (empty scene, the default) or simdis-i01 (offline
-# playback of its synthetic position file).
+# -Program selects module/examples/simdis-i00 (empty scene, the default) or simdis-i01 (the replay
+# viewer, which shows the dataset of -Dataset until its window is closed).
 #
 # Requires Visual Studio 2026 with the C++ workload and its bundled CMake and Ninja, and git.
 param(
     [Parameter(Mandatory=$true)][string]$OutputDir,
     [ValidateSet('simdis-i00', 'simdis-i01')][string]$Program = 'simdis-i00',
     [string]$RunId = ($Program.Substring(7).ToUpperInvariant() + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss')),
+    [string]$Dataset,
     [string]$SdkRoot = "$env:USERPROFILE\Desktop\SimdisSDK",
     [string]$VisualStudio = "$env:ProgramFiles\Microsoft Visual Studio\18\Community",
     [switch]$Setup,
@@ -35,7 +36,7 @@ $source = Join-Path (Split-Path $PSScriptRoot) "module\examples\$Program"
 $stage = Join-Path $env:TEMP ('TULPAR-' + $Program.Substring(7).ToUpperInvariant())
 $buildDir = Join-Path $stage 'build'
 $main, $name, $arguments = if ($Program -eq 'simdis-i00') { 'main.cpp', 'simdis_empty_viewer.exe', @() }
-    else { 'viewer.cpp', 'tulpar_viewer_prototype.exe', @('positions.txt') }
+    else { 'viewer.cpp', 'tulpar_viewer.exe', @("`"$Dataset`"") }
 
 function Invoke-VsBatch($Name, $Lines) {
     $batch = Join-Path $stage $Name
@@ -84,7 +85,7 @@ if ($Setup) {
 }
 
 if ($Build) {
-    Copy-Item (Join-Path $source 'CMakeLists.txt'), (Join-Path $source $main) $stage
+    Copy-Item (Join-Path $source '*') $stage -Include 'CMakeLists.txt', '*.h', '*.cc', '*.cpp'
     $prefix = "$SdkRoot\install;$third\OpenSceneGraph\3.6.5;$earth;$third\EnTT\3.16.0"
     Invoke-VsBatch 'build.cmd' @(
         "`"$cmake`" -S `"$stage`" -B `"$buildDir`" -G Ninja `"-DCMAKE_MAKE_PROGRAM=$tools\Ninja\ninja.exe`" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_SCAN_FOR_MODULES=OFF -DCMAKE_TRY_COMPILE_CONFIGURATION=Release `"-DCMAKE_PREFIX_PATH=$prefix`" `"-DosgEarth_DIR=$earth\lib\cmake\osgearth`" || exit /b 1",
@@ -107,7 +108,7 @@ $stderr = Join-Path $OutputDir "$RunId.stderr.txt"
 $options = @{ FilePath = $exe; WorkingDirectory = $stage; PassThru = $true; Wait = $true
     RedirectStandardOutput = $stdout; RedirectStandardError = $stderr }
 if ($arguments) {
-    Copy-Item (Join-Path $source 'mockups\two-nodes.txt') (Join-Path $stage 'positions.txt')
+    if (-not $Dataset -or -not (Test-Path (Join-Path $Dataset 'manifest.json'))) { throw 'Give -Dataset, a directory with a manifest.json' }
     $options.ArgumentList = $arguments
 }
 $process = Start-Process @options

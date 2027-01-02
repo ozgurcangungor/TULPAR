@@ -59,7 +59,7 @@ The work is built in stages, each closed by an integration gate (RSD Section 5.4
 | G0 | 15 January 2027 | Environment: toolchain, build targets, static checks, deterministic log format and CI |
 | G1 | 29 January 2027 | Schemas, record encoding, provisioning and a small scenario through the evaluation cycle |
 | G2 | 26 February 2027 | Network, delivery, reconciliation and SATCOM model; a sample dataset in the viewer |
-| G3 | 19 March 2027 | Independent module tests |
+| G3 | 26 March 2027 | Independent module tests |
 | G4 | 26 March 2027 | Policy, reference scenario and oracle fixed; formal verification |
 | G5 | 16 April 2027 | Integration: the reference run and its predicates |
 | G6 | 30 April 2027 | Demonstration: the recorded human session and its replay |
