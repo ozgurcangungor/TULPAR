@@ -25,6 +25,13 @@ Checks, with the requirement each one serves:
                                  only the root holds the LSC; it calls only the LSC members listed for these
                                  interfaces and stops the LSC only with the whole agent; no other module
                                  holds a module handle or stops the simulation
+  targets     RSD-ARC-01b/01c    every agent module is a static library target of its own; the harness
+                                 library compiles no agent code
+  shared_state RSD-ARC-01e       agent code has no mutable global or static state and looks up no other agent
+  ns3_boundary RSD-ARC-02a       agent modules reach ns-3 only through SimNetworkAdapter; the files still
+                                 pending are printed as OPEN
+  wiring      RSD-ARC-02b        no agent module names the class of another module
+  event_sink  RSD-ARC-03c        the event sink offers write operations only
 
 The cmake rule reads the DEPS of tulpar_static_target and every later target_link_libraries call.
 Exit status 0 when no rule is violated, 1 otherwise. Rules: tools/deps_rules.json.
@@ -62,6 +69,7 @@ class Checker:
         self.rules = rules
         self.parts = {name: (self.root / rel).resolve() for name, rel in rules['parts'].items()}
         self.violations = []
+        self.pending = []  # code that still waits for SimNetworkAdapter (RSD-ARC-02a)
         self.headers = {}
         for name, path in self.parts.items():
             for h in sorted(path.rglob('*.h')):
@@ -304,6 +312,11 @@ class Checker:
     def check_sources(self):
         self.check_lsc_disable()
         self.check_mesh_core_sources()
+        self.check_targets()
+        self.check_shared_state()
+        self.check_ns3_boundary()
+        self.check_wiring()
+        self.check_event_sink()
         count = 0
         for part, base in self.parts.items():
             for path in sorted(base.rglob('*')):
@@ -436,6 +449,134 @@ class Checker:
                 if install and not (static and static.start() < install.start()):
                     self.fail('routing', f'{rel}:{line}',
                               f'{var} is installed without an explicit SetRoutingHelper first')
+
+    def modules(self):
+        """Return {part: (target, class)} of the eight agent modules."""
+        return {k: v for k, v in self.rules['agent_modules'].items() if k != 'description'}
+
+    def agent_sources(self, parts):
+        """Yield (part, path, code) of every source file of the parts, without comments and strings."""
+        for part in parts:
+            for path in sorted(self.parts[part].rglob('*')):
+                if path.suffix in SOURCE_SUFFIXES:
+                    text = path.read_text(encoding='utf-8', errors='replace')
+                    yield part, path, strip_strings(strip_comments(text))
+
+    def fail_at(self, rule, path, code, pos, message):
+        line = code.count('\n', 0, pos) + 1
+        self.fail(rule, f'{path.relative_to(self.root)}:{line}', message)
+
+    def read_cmake(self):
+        path = self.root / 'module' / 'CMakeLists.txt'
+        return strip_cmake_comments(path.read_text(encoding='utf-8'))
+
+    def check_targets(self):
+        """RSD-ARC-01b, RSD-ARC-01c: one static library for each module, and a harness of its own."""
+        where, text = 'module/CMakeLists.txt', self.read_cmake()
+        targets = static_targets(text)
+        known, base = self.rules['cmake_targets'], self.root / 'module'
+
+        def part_of(source):
+            return self.part_of(base / source.replace('${TULPAR_DIR}/', ''))
+
+        for part, (name, _) in self.modules().items():
+            if name not in targets:
+                self.fail('targets', where, f'module {part} has no static library {name}')
+            elif part not in {part_of(s) for s in targets[name]['SOURCES']}:
+                self.fail('targets', where, f'{name} compiles no source of {part}')
+        for name, target in targets.items():
+            parts = {part_of(s) for s in target['SOURCES']} - {None}
+            if len(parts) > 1:
+                self.fail('targets', where, f'{name} combines the parts {", ".join(sorted(parts))}')
+        for _, body in cmake_calls(text, 'add_library'):
+            name = body.split()[0]
+            if name != '${name}':
+                self.fail('targets', where, f'{name} is not declared with tulpar_static_target')
+        harness = [body.split() for func in ('build_lib', 'target_sources')
+                   for _, body in cmake_calls(text, func)]
+        for tokens in harness:
+            if tokens and tokens[0] in known:
+                continue  # an agent target, checked above
+            for token in tokens:
+                if Path(token).suffix in SOURCE_SUFFIXES and part_of(token) in self.rules['agent_parts']:
+                    self.fail('targets', where, f'{token} is compiled outside the agent targets')
+
+    def check_shared_state(self):
+        """RSD-ARC-01e: no variable of agent code is shared by two agents."""
+        rule = self.rules['shared_state']
+        for _, path, code in self.agent_sources(self.rules['agent_parts']):
+            code = blank_preprocessor(code)
+            for pos, text in shared_variables(code):
+                if not any(re.search(p, text) for p in rule['allowed']):
+                    self.fail_at('shared_state', path, code, pos, f'mutable shared variable: {text[:60]}')
+            for pattern in rule['lookups']:
+                for m in re.finditer(pattern, code):
+                    self.fail_at('shared_state', path, code, m.start(), f'looks up objects with {m.group(0)}')
+
+    def check_ns3_boundary(self):
+        """RSD-ARC-02a, RSD-COM-01f: ns-3 headers and libraries in the agent modules."""
+        rule = self.rules['ns3_boundary']
+        pending, used = set(rule['pending_files']), set()
+        for part in self.modules():
+            for path in sorted(self.parts[part].rglob('*')):
+                if path.suffix not in SOURCE_SUFFIXES:
+                    continue
+                rel = path.relative_to(self.root).as_posix()
+                code = strip_comments(path.read_text(encoding='utf-8', errors='replace'))
+                for m in INCLUDE.finditer(code):
+                    if 'ns3' not in posixpath.normpath(m.group(2)).split('/')[:-1]:
+                        continue
+                    used.add(rel)
+                    if rel not in pending:
+                        self.fail_at('ns3_boundary', path, code, m.start(), f'{part} includes {m.group(2)}')
+        open_targets, linked = set(rule['pending_targets']), set()
+        for name, target in static_targets(self.read_cmake()).items():
+            if self.rules['cmake_targets'].get(name) not in self.modules():
+                continue
+            for dep in target['DEPS']:
+                if re.search(rule['link_pattern'], dep):
+                    linked.add(name)
+                    if name not in open_targets:
+                        self.fail('ns3_boundary', 'module/CMakeLists.txt', f'{name} links {dep}')
+        for item in sorted((pending - used) | (open_targets - linked)):
+            self.fail('ns3_boundary', 'tools/deps_rules.json',
+                      f'{item} no longer uses ns-3; remove it from the pending list')
+        self.pending = sorted(pending & used) + sorted(open_targets & linked)
+
+    def check_wiring(self):
+        """RSD-ARC-02b: a module that does not know another module's class cannot call it."""
+        classes = {cls: part for part, (_, cls) in self.modules().items()}
+        pattern = re.compile(r'\b(' + '|'.join(classes) + r')\b')
+        for part, path, code in self.agent_sources(['common', *self.modules()]):
+            for m in pattern.finditer(code):
+                if classes[m.group(1)] != part:
+                    self.fail_at('wiring', path, code, m.start(),
+                                 f'{part} names {m.group(1)} of {classes[m.group(1)]}')
+
+    def check_event_sink(self):
+        """RSD-ARC-03c: every member of the sink interface only takes data."""
+        rule = self.rules['event_sink']
+        path, cls = self.root / rule['header'], rule['class']
+        code = strip_comments(path.read_text(encoding='utf-8')) if path.is_file() else ''
+        head = re.search(r'\bclass\s+' + cls + r'\b[^;{]*\{', code)
+        if not head:
+            self.fail('event_sink', rule['header'], f'the class {cls} is missing')
+            return
+        if ':' in head.group(0):
+            self.fail_at('event_sink', path, code, head.start(), f'{cls} inherits members')
+        names = '|'.join(rule['write_functions'])
+        parameter = r'(?:const\s+[\w:]+\s*&|[\w:]+)\s*\w*'
+        write = re.compile(rf'virtual\s+void\s+(?:{names})\s*\(\s*{parameter}(?:\s*,\s*{parameter})*\s*\)'
+                           r'\s*=\s*0')
+        destructor = re.compile(rf'virtual\s+~{cls}\s*\(\s*\)\s*=\s*default')
+        pos = head.end()
+        for member in code[pos:match_brace(code, head.end() - 1) - 1].split(';'):
+            text = re.sub(r'\b(public|protected|private)\s*:', '', member).strip()
+            if text and not write.fullmatch(text) and not destructor.fullmatch(text):
+                start = pos + len(member) - len(member.lstrip())
+                self.fail_at('event_sink', path, code, start,
+                             f'{cls} declares something other than a write: {" ".join(text.split())[:60]}')
+            pos += len(member) + 1
 
     def check_lsc_disable(self):
         """RSD-LSC-03: other modules reach the LSC only through I14 and I17 (RSD Table 4.25).
@@ -586,6 +727,84 @@ def match_brace(text, open_pos):
     return len(text)
 
 
+def blank_preprocessor(code):
+    """Blank the preprocessor lines, continuation lines included, and keep every position."""
+    return re.sub(r'(?m)^[ \t]*#(?:[^\n]*\\\n)*[^\n]*', lambda m: re.sub(r'[^\n]', ' ', m.group(0)), code)
+
+
+def is_constant(declaration):
+    """True if a declared variable can never change: constexpr, or const on the variable itself.
+
+    A constant smart pointer counts only if the object behind it is constant too."""
+    if re.search(r'\bconstexpr\b', declaration):
+        return True
+    if re.search(r'\b(?:unique_ptr|shared_ptr|Ptr)\s*<(?!\s*const\b)', declaration):
+        return False
+    return bool(re.search(r'\bconst\b', declaration[declaration.rfind('*') + 1:]))
+
+
+def shared_variables(code):
+    """Yield (position, declaration) of every variable that outlives an object and can change.
+
+    Found are static and thread_local variables, in classes and functions too, and variables at
+    namespace scope. The code is free of comments, strings and preprocessor lines.
+    """
+    bodies = [(code.index('{', head), end) for _, head, end in function_spans(code)]
+    for m in re.finditer(r'\b(?:static|thread_local)\b(?!_)', code):
+        if re.search(r'\b(?:static|thread_local)\s+(?:inline\s+)?$', code[:m.start()]):
+            continue  # the second word of "static thread_local"
+        text = re.match(r'[^;{}=(]*', code[m.start():]).group(0)
+        in_function = any(a < m.start() < b for a, b in bodies)
+        if code[m.start() + len(text):][:1] == '(' and not in_function:
+            continue  # a function
+        if not is_constant(text):
+            yield m.start(), ' '.join(text.split())
+
+    # Namespace scope: everything outside braces, except the braces of a namespace.
+    pos, start, statements = 0, 0, []
+    while pos < len(code):
+        char = code[pos]
+        if char == '{':
+            if re.fullmatch(r'\s*(?:inline\s+)?(?:namespace\b[\w:\s]*|extern\s*""\s*)', code[start:pos]):
+                start = pos + 1
+            else:
+                end = match_brace(code, pos)
+                statements.append((start, code[start:pos]))
+                start, pos = end, end - 1
+        elif char == ';':
+            statements.append((start, code[start:pos]))
+            start = pos + 1
+        elif char == '}':
+            start = pos + 1
+        pos += 1
+    skipped = (r'(?:using|typedef|template|class|struct|enum|union|friend|static_assert|static|thread_local|'
+               r'concept|operator)\b')
+    after_type = False  # the statement before ended with the braces of a type
+    # An argument that is a literal or a variable name; names of types are in CamelCase here.
+    value = (r'["\d]|(?!(?:const|unsigned|signed|int|bool|char|short|long|float|double|auto|void|size_t|\w+_t)\b)'
+             r'[a-z]\w*$')
+    for begin, text in statements:
+        named = after_type and re.match(r'\s*([*&]*\s*\w+)\s*(?:\[[^\]]*\]\s*)?(?:=.*)?$', text, re.S)
+        if named:  # struct A { ... } name;
+            yield begin + named.start(1), named.group(1)
+        after_type = bool(re.match(r'\s*(?:struct|class|union|enum)\b', text))
+        if named:
+            continue
+        head = re.sub(r'^(?:\s|\[\[.*?\]\]|[A-Z][A-Z0-9_]+\s*\([^()]*\))*', '', text, flags=re.S)
+        declared = head.split('=')[0]
+        if not declared.strip() or re.match(skipped, declared) or is_constant(declared) \
+                or re.search(r'\boperator\b', text):
+            continue
+        plain = declared
+        while '<' in plain and plain != (plain := re.sub(r'<[^<>]*>', '', plain)):
+            pass  # a parenthesis inside template arguments starts no parameter list
+        call = re.search(r'\(([^()]*)', plain)
+        if call and not all(re.match(value, a.strip()) for a in call.group(1).split(',')):
+            continue  # a function
+        if re.match(r'(?:extern\s+|inline\s+)*[\w:]+(?:\s*<.*>)?(?:\s*[*&]+\s*|\s+)\w+', declared, re.S):
+            yield begin + len(text) - len(head), ' '.join(declared.split())
+
+
 def lambda_spans(code):
     """Spans of the lambda bodies in code: [captures](parameters) specifiers { body }."""
     spans = []
@@ -675,13 +894,16 @@ def main():
     c.check_routing()
     c.check_crypto()
     print(f'check_static: {n} source files, {len(declared)} static targets')
+    for item in c.pending:
+        print(f'OPEN [ns3_boundary] RSD-ARC-02a is not verified yet: {item} uses ns-3 without SimNetworkAdapter')
     if c.violations:
         for rule, where, message in c.violations:
             print(f'FAIL [{rule}] {rule_ids.get(rule, rule)} :: {where}: {message}')
         print(f'check_static: {len(c.violations)} violation(s)')
         return 1
     for rule, text in rule_ids.items():
-        print(f'PASS [{rule}] {text}')
+        state = 'OPEN' if rule == 'ns3_boundary' and c.pending else 'PASS'
+        print(f'{state} [{rule}] {text}')
     return 0
 
 
