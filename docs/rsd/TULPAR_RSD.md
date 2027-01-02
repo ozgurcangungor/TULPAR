@@ -648,7 +648,7 @@ The operators follow a session card with four decision points (Table 3.11). At e
 | DP3 | 25:30 | RESUME referencing the HOLD of DP1, GROUP B, signed by OP-1 and OP-2 | Created during the outage and queued at SUP-EP; first sent at 26:02.5 with 87.5 s of validity left; APPLIED at 26:05; UAV-8's second task becomes Active at 26:05 |
 | DP4 | 27:00 | ABORT for USV-7, signed by OP-1 and OP-2; then SUPPORT for OPP-G2, signed by OP-1, with a different CommandId | Both APPLIED at 27:05; USV-1 declines OPP-G2 with PermissionDeclined because USV-4 is Restricted in its view; USV-7's task is Aborted and its Return begins |
 
-USV-7's Return leads from (850, 350) to its start point (500, 50). The segment has a length of √(350² + 300²) = 460.98 m and, at 8 m/s, takes 57.622 s. At x = 700 m it passes y = 350 − 150 · 300/350 = 221.43 m, inside zone Z1 = [600, 750] × [100, 250] m. A Return requested at 27:05 would move during [27:05, 28:02.6), which overlaps the zone's active interval [26:30, 28:00), so M-LSC refuses it; the same holds at every step up to 27:55, which gives 11 refusals. At 28:00 the zone is no longer active, M-LSC accepts the Return, and USV-7 arrives at 28:57.623, the arrival time rounded up to the whole millisecond.
+USV-7's Return leads from (850, 350) to its start point (500, 50). The segment has a length of √(350² + 300²) = 460.98 m and, at 8 m/s, takes 57.622 s. At x = 700 m it passes y = 350 − 150 · 300/350 = 221.43 m, inside zone Z1 = [600, 750] × [100, 250] m. A Return requested at 27:05 would move during [27:05, 28:02.6], which overlaps the zone's active interval [26:30, 28:00), so M-LSC refuses it; the same holds at every step up to 27:55, which gives 11 refusals. At 28:00 the zone is no longer active, M-LSC accepts the Return, and USV-7 arrives at 28:57.623, the arrival time rounded up to the whole millisecond.
 
 ### 3.11.7 Expected outcomes
 
@@ -1520,7 +1520,7 @@ M-LSC is the last check before a movement is executed. It evaluates an abstract 
 | RSD-LSC-02 | @G Geometry and zones (a–d). |  |
 | RSD-LSC-02a | A position shall be inside the area when 0 ≤ x ≤ 1000 m and 0 ≤ y ≤ 1000 m. | **T.** Positions on the boundary are inside; a position at x = 1000.001 m is outside. |
 | RSD-LSC-02b | A USV segment that touches the land square [400, 600] × [400, 600] m shall be refused as OnLand. | **T.** A segment that touches a corner of the square is refused. |
-| RSD-LSC-02c | A segment shall be refused as RestrictedZone when it intersects an active zone and its movement interval overlaps the zone's active interval [start, end). | **T.** The Return of USV-7 is refused when requested at 27:05 and accepted at 28:00, when Z1 is no longer active. |
+| RSD-LSC-02c | A segment shall be refused as RestrictedZone when it intersects an active zone and its movement interval, which includes the start and the arrival time, overlaps the zone's active interval [start, end). | **T.** The Return of USV-7 is refused when requested at 27:05 and accepted at 28:00, when Z1 is no longer active; a movement that arrives in a zone exactly when the zone becomes active is refused. |
 | RSD-LSC-02d | Zone Z1 of the reference scenario shall be the square [600, 750] × [100, 250] m, active in [26:30, 28:00). | **I.** Inspection of scenario.json. |
 | RSD-LSC-03 | @G Independence of local safety (a–d). |  |
 | RSD-LSC-03a | M-LSC shall have no interface to evidence, observations or security states. | **S.** Include scan and link graph of the M-LSC target (invariant MD19). |
@@ -2003,7 +2003,7 @@ The evaluator applies six rules to the event log of every run, in addition to th
 
 ## 5.4 Development phases and integration gates
 
-Development proceeds through seven gates. A gate is passed when the acceptance checks of the requirements assigned to it pass in CI; a later gate's acceptance runs are made only after the earlier gates have passed. A check that needs the reference run is made at G5, and a check that needs a module of a later gate is made at that gate; neither holds back the gate to which its requirement is assigned. Table 5.7 defines the gates, and Table 5.8 assigns each requirement group to the gate in which its acceptance check is first required. Gate labels in the issue tracker follow Table 5.8.
+Development proceeds through seven gates. A gate is passed when the acceptance checks of the requirements assigned to it pass in CI; a later gate's acceptance runs are made only after the earlier gates have passed. A check that needs the reference run is made at G5, and a check that needs a module, a file, a result or a run of a later gate is made at that gate; neither holds back the gate to which its requirement is assigned. Table 5.7 defines the gates, and Table 5.8 assigns each requirement group to the gate in which its acceptance check is first required. Gate labels in the issue tracker follow Table 5.8.
 
 **Table 5.7. Integration gates.**
 
