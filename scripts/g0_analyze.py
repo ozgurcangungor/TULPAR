@@ -29,11 +29,11 @@ def summarize(path: Path) -> dict:
                 raise ValueError(f"invalid event header at line {line_number}")
 
             time, vehicle, _module, event_type = match.groups()
-            time_ns = int(time)
+            time_ms = int(time)
             by_type[event_type] += 1
             by_vehicle[vehicle] += 1
-            start_time = time_ns if start_time is None else min(start_time, time_ns)
-            end_time = time_ns if end_time is None else max(end_time, time_ns)
+            start_time = time_ms if start_time is None else min(start_time, time_ms)
+            end_time = time_ms if end_time is None else max(end_time, time_ms)
 
     if start_time is None:
         raise ValueError("event log is empty")
@@ -42,8 +42,8 @@ def summarize(path: Path) -> dict:
         "event_count": by_type.total(),
         "events_by_type": by_type,
         "events_by_vehicle": by_vehicle,
-        "first_time_ns": start_time,
-        "last_time_ns": end_time,
+        "first_time_ms": start_time,
+        "last_time_ms": end_time,
     }
 
 

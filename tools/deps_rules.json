@@ -78,7 +78,48 @@
     "host_time": "RSD-EVS-01c: host time is read only in the measurement code of M-SIM",
     "oracle": "RSD-EXP-17a and MD9: only M-SIM includes the ground-truth store, and only the evaluator opens the oracle",
     "evaluator": "RSD-EXP-17b: the evaluator reads files only and has no write path to agent state or agent inputs",
-    "lsc_disable": "RSD-LSC-03 and MD19: other modules reach the LSC only through I14 and I17 (RSD Table 4.25), so no interface from M-SEC or M-MIS can disable the LSC"
+    "lsc_disable": "RSD-LSC-03 and MD19: other modules reach the LSC only through I14 and I17 (RSD Table 4.25), so no interface from M-SEC or M-MIS can disable the LSC",
+    "targets": "RSD-ARC-01b and RSD-ARC-01c: every agent module is a static library target of its own, no target combines two modules, and the harness library compiles no agent code",
+    "shared_state": "RSD-ARC-01e: agent code has no mutable global or static state and no way to look up another agent",
+    "ns3_boundary": "RSD-ARC-02a and RSD-COM-01f: an agent module reaches ns-3 only through SimNetworkAdapter",
+    "wiring": "RSD-ARC-02b: no agent module names the class of another module; only the agent root connects them",
+    "event_sink": "RSD-ARC-03c: the event sink offers write operations only"
+  },
+  "agent_modules": {
+    "description": "RSD-ARC-01b and RSD-ARC-02b: the eight modules of an agent, the static library target and the class of each.",
+    "com": ["tulpar_com", "ComModule"],
+    "del": ["tulpar_del", "DelModule"],
+    "cry": ["tulpar_cry", "CryModule"],
+    "evs": ["tulpar_evs", "EvsModule"],
+    "obs": ["tulpar_obs", "ObsModule"],
+    "sec": ["tulpar_sec", "SecModule"],
+    "mis": ["tulpar_mis", "MisModule"],
+    "lsc": ["tulpar_lsc", "LscModule"]
+  },
+  "shared_state": {
+    "description": "RSD-ARC-01e. No variable of agent code outlives one agent, except constants and the ns-3 TypeId of allowed. lookups are the ns-3 registries through which an agent could reach another one.",
+    "allowed": ["^static\\s+TypeId\\s+tid\\b"],
+    "lookups": ["\\b(Node|Application|Channel)List\\s*::", "\\bNames\\s*::", "\\bConfig\\s*::", "\\bSingleton\\s*<"]
+  },
+  "ns3_boundary": {
+    "description": "RSD-ARC-02a and RSD-COM-01f. No file of an agent module includes an ns-3 header and no module target links an ns-3 library, except SimNetworkAdapter. pending lists the code written before SimNetworkAdapter existed; it is a list of open work and not a permission. An entry that is no longer needed fails the check, so the list only becomes shorter, and RSD-ARC-02a is verified only when it is empty.",
+    "link_pattern": "^(\\$\\{)?lib\\w+\\}?$",
+    "pending_files": [
+      "module/agent/com/tulpar-com.cc",
+      "module/agent/com/tulpar-com.h",
+      "module/agent/com/tulpar-hello-header.h",
+      "module/agent/com/tulpar-hop-retry.cc",
+      "module/agent/com/tulpar-hop-retry.h",
+      "module/agent/del/tulpar-del.cc",
+      "module/agent/del/tulpar-del.h"
+    ],
+    "pending_targets": ["tulpar_com", "tulpar_hop_retry"]
+  },
+  "event_sink": {
+    "description": "RSD-ARC-03c. The class declares only its destructor and the functions of write_functions, which return nothing and take their arguments by value or constant reference.",
+    "header": "module/common/tulpar-event-sink.h",
+    "class": "EventSink",
+    "write_functions": ["Record"]
   },
   "viewer": {
     "description": "RSD-ARC-01d, RSD-VIS-01b and RSD-VIS-08b: the dataset is the only interface from the simulation to the viewer. A viewer source includes no ns-3 header, no project header, no file under project_root outside its own tree and no network header, and names no library in a pragma. A viewer target links only the libraries of may_link. RSD-VIS-08a and RSD-VIS-01d: a viewer source names nothing of file_writers and no file of unread_files.",
