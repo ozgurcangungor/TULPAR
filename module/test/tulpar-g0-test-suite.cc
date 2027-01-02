@@ -4,10 +4,13 @@
  * SPDX-License-Identifier: GPL-2.0-only
  */
 
+#include "../common/tulpar-event.h"
+
 #include "ns3/test.h"
 #include "ns3/tulpar-scenario.h"
 
 #include <string>
+#include <type_traits>
 #include <vector>
 
 using namespace ns3;
@@ -138,6 +141,54 @@ class TulparHiddenLabelTestCase : public TestCase
 
 /**
  * @ingroup tulpar-tests
+ * RSD-EVS-01a: event times are unsigned 64-bit integers in milliseconds from the start of the
+ * run. The ground-truth log ends 1 ms after the mission, which fixes the unit.
+ */
+class TulparMillisecondTimeTestCase : public TestCase
+{
+  public:
+    TulparMillisecondTimeTestCase()
+        : TestCase("RSD-EVS-01a event times are unsigned 64-bit milliseconds")
+    {
+    }
+
+  private:
+    void DoRun() override
+    {
+        static_assert(std::is_same_v<decltype(Event::timeMs), uint64_t>);
+        ScenarioConfig config;
+        config.durationS = 30;
+        const RunResult result = RunScenario(config);
+
+        std::istringstream lines(result.eventLog);
+        std::string line;
+        uint64_t last = 0;
+        uint64_t count = 0;
+        while (std::getline(lines, line))
+        {
+            NS_TEST_ASSERT_MSG_EQ(line.substr(0, 2), "t=", "event without a time");
+            const auto end = line.find(' ');
+            const std::string digits = line.substr(2, end - 2);
+            NS_TEST_ASSERT_MSG_EQ((digits.find_first_not_of("0123456789") == std::string::npos),
+                                  true,
+                                  "time is not an unsigned integer: " << digits);
+            const uint64_t time = std::stoull(digits);
+            NS_TEST_ASSERT_MSG_GT_OR_EQ(time, last, "times decrease");
+            last = time;
+            ++count;
+        }
+        NS_TEST_ASSERT_MSG_EQ(count, result.events, "not every event was read");
+        NS_TEST_ASSERT_MSG_GT(last, 1000U, "times are smaller than milliseconds");
+        NS_TEST_ASSERT_MSG_LT_OR_EQ(last, 30000U, "times are larger than milliseconds");
+        NS_TEST_ASSERT_MSG_EQ(
+            (result.groundTruthLog.find("t=30001 gt=position") != std::string::npos),
+            true,
+            "ground-truth time is not in milliseconds");
+    }
+};
+
+/**
+ * @ingroup tulpar-tests
  * Gate G0 test suite.
  */
 class TulparG0TestSuite : public TestSuite
@@ -150,6 +201,7 @@ class TulparG0TestSuite : public TestSuite
         AddTestCase(new TulparRandomStreamTestCase, Duration::QUICK);
         AddTestCase(new TulparHiddenLabelTestCase, Duration::QUICK);
         AddTestCase(new TulparStationRatesTestCase, Duration::QUICK);
+        AddTestCase(new TulparMillisecondTimeTestCase, Duration::QUICK);
     }
 };
 

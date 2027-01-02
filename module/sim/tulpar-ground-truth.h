@@ -46,13 +46,13 @@ class GroundTruthStore
     /**
      * Log the true position of a vehicle, in centimeters.
      *
-     * @param timeNs simulation time in nanoseconds
+     * @param timeMs logical time in ms
      * @param name roster name
      * @param xCm x coordinate in cm
      * @param yCm y coordinate in cm
      * @param zCm z coordinate in cm
      */
-    void LogPosition(int64_t timeNs,
+    void LogPosition(uint64_t timeMs,
                      const std::string& name,
                      int64_t xCm,
                      int64_t yCm,

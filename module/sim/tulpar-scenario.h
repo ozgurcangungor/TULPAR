@@ -82,6 +82,21 @@ NetDeviceContainer InstallAgentRadio(const NodeContainer& nodes);
 
 /**
  * @ingroup tulpar
+ * Install the network stack of the agents: IPv4 with the ns-3 OLSR model (RSD-COM-01a), and
+ * addresses 10.1.0.1 onward in node order. OLSR alone selects routes and forwards packets
+ * between platforms.
+ *
+ * @param nodes the agent nodes
+ * @param devices the Wi-Fi device of each node, in node order
+ * @param stream first random stream number to assign
+ * @return number of random streams assigned
+ */
+int64_t InstallAgentNetwork(const NodeContainer& nodes,
+                            const NetDeviceContainer& devices,
+                            int64_t stream);
+
+/**
+ * @ingroup tulpar
  * Run the Phase 0 skeleton scenario: UAV-1 and USV-1 with all eight agent modules,
  * an 802.11n ad hoc channel and the skeleton neighbor beacon.
  *

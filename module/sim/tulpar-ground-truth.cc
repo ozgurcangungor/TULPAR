@@ -28,13 +28,13 @@ GroundTruthStore::IsAttacker(const std::string& name) const
 }
 
 void
-GroundTruthStore::LogPosition(int64_t timeNs,
+GroundTruthStore::LogPosition(uint64_t timeMs,
                               const std::string& name,
                               int64_t xCm,
                               int64_t yCm,
                               int64_t zCm)
 {
-    m_log << "t=" << timeNs << " gt=position name=" << name << " x_cm=" << xCm << " y_cm=" << yCm
+    m_log << "t=" << timeMs << " gt=position name=" << name << " x_cm=" << xCm << " y_cm=" << yCm
           << " z_cm=" << zCm << '\n';
 }
 
