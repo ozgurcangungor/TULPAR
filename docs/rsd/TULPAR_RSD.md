@@ -2003,7 +2003,7 @@ The evaluator applies six rules to the event log of every run, in addition to th
 
 ## 5.4 Development phases and integration gates
 
-Development proceeds through seven gates. A gate is passed when the acceptance checks of the requirements assigned to it pass in CI; a later gate's acceptance runs are made only after the earlier gates have passed. Table 5.7 defines the gates, and Table 5.8 assigns each requirement group to the gate in which its acceptance check is first required. Gate labels in the issue tracker follow Table 5.8.
+Development proceeds through seven gates. A gate is passed when the acceptance checks of the requirements assigned to it pass in CI; a later gate's acceptance runs are made only after the earlier gates have passed. A check that needs the reference run is made at G5, and a check that needs a module of a later gate is made at that gate; neither holds back the gate to which its requirement is assigned. Table 5.7 defines the gates, and Table 5.8 assigns each requirement group to the gate in which its acceptance check is first required. Gate labels in the issue tracker follow Table 5.8.
 
 **Table 5.7. Integration gates.**
 
