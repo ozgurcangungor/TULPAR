@@ -6,6 +6,8 @@
 #ifndef TULPAR_SCENARIO_H
 #define TULPAR_SCENARIO_H
 
+#include "tulpar-result-manifest.h"
+
 #include "ns3/net-device-container.h"
 #include "ns3/node-container.h"
 
@@ -57,6 +59,7 @@ struct RunResult
     uint64_t traceHash{0};      ///< 64-bit hash of the agent event log
     /// Rates of every agent Wi-Fi station, one entry per station
     std::vector<StationRates> stationRates;
+    std::vector<StreamAssignment> streams; ///< random streams of every component (RSD-EXP-10c)
 };
 
 /**
@@ -88,12 +91,8 @@ NetDeviceContainer InstallAgentRadio(const NodeContainer& nodes);
  *
  * @param nodes the agent nodes
  * @param devices the Wi-Fi device of each node, in node order
- * @param stream first random stream number to assign
- * @return number of random streams assigned
  */
-int64_t InstallAgentNetwork(const NodeContainer& nodes,
-                            const NetDeviceContainer& devices,
-                            int64_t stream);
+void InstallAgentNetwork(const NodeContainer& nodes, const NetDeviceContainer& devices);
 
 /**
  * @ingroup tulpar

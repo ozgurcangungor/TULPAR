@@ -116,6 +116,7 @@ build_lib(
                sim/tulpar-run-life-cycle.cc
                sim/tulpar-replay-log.cc
                sim/tulpar-scenario.cc
+               sim/tulpar-streams.cc
                sim/tulpar-ground-truth.cc
                sim/tulpar-event-log.cc
   HEADER_FILES sim/tulpar-exporter.h
@@ -129,6 +130,7 @@ build_lib(
                sim/tulpar-run-life-cycle.h
                sim/tulpar-replay-log.h
                sim/tulpar-scenario.h
+               sim/tulpar-streams.h
   LIBRARIES_TO_LINK ${libcore}
                     ${libnetwork}
                     ${libinternet}
