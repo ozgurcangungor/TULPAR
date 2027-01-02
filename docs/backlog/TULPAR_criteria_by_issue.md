@@ -99,6 +99,7 @@ RSD Table 5.7 requires I-01 to I-07 at G5. Each test has one author and one issu
 
 | Date | Ready | Issue |
 |---|---|---|
+| 29 January 2027 | First version of `policy.json`, used by the fusion and security modules; frozen at G4 | TULPAR-510 |
 | 26 March 2027 | `oracle.json` on `main`; it does not change after the trial run (RSD-EXP-15c) | TULPAR-87 |
 | Week of 29 March 2027 | Trial run without the console | TULPAR-508 |
 | 2 April 2027 | Scripted console, Summary and `operator_trace.jsonl` | TULPAR-78 |
