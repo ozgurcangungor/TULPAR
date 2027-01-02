@@ -14,11 +14,12 @@ jobs:
         run: |
           python3 tools/check_static.py --root .
           python3 tools/test_check_static.py
-      - name: Evaluator (RSD-EXP-01b, RSD-EXP-07b, RSD-EXP-11b, RSD-EXP-11c, RSD-EXP-11e, RSD-EXP-15a, RSD-EXP-15b)
+      - name: Evaluator (RSD-EXP-01b, RSD-EXP-07b, RSD-EXP-11b, RSD-EXP-11c, RSD-EXP-11e, RSD-EXP-15a, RSD-EXP-15b, I-07)
         run: |
           python3 scripts/test_evaluator.py
           python3 scripts/evaluator/test_predicates.py
           python3 scripts/evaluator/test_decision_points.py
+          python3 scripts/evaluator/test_reference.py
       - name: Observation generator (RSD-EXP-02a, RSD-EXP-14b, RSD-EXP-14c, RSD-EXP-14d, RSD-EXP-14e)
         run: python3 scripts/test_make_observations.py
       - name: Run identity in Python (RSD-EXP-16c, RSD-EXP-16e)
