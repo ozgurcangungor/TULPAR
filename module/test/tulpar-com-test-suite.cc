@@ -11,26 +11,253 @@
 #include "tulpar-telemetry-body.h"
 
 #include "ns3/constant-velocity-mobility-model.h"
+#include "ns3/llc-snap-header.h"
 #include "ns3/names.h"
 #include "ns3/node-list.h"
 #include "ns3/nstime.h"
+#include "ns3/packet.h"
+#include "ns3/pointer.h"
+#include "ns3/propagation-loss-model.h"
+#include "ns3/rng-seed-manager.h"
 #include "ns3/simulator.h"
 #include "ns3/test.h"
+#include "ns3/tulpar-json.h"
+#include "ns3/tulpar-platform-network.h"
 #include "ns3/tulpar-scenario.h"
 #include "ns3/wifi-net-device.h"
 #include "ns3/wifi-phy.h"
 #include "ns3/wifi-psdu.h"
+#include "ns3/wifi-tx-vector.h"
+#include "ns3/yans-wifi-channel.h"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ns3::tulpar
 {
+
+/**
+ * Check the channel settings with the small scenario inputs and actual Wi-Fi transmissions.
+ * Inspect the radio installed by M-SIM and identify the test frames in its PHY trace.
+ */
+class TulparReferenceChannelProbeTestCase : public TestCase
+{
+  public:
+    /// Register the fixture-level loss, radio settings and transmit-rate check.
+    TulparReferenceChannelProbeTestCase()
+        : TestCase("RSD-COM-02a RSD-COM-02b RSD-COM-02c small scenario Wi-Fi channel probe")
+    {
+    }
+
+  private:
+    /**
+     * Read one of the checked-in small-scenario fixtures.
+     * @param filename Basename of the fixture.
+     * @param value Parsed fixture when the file is readable and valid.
+     * @return Whether parsing succeeded.
+     */
+    bool ReadFixture(const char* filename, JsonValue& value)
+    {
+        const auto path = std::string(TULPAR_INPUT_DIR) + "/small/" + filename;
+        std::ifstream input(path, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>{input}, {}};
+        std::string error;
+        const bool parsed = input.is_open() && JsonValue::Parse(text, value, error);
+        NS_TEST_EXPECT_MSG_EQ(parsed, true, path << " " << error);
+        return parsed;
+    }
+
+    /// Install the channel from the fixture and prove the two configured rates on the PHY.
+    void DoRun() override
+    {
+        JsonValue scenario;
+        JsonValue harness;
+        if (!ReadFixture("scenario.json", scenario) || !ReadFixture("harness.json", harness))
+        {
+            return;
+        }
+        const auto& profile = harness.At("channel");
+        NS_TEST_EXPECT_MSG_EQ_TOL(profile.At("bandGhz").GetNumber(),
+                                  2.4,
+                                  1e-9,
+                                  "Wrong fixture frequency");
+        NS_TEST_EXPECT_MSG_EQ(profile.At("channelWidthMhz").GetInteger(),
+                              20,
+                              "Wrong channel width");
+        NS_TEST_EXPECT_MSG_EQ(profile.At("txPowerDbm").GetInteger(), 30, "Wrong fixture power");
+        NS_TEST_EXPECT_MSG_EQ(profile.At("antennaGainDbi").GetInteger(), 5, "Wrong fixture gain");
+        NS_TEST_EXPECT_MSG_EQ(profile.At("unicastMode").GetString(),
+                              "HtMcs0",
+                              "Wrong fixture mode");
+        NS_TEST_EXPECT_MSG_EQ(profile.At("broadcastRateMbps").GetInteger(),
+                              6,
+                              "Wrong broadcast rate");
+        NS_TEST_EXPECT_MSG_EQ(profile.At("connectedLossDb").GetInteger(), 80, "Wrong link loss");
+        NS_TEST_EXPECT_MSG_EQ(profile.At("otherLossDb").GetInteger(), 200, "Wrong default loss");
+
+        const auto seed = RngSeedManager::GetSeed();
+        const auto run = RngSeedManager::GetRun();
+        RngSeedManager::SetSeed(11);
+        RngSeedManager::SetRun(1);
+
+        CheckNetwork(SetUpPlatformNetwork(scenario, harness));
+        Simulator::Destroy();
+        RngSeedManager::SetSeed(seed);
+        RngSeedManager::SetRun(run);
+    }
+
+    /**
+     * Check the channel and transmissions of the production small-scenario network.
+     * @param network Network installed by M-SIM.
+     */
+    void CheckNetwork(const PlatformNetwork& network)
+    {
+        const auto device = [&network](std::string_view id) -> Ptr<WifiNetDevice> {
+            const auto it = std::ranges::find(network.platformIds, id);
+            if (it == network.platformIds.end())
+            {
+                return nullptr;
+            }
+            return DynamicCast<WifiNetDevice>(
+                network.devices.Get(it - network.platformIds.begin()));
+        };
+        const auto source = device("UAV-1");
+        const auto neighbour = device("UAV-2");
+        const auto other = device("UAV-5");
+        NS_TEST_ASSERT_MSG_NE(source, nullptr, "Missing source radio");
+        NS_TEST_ASSERT_MSG_NE(neighbour, nullptr, "Missing neighbour radio");
+        NS_TEST_ASSERT_MSG_NE(other, nullptr, "Missing radio for unconnected peer");
+        const auto channel = DynamicCast<YansWifiChannel>(source->GetChannel());
+        NS_TEST_ASSERT_MSG_NE(channel, nullptr, "Expected a Yans Wi-Fi channel");
+        PointerValue loss;
+        channel->GetAttribute("PropagationLossModel", loss);
+        const auto matrix = loss.Get<MatrixPropagationLossModel>();
+        NS_TEST_ASSERT_MSG_NE(matrix, nullptr, "Expected the production loss matrix");
+        CheckMatrix(matrix,
+                    source->GetNode()->GetObject<MobilityModel>(),
+                    neighbour->GetNode()->GetObject<MobilityModel>(),
+                    other->GetNode()->GetObject<MobilityModel>());
+        CheckRadio(source->GetPhy());
+        CheckRadio(neighbour->GetPhy());
+        const bool attached = source->GetPhy()->TraceConnectWithoutContext(
+            "PhyTxPsduBegin",
+            MakeCallback(&TulparReferenceChannelProbeTestCase::ObserveTransmission, this));
+        NS_TEST_EXPECT_MSG_EQ(attached, true, "Cannot observe actual transmit rates");
+        Simulator::Schedule(MilliSeconds(10),
+                            &TulparReferenceChannelProbeTestCase::SendData,
+                            this,
+                            Ptr<NetDevice>(source),
+                            neighbour->GetAddress());
+        Simulator::Schedule(MilliSeconds(20),
+                            &TulparReferenceChannelProbeTestCase::SendData,
+                            this,
+                            Ptr<NetDevice>(source),
+                            source->GetBroadcast());
+        Simulator::Stop(MilliSeconds(40));
+        Simulator::Run();
+        NS_TEST_EXPECT_MSG_GT(m_unicastFrames, 0U, "No unicast data transmission");
+        NS_TEST_EXPECT_MSG_GT(m_broadcastFrames, 0U, "No broadcast data transmission");
+    }
+
+    /**
+     * Verify the symmetric configured loss, the default loss and no chained random model.
+     * @param matrix Configured loss model.
+     * @param source Source node mobility.
+     * @param neighbour Connected node mobility.
+     * @param other Unconnected node mobility.
+     */
+    void CheckMatrix(Ptr<MatrixPropagationLossModel> matrix,
+                     Ptr<MobilityModel> source,
+                     Ptr<MobilityModel> neighbour,
+                     Ptr<MobilityModel> other)
+    {
+        NS_TEST_EXPECT_MSG_EQ(matrix->CalcRxPower(0, source, neighbour), -80, "Connected pair");
+        NS_TEST_EXPECT_MSG_EQ(matrix->CalcRxPower(0, neighbour, source),
+                              -80,
+                              "Reverse connected pair");
+        NS_TEST_EXPECT_MSG_EQ(matrix->CalcRxPower(0, source, other), -200, "Unconnected pair");
+        NS_TEST_EXPECT_MSG_EQ((matrix->GetNext() == nullptr), true, "Extra loss model chained in");
+    }
+
+    /**
+     * Check the live radio settings independently of the input values.
+     * @param phy PHY whose settings are inspected.
+     */
+    void CheckRadio(Ptr<WifiPhy> phy)
+    {
+        NS_TEST_EXPECT_MSG_EQ((phy->GetPhyBand() == WIFI_PHY_BAND_2_4GHZ), true, "Wrong PHY band");
+        NS_TEST_EXPECT_MSG_EQ(phy->GetChannelWidth(), 20, "Wrong PHY width");
+        NS_TEST_EXPECT_MSG_EQ(phy->GetTxPowerStart(), 30, "Wrong minimum transmit power");
+        NS_TEST_EXPECT_MSG_EQ(phy->GetTxPowerEnd(), 30, "Wrong maximum transmit power");
+        NS_TEST_EXPECT_MSG_EQ(phy->GetTxGain(), 5, "Wrong transmit gain");
+        NS_TEST_EXPECT_MSG_EQ(phy->GetRxGain(), 5, "Wrong receive gain");
+    }
+
+    /**
+     * Send a small data frame without depending on an IP routing stack.
+     * @param device Sender Wi-Fi device.
+     * @param destination Target MAC address.
+     */
+    void SendData(Ptr<NetDevice> device, Address destination)
+    {
+        const auto queued = device->Send(Create<Packet>(32), destination, kProbeEthertype);
+        NS_TEST_EXPECT_MSG_EQ(queued, true, "Probe data was not queued");
+    }
+
+    /**
+     * Inspect the actual data modulation used on each MAC destination.
+     * @param psdus Frames handed to the PHY.
+     * @param txVector The actual PHY transmit configuration.
+     * @param powerW PHY transmit power, unused.
+     */
+    void ObserveTransmission(WifiConstPsduMap psdus,
+                             WifiTxVector txVector,
+                             [[maybe_unused]] double powerW)
+    {
+        for (const auto& [station, psdu] : psdus)
+        {
+            for (std::size_t i = 0; i < psdu->GetNMpdus(); ++i)
+            {
+                const auto& header = psdu->GetHeader(i);
+                if (!header.IsData())
+                {
+                    continue;
+                }
+                LlcSnapHeader protocol;
+                if (psdu->GetPayload(i)->PeekHeader(protocol) == 0 ||
+                    protocol.GetType() != kProbeEthertype)
+                {
+                    continue;
+                }
+                const auto mode = txVector.GetMode(station);
+                if (header.GetAddr1().IsBroadcast())
+                {
+                    ++m_broadcastFrames;
+                    NS_TEST_EXPECT_MSG_EQ(mode.GetDataRate(txVector, station),
+                                          6000000,
+                                          "Broadcast rate");
+                }
+                else
+                {
+                    ++m_unicastFrames;
+                    NS_TEST_EXPECT_MSG_EQ(mode.GetUniqueName(), "HtMcs0", "Unicast mode");
+                }
+            }
+        }
+    }
+
+    static constexpr uint16_t kProbeEthertype = 0x88B5; ///< Local experimental EtherType.
+    uint32_t m_unicastFrames{0};                        ///< Observed unicast data frames.
+    uint32_t m_broadcastFrames{0};                      ///< Observed broadcast data frames.
+};
 
 /** Rejects replayed and out-of-order link-state advertisements per origin. */
 class TulparLinkStateSequenceTestCase : public TestCase
@@ -740,6 +967,7 @@ class TulparComTestSuite : public TestSuite
     TulparComTestSuite()
         : TestSuite("tulpar-com", Type::UNIT)
     {
+        AddTestCase(new TulparReferenceChannelProbeTestCase, Duration::QUICK);
         AddTestCase(new TulparOverlayBroadcastTestCase, Duration::QUICK);
         AddTestCase(new TulparSeaOverlayReceptionTestCase, Duration::QUICK);
         AddTestCase(new TulparLinkStateSequenceTestCase, Duration::QUICK);
