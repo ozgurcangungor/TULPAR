@@ -30,7 +30,7 @@ std::string
 Event::ToLine() const
 {
     std::ostringstream os;
-    os << "t=" << timeNs << " veh=" << vehicle << " mod=" << module << " ev=" << type;
+    os << "t=" << timeMs << " veh=" << vehicle << " mod=" << module << " ev=" << type;
     for (const auto& [key, value] : fields)
     {
         os << ' ' << key << '=' << value;

@@ -226,9 +226,13 @@ def difference(expected, found, path=''):
 
 
 def select(events, entry):
-    """Return the events that a predicate or a precondition looks at."""
+    """Return the events that a predicate or a precondition looks at.
+
+    An event without observer_id, such as ConnectivityLog, is a record of its own platform.
+    """
     return [e for e in events if e['event_type'] == entry['eventType'] and
-            ('observer' not in entry or e.get('observer_id') == entry['observer']) and
+            ('observer' not in entry or
+             e.get('observer_id', e.get('platform_id')) == entry['observer']) and
             not difference(entry['select'], e)]
 
 

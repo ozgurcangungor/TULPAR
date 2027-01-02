@@ -8,20 +8,19 @@
 #include "tulpar-agent.h"
 #include "tulpar-event-log.h"
 #include "tulpar-ground-truth.h"
+#include "tulpar-streams.h"
 
 #include "ns3/abort.h"
-#include "ns3/boolean.h"
 #include "ns3/constant-velocity-mobility-model.h"
 #include "ns3/double.h"
 #include "ns3/hash.h"
 #include "ns3/internet-stack-helper.h"
 #include "ns3/ipv4-address-helper.h"
-#include "ns3/ipv4-static-routing-helper.h"
-#include "ns3/ipv4.h"
 #include "ns3/log.h"
 #include "ns3/mobility-helper.h"
 #include "ns3/names.h"
 #include "ns3/node-container.h"
+#include "ns3/olsr-helper.h"
 #include "ns3/rng-seed-manager.h"
 #include "ns3/simulator.h"
 #include "ns3/string.h"
@@ -112,6 +111,18 @@ InstallAgentRadio(const NodeContainer& nodes)
     return wifi.Install(phy, mac, nodes);
 }
 
+void
+InstallAgentNetwork(const NodeContainer& nodes, const NetDeviceContainer& devices)
+{
+    OlsrHelper olsr;
+    InternetStackHelper internet;
+    internet.SetRoutingHelper(olsr);
+    internet.Install(nodes);
+    Ipv4AddressHelper addresses;
+    addresses.SetBase("10.1.0.0", "255.255.0.0");
+    addresses.Assign(devices);
+}
+
 RunResult
 RunScenario(const ScenarioConfig& config)
 {
@@ -165,31 +176,17 @@ RunScenario(const ScenarioConfig& config)
             {dataMode.Get().GetUniqueName(), nonUnicastMode.Get().GetUniqueName()});
     }
 
-    // Routing between vehicles belongs to the TULPAR overlay only (RSD-NET-01a). The IPv4 stack
-    // gets static routing with no route added, which delivers to the node's own UDP sockets and
-    // one-hop broadcast and selects no path to another node; no ns-3 routing protocol is installed.
-    InternetStackHelper internet;
-    internet.SetRoutingHelper(Ipv4StaticRoutingHelper());
-    internet.Install(nodes);
-    Ipv4AddressHelper addresses;
-    addresses.SetBase("10.1.0.0", "255.255.0.0");
-    addresses.Assign(devices);
-    for (uint32_t i = 0; i < nodes.GetN(); ++i)
-    {
-        nodes.Get(i)->GetObject<Ipv4>()->SetAttribute("IpForward", BooleanValue(false));
-    }
-
-    // Fixed stream numbers for every random variable of the run (RSD-SIM-01c).
-    int64_t stream = 0;
-    stream += WifiHelper().AssignStreams(devices, stream);
-    stream += internet.AssignStreams(nodes, stream);
+    InstallAgentNetwork(nodes, devices);
+    // Fixed stream numbers for every random variable of the run (RSD-EXP-10b).
+    const std::vector<StreamAssignment> streams = AssignRandomStreams(nodes, devices);
+    const int64_t firstAgentStream = streams.back().first;
 
     EventLog log;
     const Time stop = Seconds(config.durationS);
     for (uint32_t i = 0; i < nodes.GetN(); ++i)
     {
         auto agent = CreateObject<TulparAgent>();
-        agent->Configure({static_cast<uint16_t>(i), fleet[i].name}, &log, stream + i);
+        agent->Configure({static_cast<uint16_t>(i), fleet[i].name}, &log, firstAgentStream + i);
         nodes.Get(i)->AddApplication(agent);
         agent->SetStartTime(Seconds(0));
         agent->SetStopTime(stop);
@@ -198,11 +195,11 @@ RunScenario(const ScenarioConfig& config)
     Simulator::Stop(stop + MilliSeconds(1));
     Simulator::Run();
 
-    const int64_t endNs = Simulator::Now().GetNanoSeconds();
+    const auto endMs = static_cast<uint64_t>(Simulator::Now().GetMilliSeconds());
     for (uint32_t i = 0; i < nodes.GetN(); ++i)
     {
         Vector p = nodes.Get(i)->GetObject<MobilityModel>()->GetPosition();
-        truth.LogPosition(endNs, fleet[i].name, ToCm(p.x), ToCm(p.y), ToCm(p.z));
+        truth.LogPosition(endMs, fleet[i].name, ToCm(p.x), ToCm(p.y), ToCm(p.z));
     }
     Simulator::Destroy();
     Names::Clear();
@@ -215,6 +212,7 @@ RunScenario(const ScenarioConfig& config)
     result.rx = log.Count("RX");
     result.traceHash = Hash64(result.eventLog);
     result.stationRates = stationRates;
+    result.streams = streams;
     return result;
 }
 
