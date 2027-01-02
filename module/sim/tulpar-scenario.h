@@ -6,6 +6,8 @@
 #ifndef TULPAR_SCENARIO_H
 #define TULPAR_SCENARIO_H
 
+#include "tulpar-result-manifest.h"
+
 #include "ns3/net-device-container.h"
 #include "ns3/node-container.h"
 
@@ -57,6 +59,7 @@ struct RunResult
     uint64_t traceHash{0};      ///< 64-bit hash of the agent event log
     /// Rates of every agent Wi-Fi station, one entry per station
     std::vector<StationRates> stationRates;
+    std::vector<StreamAssignment> streams; ///< random streams of every component (RSD-EXP-10c)
 };
 
 /**
@@ -79,6 +82,17 @@ struct RunResult
  * @return one Wi-Fi device per node, in node order
  */
 NetDeviceContainer InstallAgentRadio(const NodeContainer& nodes);
+
+/**
+ * @ingroup tulpar
+ * Install the network stack of the agents: IPv4 with the ns-3 OLSR model (RSD-COM-01a), and
+ * addresses 10.1.0.1 onward in node order. OLSR alone selects routes and forwards packets
+ * between platforms.
+ *
+ * @param nodes the agent nodes
+ * @param devices the Wi-Fi device of each node, in node order
+ */
+void InstallAgentNetwork(const NodeContainer& nodes, const NetDeviceContainer& devices);
 
 /**
  * @ingroup tulpar
