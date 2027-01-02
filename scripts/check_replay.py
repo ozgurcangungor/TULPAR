@@ -5,7 +5,8 @@
 
 Every line is checked against the replay schema and against the schema entry of its event type.
 Then the order of the sequence numbers and times, the time bounds and the references between the
-events are checked. The schema keywords are those of
+events are checked. A HistoryCorrection names an earlier event of its observer that can have the
+corrected field (docs/design/run-event-log.md, Section 4). The schema keywords are those of
 module/sim/tulpar-json-schema.cc; a schema with another keyword is refused.
 
 Usage: scripts/check_replay.py [--schema FILE] [--min-ms N] [--max-ms N] EVENTS
@@ -168,6 +169,28 @@ def parse(raw):
         raise ValueError('too many nested values') from error
 
 
+def check_correction(event, earlier, schema):
+    """Yield (path, problem) if a HistoryCorrection names no event that it can correct.
+
+    `earlier` holds the type and the observer of each earlier event by its sequence number.
+    """
+    payload = event['payload']
+    corrected, field = payload.get('correctedSequence'), payload.get('field')
+    if type(corrected) is not int:
+        return
+    if corrected not in earlier:
+        yield '/payload/correctedSequence', f'{corrected} is not the sequence of an earlier event'
+        return
+    event_type, observer = earlier[corrected]
+    if observer != event.get('observer_id'):
+        yield '/payload/correctedSequence', f'{corrected} is an event of another observer'
+    entry = schema['$defs'].get(event_type, {}) if is_text(event_type) else {}
+    content = entry.get('properties', {}).get('payload', {}).get('properties', {})
+    episode = content.get('episode', {}).get('properties', {})
+    if is_text(field) and field not in content and field not in episode:
+        yield '/payload/field', f'{corrected} is a {event_type}, which has no field {field}'
+
+
 def check_events(content, schema, name='events.jsonl', min_ms=MIN_MS, max_ms=MAX_MS):
     """Return one text for every problem in the bytes of an events.jsonl file, in file order."""
     problems = []
@@ -176,7 +199,7 @@ def check_events(content, schema, name='events.jsonl', min_ms=MIN_MS, max_ms=MAX
         lines.pop()
     if not lines:
         problems.append(f'{name}:1: /: the file holds no event')
-    seen, decisions, last_sequence, last_time = set(), set(), -1, 0
+    seen, decisions, last_sequence, last_time = {}, set(), -1, 0
     for number, raw in enumerate(lines, start=1):
         try:
             event = parse(raw)
@@ -197,10 +220,7 @@ def check_events(content, schema, name='events.jsonl', min_ms=MIN_MS, max_ms=MAX
                 found.append(('/sim_time', f'{time} ms follows {last_time} ms'))
             last_time = max(last_time, time)
         if event_type == 'HistoryCorrection' and isinstance(payload, dict):
-            corrected = payload.get('correctedSequence')
-            if type(corrected) is int and corrected not in seen:
-                found.append(('/payload/correctedSequence',
-                              f'{corrected} is not the sequence of an earlier event'))
+            found += check_correction(event, seen, schema)
         references = event.get('reason_refs')
         for i, reference in enumerate(references if isinstance(references, list) else []):
             if type(reference) is int:
@@ -217,7 +237,7 @@ def check_events(content, schema, name='events.jsonl', min_ms=MIN_MS, max_ms=MAX
                 found.append(('/sequence', f'{sequence} is repeated'))
             elif sequence < last_sequence:
                 found.append(('/sequence', f'{sequence} follows {last_sequence}'))
-            seen.add(sequence)
+            seen.setdefault(sequence, (event_type, event.get('observer_id')))
             last_sequence = max(last_sequence, sequence)
         problems += [f"{name}:{number}: {path or '/'}: {problem}" for path, problem in found]
     return problems

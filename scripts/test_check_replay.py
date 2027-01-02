@@ -74,8 +74,17 @@ def reference_rejected(value, problem, with_number=True):
     return rejected(change, f'f:{line}: /reason_refs/0: {number}{problem}')
 
 
-def with_value(event_type, field, value, problem=None):
-    """Return true if a value is accepted, or rejected with the given problem at its line."""
+def correction(event_type, field):
+    """Return the payload of a correction of a field that was absent before."""
+    return {'correctedSequence': LINE[event_type], 'window': 170, 'field': field,
+            'previousValue': None, 'correctedValue': 1}
+
+
+def with_value(event_type, field, value, problem=None, at=None):
+    """Return true if a value is accepted, or rejected with the given problem at its line.
+
+    The problem is reported at the changed field or at another one.
+    """
     line = LINE[event_type]
     *parents, name = field.split('/')
 
@@ -84,7 +93,7 @@ def with_value(event_type, field, value, problem=None):
         for parent in parents:
             target = target[parent]
         target[name] = value
-    return rejected(change, *([f'f:{line}: /{field}: {problem}'] if problem else []))
+    return rejected(change, *([f'f:{line}: /{at or field}: {problem}'] if problem else []))
 
 
 def raw(content, *expected):
@@ -316,6 +325,21 @@ CASES = [
       for name, sequence in (('itself', LINE['HistoryCorrection']),
                              ('a later event', LINE['HistoryCorrection'] + 1),
                              ('an unknown event', 0))],
+    ('RSD-EVS-10d a HistoryCorrection of another observer is rejected', lambda: with_value(
+        'HistoryCorrection', 'observer_id', 'UAV-8', '6 is an event of another observer',
+        at='payload/correctedSequence')),
+    *[(f'RSD-EVS-10d a HistoryCorrection of a field that {name} does not have is rejected',
+       lambda name=name, field=field: with_value(
+           'HistoryCorrection', 'payload', correction(name, field),
+           f'{LINE[name]} is a {name}, which has no field {field}', at='payload/field'))
+      for name, field in (('ObservationEvaluation', 'need'), ('BacklogUpdate', 'sum'),
+                          ('LocalSecurityAssessment', 'budget'))],
+    *[(f'RSD-EVS-10d a HistoryCorrection of {field} of {name} is accepted',
+       lambda name=name, field=field: with_value(
+           'HistoryCorrection', 'payload', correction(name, field)))
+      for name, field in (('ObservationEvaluation', 'roots'), ('BacklogUpdate', 'opportunityId'),
+                          ('ChannelStateChange', 'grade'),
+                          ('LocalSecurityAssessment', 'endTimeMs'))],
     ('RSD-LSC-04a a SafetyDecision without requestId or result is rejected',
      lambda: without('SafetyDecision', 'payload/requestId')
      and without('SafetyDecision', 'payload/result')),
