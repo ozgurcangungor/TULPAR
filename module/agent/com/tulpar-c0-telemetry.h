@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -17,16 +19,50 @@
 namespace ns3::tulpar
 {
 
+/** C0 application data before transport wrapping or after structural validation. */
+struct C0TelemetrySample
+{
+    std::uint64_t timeMs;              ///< Creation time in logical milliseconds.
+    std::vector<std::uint8_t> payload; ///< Opaque C0 bytes for the telemetry consumer.
+};
+
+/** Produces at most one C0 sample per logical second for one platform (RSD-COM-04b). */
+class C0TelemetrySender
+{
+  public:
+    /**
+     * Create the sample at a whole second from the start of the run.
+     *
+     * The caller supplies the platform's own state at that instant. Missing a tick
+     * does not create a backlog of samples.
+     *
+     * @param nowMs Current logical time in milliseconds.
+     * @param payload Encoded C0 data for the current instant.
+     * @return The sample for this tick, or no sample outside a new whole second.
+     */
+    std::optional<C0TelemetrySample> SampleAt(std::uint64_t nowMs,
+                                              std::span<const std::uint8_t> payload)
+    {
+        constexpr std::uint64_t intervalMs = 1000;
+        if (nowMs % intervalMs != 0 || (m_lastSampleMs && nowMs <= *m_lastSampleMs))
+        {
+            return std::nullopt;
+        }
+        C0TelemetrySample sample{nowMs, {payload.begin(), payload.end()}};
+        m_lastSampleMs = nowMs;
+        return sample;
+    }
+
+  private:
+    std::optional<std::uint64_t> m_lastSampleMs; ///< Latest sampled logical time, if any.
+};
+
 /** Keeps the newest C0 sample of each platform for at most two seconds (RSD-COM-04b). */
 class LatestTelemetry
 {
   public:
     /// A decoded and structurally checked C0 payload. It carries no authentication fields.
-    struct Sample
-    {
-        std::uint64_t timeMs;              ///< Creation time in logical milliseconds.
-        std::vector<std::uint8_t> payload; ///< Opaque C0 bytes for the telemetry consumer.
-    };
+    using Sample = C0TelemetrySample;
 
     /**
      * Store a fresh sample when it is strictly newer than the copy already held.
