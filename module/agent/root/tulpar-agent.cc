@@ -90,7 +90,8 @@ TulparAgent::StartApplication()
     m_modules.push_back(std::make_unique<ObsModule>(m_self, *m_sink));
     m_modules.push_back(std::make_unique<SecModule>(m_self, *m_sink));
     m_modules.push_back(std::make_unique<MisModule>(m_self, *m_sink));
-    m_modules.push_back(std::make_unique<LscModule>(m_self, *m_sink));
+    // Without the map of the scenario (I25), M-LSC refuses every movement.
+    m_modules.push_back(std::make_unique<LscModule>(m_self, *m_sink, SafetyMap{}));
     for (auto& module : m_modules)
     {
         module->Start();
