@@ -79,7 +79,7 @@ jobs:
       - name: Delivery test suite tulpar-del (RSD-NET-05c, RSD-NET-05f)
         working-directory: external/ns-3
         run: ./ns3 run --no-build "test-runner --test-name=tulpar-del --verbose"
-      - name: Simulation harness test suite tulpar-sim (TULPAR-490, RSD-COM-01a, RSD-EXP-10b)
+      - name: Simulation harness test suite tulpar-sim (TULPAR-490, RSD-COM-01a, RSD-EXP-10b, RSD-EXP-10c, RSD-EXP-12b, RSD-EXP-12e)
         working-directory: external/ns-3
         run: ./ns3 run --no-build "test-runner --test-name=tulpar-sim --verbose"
       - name: Run input test suite tulpar-inputs (RSD-EXP-01a, RSD-EXP-01c, RSD-EXP-02d, RSD-EXP-13a, RSD-EXP-13b, RSD-EXP-13c, RSD-EXP-13d, RSD-EXP-13f)
