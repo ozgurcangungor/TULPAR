@@ -105,7 +105,8 @@ set_source_files_properties(sim/tulpar-result-manifest.cc PROPERTIES COMPILE_DEF
 
 build_lib(
   LIBNAME tulpar
-  SOURCE_FILES sim/tulpar-exporter.cc
+  SOURCE_FILES sim/tulpar-evaluation-barrier.cc
+               sim/tulpar-exporter.cc
                sim/tulpar-json.cc
                sim/tulpar-json-schema.cc
                sim/tulpar-scenario-input.cc
@@ -141,6 +142,7 @@ build_lib(
                     ${libwifi}
   TEST_SOURCES test/tulpar-g0-test-suite.cc
                test/tulpar-cry-test-suite.cc
+               test/tulpar-cycle-test-suite.cc
                test/tulpar-del-test-suite.cc
                test/tulpar-sim-test-suite.cc
                test/tulpar-time-test-suite.cc
