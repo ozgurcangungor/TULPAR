@@ -1164,7 +1164,7 @@ The records that a finding references are present when every one of them has bee
 | C0 telemetry and local safety | Separate | Separate | Separate | Separate | Separate |
 | Signed record of a third party carried by P | Verify | Verify | Verify | Verify | Verify |
 
-¹ After the normal validity, role and context checks; contributions of a Limited channel count 0. C2 commands are accepted only from authorized operators in the command context, whatever their carrier. Local safety is active in every state, and no state restricts relaying.
+¹ After the normal validity, role and context checks; contributions of a Limited channel count 0. C2 commands are accepted only from authorized operators in the command context, whatever their carrier. Local safety is active in every state, and no state restricts relaying. A C1 message from a Quarantined origin is rejected with PolicyDenied. Observations and findings of a Quarantined origin are not rejected for that reason: they are admitted, kept and ineligible under RSD-EVS-11, so that the evidence stores of the agents can become equal.
 
 **Table 4.14. Security assessment requirements.**
 
@@ -1810,7 +1810,7 @@ Every record also carries version, runId, originId, eventTimeMs, window, type, p
 | RSD-IFC-01e | No random identifier, such as a UUID, shall be used for a run, a record or a command. | **S.** The static checker finds no UUID generation. |
 | RSD-IFC-02 | @G Reason sets (a–d). |  |
 | RSD-IFC-02a | Configuration errors shall use only the ConfigError values of Table 4.24. | **T.** One invalid scenario for each value. |
-| RSD-IFC-02b | Admission rejections at a receiver shall use only the RejectReason values of Table 4.24. | **T.** One rejected record for each value. |
+| RSD-IFC-02b | Admission rejections at a receiver shall use only the RejectReason values of Table 4.24. | **T.** One rejected record for each value; for PolicyDenied, one rejected C1 message from a Quarantined origin (Table 4.13). |
 | RSD-IFC-02c | Delivery failures at a sender shall use only the DeliveryFailureReason values of Table 4.24. | **T.** CapacityExceeded and RetryExhausted appear only in sender records. |
 | RSD-IFC-02d | Duplicate shall be an idempotent admission result and not an accusation, the three reason sets being kept apart in all logs. | **T.** A duplicate produces no finding; no log line mixes two reason sets. |
 | RSD-IFC-03 | @G Canonical encoding (a–g). |  |
