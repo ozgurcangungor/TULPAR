@@ -10,6 +10,8 @@
 #include "tulpar-persisted-list.h"
 #include "tulpar-tdp-ack.h"
 #include "tulpar-tdp-data-header.h"
+#include "tulpar-transport-fragments.h"
+#include "tulpar-transport-policy.h"
 
 #include "ns3/simulator.h"
 #include "ns3/test.h"
@@ -20,10 +22,327 @@
 #include <limits>
 #include <numeric>
 #include <optional>
+#include <span>
 #include <utility>
+#include <vector>
 
 namespace ns3::tulpar
 {
+
+/// Checks the absolute deadlines of mission and supervision messages.
+class TulparTransportValidityTestCase : public TestCase
+{
+  public:
+    /// Register the C1 and C2 validity cases.
+    TulparTransportValidityTestCase()
+        : TestCase("RSD-COM-04c RSD-COM-04d mission and supervision deadlines are exclusive")
+    {
+    }
+
+  private:
+    /// Check the time of creation and both sides of the deadline.
+    void DoRun() override
+    {
+        const auto mission = TransportValidity::MissionData(100);
+        const auto command = TransportValidity::Command(200, 750);
+        const auto summary = TransportValidity::Summary(300);
+        const auto receipt = TransportValidity::Receipt(400, 1800000);
+        NS_TEST_ASSERT_MSG_EQ(mission.has_value(), true, "Missing mission validity");
+        NS_TEST_ASSERT_MSG_EQ(command.has_value(), true, "Missing command validity");
+        NS_TEST_ASSERT_MSG_EQ(summary.has_value(), true, "Missing summary validity");
+        NS_TEST_ASSERT_MSG_EQ(receipt.has_value(), true, "Missing receipt validity");
+        NS_TEST_EXPECT_MSG_EQ(mission->IsValidAt(99), false, "C1 sent before creation");
+        CheckBoundary(*mission, 60100);
+        CheckBoundary(*command, 750);
+        CheckBoundary(*summary, 30300);
+        CheckBoundary(*receipt, 1800000);
+        NS_TEST_EXPECT_MSG_EQ(TransportValidity::Command(200, 199).has_value(),
+                              false,
+                              "Command expiry precedes creation");
+        const auto maximum = std::numeric_limits<std::uint64_t>::max();
+        NS_TEST_EXPECT_MSG_EQ(TransportValidity::MissionData(maximum - 59999).has_value(),
+                              false,
+                              "C1 time wrapped");
+        NS_TEST_EXPECT_MSG_EQ(TransportValidity::Summary(maximum - 29999).has_value(),
+                              false,
+                              "Summary time wrapped");
+    }
+
+    /**
+     * Verify the exact deadline for one valid message.
+     * @param validity Computed lifetime.
+     * @param expected First ineligible time in milliseconds.
+     */
+    void CheckBoundary(const TransportValidity& validity, std::uint64_t expected)
+    {
+        NS_TEST_EXPECT_MSG_EQ(validity.ExpiresMs(), expected, "Incorrect deadline");
+        NS_TEST_EXPECT_MSG_EQ(validity.IsValidAt(expected - 1), true, "Expired too early");
+        NS_TEST_EXPECT_MSG_EQ(validity.IsValidAt(expected), false, "Accepted at deadline");
+        NS_TEST_EXPECT_MSG_EQ(validity.IsValidAt(expected + 1), false, "Accepted after deadline");
+    }
+};
+
+/// Checks when the last window's bundle can still be sent and received.
+class TulparWindowEvidenceValidityTestCase : public TestCase
+{
+  public:
+    /// Register the transport portion of the drain boundary requirement.
+    TulparWindowEvidenceValidityTestCase()
+        : TestCase("RSD-COM-04e C3 window evidence stays valid until the drain ends")
+    {
+    }
+
+  private:
+    /// Exercise the reference run's final bundle at creation, before expiry and at expiry.
+    void DoRun() override
+    {
+        constexpr std::uint64_t missionEndMs = 1800000;
+        constexpr std::uint64_t drainEndMs = 1805000;
+        const auto bundle = TransportValidity::WindowEvidence(missionEndMs, missionEndMs);
+        const auto digest = TransportValidity::WindowEvidence(1795000, missionEndMs);
+        NS_TEST_ASSERT_MSG_EQ(bundle.has_value(), true, "The last window bundle has no validity");
+        NS_TEST_ASSERT_MSG_EQ(digest.has_value(), true, "The window digest has no validity");
+        NS_TEST_EXPECT_MSG_EQ(bundle->ExpiresMs(), drainEndMs, "The drain ended at the wrong time");
+        NS_TEST_EXPECT_MSG_EQ(bundle->IsValidAt(missionEndMs - 1), false, "Sent before creation");
+        NS_TEST_EXPECT_MSG_EQ(bundle->IsValidAt(missionEndMs), true, "Expired at mission end");
+        NS_TEST_EXPECT_MSG_EQ(bundle->IsValidAt(drainEndMs - 1), true, "Expired before drain end");
+        NS_TEST_EXPECT_MSG_EQ(bundle->IsValidAt(drainEndMs), false, "Sent at drain end");
+        NS_TEST_EXPECT_MSG_EQ(digest->IsValidAt(drainEndMs - 1), true, "Digest expired too early");
+        NS_TEST_EXPECT_MSG_EQ(digest->IsValidAt(drainEndMs), false, "Digest sent at drain end");
+
+        TransportReassembly receiver;
+        const auto validate = [](std::span<const std::uint8_t> bytes) {
+            return bytes.size() == 1 && bytes.front() == 0xA5;
+        };
+        const TransportFragment fragment{0, 1, {0xA5}};
+        const auto received = receiver.Accept({"UAV-1", "window-359"},
+                                              bundle->ExpiresMs(),
+                                              drainEndMs - 1,
+                                              fragment,
+                                              validate);
+        NS_TEST_EXPECT_MSG_EQ((received.status == TransportReassembly::Status::Complete),
+                              true,
+                              "Final bundle received before drain end was rejected");
+        const auto expired = receiver.Accept({"UAV-2", "window-359"},
+                                             bundle->ExpiresMs(),
+                                             drainEndMs,
+                                             fragment,
+                                             validate);
+        NS_TEST_EXPECT_MSG_EQ((expired.status == TransportReassembly::Status::Expired),
+                              true,
+                              "Final bundle received at drain end was accepted");
+
+        const auto shortMission = TransportValidity::WindowEvidence(120000, 120000);
+        NS_TEST_ASSERT_MSG_EQ(shortMission.has_value(), true, "Short mission has no drain");
+        NS_TEST_EXPECT_MSG_EQ(shortMission->ExpiresMs(), 125000, "Drain used a fixed end time");
+        const auto maximum = std::numeric_limits<std::uint64_t>::max();
+        NS_TEST_EXPECT_MSG_EQ(
+            TransportValidity::WindowEvidence(maximum - 4999, maximum - 4999).has_value(),
+            false,
+            "Drain time wrapped");
+    }
+};
+
+/// Checks the transport scheduler's three ordering keys.
+class TulparReadyTransportQueueTestCase : public TestCase
+{
+  public:
+    /// Register the ordering case across all four message classes.
+    TulparReadyTransportQueueTestCase()
+        : TestCase("RSD-COM-04f order ready messages by class, creation time and message ID")
+    {
+    }
+
+  private:
+    /// Insert in mixed order, including equal creation times within a class.
+    void DoRun() override
+    {
+        ReadyTransportQueue queue;
+        queue.Enqueue({TransportClass::C0, 1, "c0", {1}});
+        queue.Enqueue({TransportClass::C1, 1, "b", {2}});
+        queue.Enqueue({TransportClass::C2, 9, "c2", {3}});
+        queue.Enqueue({TransportClass::C1, 0, "z", {4}});
+        queue.Enqueue({TransportClass::C1, 1, "a", {5}});
+        queue.Enqueue({TransportClass::C3, 10, "c3", {6}});
+
+        constexpr std::array<std::uint8_t, 6> expected{6, 3, 4, 5, 2, 1};
+        for (const auto marker : expected)
+        {
+            const auto message = queue.Dequeue();
+            NS_TEST_ASSERT_MSG_EQ(message.has_value(), true, "Missing ready message");
+            NS_TEST_ASSERT_MSG_EQ(message->payload.size(), 1, "Lost payload");
+            NS_TEST_EXPECT_MSG_EQ(+message->payload.front(), +marker, "Wrong send order");
+        }
+        NS_TEST_EXPECT_MSG_EQ(queue.Dequeue().has_value(), false, "Unexpected extra transmission");
+    }
+};
+
+/// Exercises the transport fragment payload boundary.
+class TulparTransportSplitTestCase : public TestCase
+{
+  public:
+    /// Register the boundary test.
+    TulparTransportSplitTestCase()
+        : TestCase("RSD-COM-03b split payloads at the 1200-byte boundary")
+    {
+    }
+
+  private:
+    /// Verify the fragment count, indexes and bytes on both sides of the limit.
+    void DoRun() override
+    {
+        Check(1199, 1, 1199);
+        Check(1200, 1, 1200);
+        Check(1201, 2, 1);
+    }
+
+    /**
+     * Check one input size.
+     * @param size Input payload length in bytes.
+     * @param count Expected number of fragments.
+     * @param tail Expected length of the last fragment.
+     */
+    void Check(std::size_t size, std::size_t count, std::size_t tail)
+    {
+        std::vector<std::uint8_t> payload(size, 0x11);
+        payload.back() = 0x22;
+        const auto fragments = SplitTransportPayload(payload);
+        NS_TEST_ASSERT_MSG_EQ(fragments.size(), count, "Incorrect number of fragments");
+        NS_TEST_EXPECT_MSG_EQ(fragments.back().payload.size(), tail, "Wrong final fragment size");
+        auto remaining = std::span<const std::uint8_t>(payload);
+        for (std::size_t index = 0; index < fragments.size(); ++index)
+        {
+            const auto& fragment = fragments[index];
+            const auto length = std::min(remaining.size(), std::size_t{1200});
+            NS_TEST_EXPECT_MSG_EQ(fragment.index, index, "Wrong fragment index");
+            NS_TEST_EXPECT_MSG_EQ(fragment.count, count, "Wrong count in fragment");
+            NS_TEST_EXPECT_MSG_EQ(std::ranges::equal(fragment.payload, remaining.first(length)),
+                                  true,
+                                  "Payload bytes were lost or reordered");
+            remaining = remaining.subspan(length);
+        }
+    }
+};
+
+/// Exercises out-of-order reception, sender isolation and whole-message validation.
+class TulparTransportReassemblyTestCase : public TestCase
+{
+  public:
+    /// Register the validation test.
+    TulparTransportReassemblyTestCase()
+        : TestCase("RSD-COM-03c reassemble by sender and index before validation")
+    {
+    }
+
+  private:
+    /// An incomplete message stays pending and an invalid complete message is withheld.
+    void DoRun() override
+    {
+        using Status = TransportReassembly::Status;
+        const TransportMessageKey senderA{"UAV-1", "message"};
+        const TransportMessageKey senderB{"UAV-2", "message"};
+        const TransportFragment first{0, 2, {1, 2}};
+        const TransportFragment last{1, 2, {3}};
+        const std::array<std::uint8_t, 3> expected{1, 2, 3};
+        std::size_t validations = 0;
+        const auto validate = [&](std::span<const std::uint8_t> payload) {
+            ++validations;
+            return std::ranges::equal(payload, expected);
+        };
+        TransportReassembly receiver;
+        const auto missing = receiver.Accept(senderA, 100, 10, last, validate);
+        const auto other = receiver.Accept(senderB, 100, 10, first, validate);
+        NS_TEST_EXPECT_MSG_EQ((missing.status == Status::Pending), true, "Missing first fragment");
+        NS_TEST_EXPECT_MSG_EQ((other.status == Status::Pending), true, "Different sender combined");
+        NS_TEST_EXPECT_MSG_EQ(validations, 0, "Validated without all pieces");
+
+        const auto complete = receiver.Accept(senderA, 100, 20, first, validate);
+        NS_TEST_EXPECT_MSG_EQ((complete.status == Status::Complete), true, "Reassembly failed");
+        NS_TEST_EXPECT_MSG_EQ(std::ranges::equal(complete.payload, expected), true, "Wrong order");
+
+        const TransportFragment malformed{1, 2, std::vector<std::uint8_t>(1201)};
+        const auto oversized = receiver.Accept(senderB, 100, 20, malformed, validate);
+        NS_TEST_EXPECT_MSG_EQ((oversized.status == Status::Invalid), true, "Oversized fragment");
+        const TransportFragment wrong{1, 2, {4}};
+        const auto invalid = receiver.Accept(senderB, 100, 25, wrong, validate);
+        NS_TEST_EXPECT_MSG_EQ((invalid.status == Status::Invalid), true, "Invalid message passed");
+        NS_TEST_EXPECT_MSG_EQ(invalid.payload.empty(), true, "Invalid payload exposed to caller");
+        NS_TEST_EXPECT_MSG_EQ(validations, 2, "Complete messages were not both validated");
+    }
+};
+
+/// Exercises once-only delivery when every fragment is duplicated.
+class TulparTransportDuplicateTestCase : public TestCase
+{
+  public:
+    /// Register the duplicate reception test.
+    TulparTransportDuplicateTestCase()
+        : TestCase("RSD-COM-03d duplicate fragments cause one delivery and one application effect")
+    {
+    }
+
+  private:
+    /// Replay a piece before completion and both pieces after completion.
+    void DoRun() override
+    {
+        using Status = TransportReassembly::Status;
+        const TransportMessageKey key{"UAV-1", "message"};
+        const std::vector<std::uint8_t> payload(1201, 0x42);
+        const auto fragments = SplitTransportPayload(payload);
+        TransportReassembly receiver;
+        std::size_t validations = 0;
+        std::size_t effects = 0;
+        const auto validate = [&](std::span<const std::uint8_t> bytes) {
+            ++validations;
+            return std::ranges::equal(bytes, payload);
+        };
+        for (const auto index : {1, 1, 0, 0})
+        {
+            auto result = receiver.Accept(key, 100, 10, fragments[index], validate);
+            if (result.status == Status::Complete)
+            {
+                ++effects;
+            }
+        }
+        NS_TEST_EXPECT_MSG_EQ(effects, 1, "Repeated fragments changed the delivery count");
+        NS_TEST_EXPECT_MSG_EQ(validations, 1, "Completed message was validated again");
+    }
+};
+
+/// Exercises expiry at the logical deadline and rejection of a late final fragment.
+class TulparTransportExpiryTestCase : public TestCase
+{
+  public:
+    /// Register the expiry test.
+    TulparTransportExpiryTestCase()
+        : TestCase("RSD-COM-03e incomplete transport messages expire at their deadline")
+    {
+    }
+
+  private:
+    /// Check that expiry reports a partial message exactly once.
+    void DoRun() override
+    {
+        using Status = TransportReassembly::Status;
+        const TransportMessageKey key{"UAV-1", "message"};
+        const TransportFragment first{0, 2, {1}};
+        const TransportFragment last{1, 2, {2}};
+        const auto validate = [](std::span<const std::uint8_t>) { return true; };
+        TransportReassembly receiver;
+        const auto partial = receiver.Accept(key, 100, 10, first, validate);
+        NS_TEST_EXPECT_MSG_EQ((partial.status == Status::Pending), true, "First piece delivered");
+        NS_TEST_EXPECT_MSG_EQ(receiver.Expire(99).empty(), true, "Expired before its deadline");
+        const auto atDeadline = receiver.Accept(key, 100, 100, last, validate);
+        NS_TEST_EXPECT_MSG_EQ((atDeadline.status == Status::Expired), true, "Accepted at expiry");
+        const auto expired = receiver.Expire(100);
+        NS_TEST_EXPECT_MSG_EQ((expired.size() == 1 && expired.front() == key),
+                              true,
+                              "Expected the incomplete message at expiry");
+        const auto late = receiver.Accept(key, 100, 101, last, validate);
+        NS_TEST_EXPECT_MSG_EQ((late.status == Status::Expired), true, "Late fragment reopened it");
+        NS_TEST_EXPECT_MSG_EQ(receiver.Expire(101).empty(), true, "Reported expiry twice");
+    }
+};
 
 /**
  * @ingroup tulpar-tests
@@ -1023,6 +1342,13 @@ class TulparDelTestSuite : public TestSuite
     TulparDelTestSuite()
         : TestSuite("tulpar-del", Type::UNIT)
     {
+        AddTestCase(new TulparTransportValidityTestCase, Duration::QUICK);
+        AddTestCase(new TulparWindowEvidenceValidityTestCase, Duration::QUICK);
+        AddTestCase(new TulparReadyTransportQueueTestCase, Duration::QUICK);
+        AddTestCase(new TulparTransportSplitTestCase, Duration::QUICK);
+        AddTestCase(new TulparTransportReassemblyTestCase, Duration::QUICK);
+        AddTestCase(new TulparTransportDuplicateTestCase, Duration::QUICK);
+        AddTestCase(new TulparTransportExpiryTestCase, Duration::QUICK);
         AddTestCase(new TulparBundleQueuePriorityTestCase, Duration::QUICK);
         AddTestCase(new TulparTdpDataHeaderTestCase, Duration::QUICK);
         AddTestCase(new TulparInvalidTdpDataHeaderTestCase, Duration::QUICK);
