@@ -1,5 +1,5 @@
 {
-  "description": "Demonstration checklist of RSD Table 5.11 (RSD-EXP-20a). The payload fields are those of scripts/make_sample_dataset.py until RSD-IFC-07c defines them; \"undefined\" names the evidence for which no event is defined yet.",
+  "description": "Demonstration checklist of RSD Table 5.11 (RSD-EXP-20a). The payload fields are those of docs/design/run-event-log.md; \"undefined\" names the evidence for which no event is defined yet.",
   "items": [
     {"item": "Channel recovery and three restriction episodes", "input": "S1, S2, S6",
      "viewerTimeMs": [310000, 765000], "evidenceFiles": ["events.jsonl"],
@@ -43,7 +43,7 @@
     {"item": "HOLD and guest participation", "input": "DP1, DP2",
      "viewerTimeMs": [1380000, 1590000], "evidenceFiles": ["events.jsonl"],
      "events": [
-       {"event_type": "OperatorOutcome", "payload": {"command": "HOLD", "target": "GROUP B", "result": "APPLIED"}, "fromMs": 1385000, "toMs": 1385000},
+       {"event_type": "OperatorOutcome", "payload": {"command": "HOLD", "target": "GROUP B", "layer": "Application", "result": "APPLIED"}, "fromMs": 1385000, "toMs": 1385000},
        {"event_type": "GuestOutcome", "observer_id": "UAV-9", "payload": {"opportunityId": "OPP-G1", "state": "Accepted"}, "fromMs": 1445000, "toMs": 1445000},
        {"event_type": "GuestOutcome", "payload": {"opportunityId": "OPP-G1", "state": "Active"}, "fromMs": 1445000, "toMs": 1590000},
        {"event_type": "GuestOutcome", "payload": {"opportunityId": "OPP-G1", "state": "Ended"}, "fromMs": 1445000, "toMs": 1590000}],
@@ -53,12 +53,13 @@
      "events": [
        {"event_type": "SatcomEvent", "payload": {"state": "Unavailable"}, "fromMs": 1502500, "toMs": 1502500},
        {"event_type": "SatcomEvent", "payload": {"state": "Available"}, "fromMs": 1562500, "toMs": 1562500},
-       {"event_type": "OperatorOutcome", "payload": {"command": "RESUME", "target": "GROUP B", "result": "APPLIED"}, "fromMs": 1565000, "toMs": 1565000}],
-     "undefined": ["the first transmission of the RESUME at 26:02.5"]},
+       {"event_type": "OperatorOutcome", "observer_id": "SUP-EP", "payload": {"command": "RESUME", "target": "GROUP B", "layer": "Delivery", "result": "Submitted"}, "fromMs": 1562500, "toMs": 1562500},
+       {"event_type": "OperatorOutcome", "payload": {"command": "RESUME", "target": "GROUP B", "layer": "Application", "result": "APPLIED"}, "fromMs": 1565000, "toMs": 1565000}],
+     "undefined": []},
     {"item": "ABORT, refusals and Return", "input": "DP4, Z1",
      "viewerTimeMs": [1620000, 1737623], "evidenceFiles": ["events.jsonl"],
      "events": [
-       {"event_type": "OperatorOutcome", "payload": {"command": "ABORT", "target": "USV-7", "result": "APPLIED"}, "fromMs": 1625000, "toMs": 1625000},
+       {"event_type": "OperatorOutcome", "payload": {"command": "ABORT", "target": "USV-7", "layer": "Application", "result": "APPLIED"}, "fromMs": 1625000, "toMs": 1625000},
        {"event_type": "GuestOutcome", "payload": {"opportunityId": "OPP-G2", "state": "Declined", "reason": "PermissionDeclined"}, "fromMs": 1620000, "toMs": 1680000},
        {"event_type": "SafetyDecision", "platform_id": "USV-7", "payload": {"reason": "RestrictedZone"}, "fromMs": 1625000, "toMs": 1675000, "count": 11},
        {"event_type": "MissionOutcome", "platform_id": "USV-7", "payload": {"state": "Returned"}, "fromMs": 1737623, "toMs": 1737623}],
