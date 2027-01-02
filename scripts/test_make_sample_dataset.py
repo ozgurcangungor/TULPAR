@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 
+import check_demonstration as cd
 import check_replay as cr
 import make_sample_dataset as msd
 
@@ -87,7 +88,10 @@ def test_RSD_FUS_05a_sums_and_counts_are_those_of_rsd_table_3_12():
              if e['event_type'] == 'ObservationEvaluation' and e['sim_time']]
     return ([(p['claimId'], *(p[name] for name in names)) for p in found] ==
             [('K1.exists', 'Confirmed', 8832, 3, 0, 3, 0), ('K4.exists', 'Reported', 2944, 1, 0, 1, 0),
-             ('K3.exists', 'Refuted', -8832, 1, 4, 1, 3), ('K4.exists', 'Unknown', 2944, 1, 0, 1, 0)] and
+             ('K5.exists', 'Corroborated', 5888, 2, 0, 2, 0), ('K3.exists', 'Refuted', -8832, 1, 4, 1, 3),
+             ('K1.exists', 'Confirmed', 11776, 4, 0, 3, 0), ('K5.exists', 'Unknown', 2944, 1, 0, 1, 0),
+             ('K7.exists', 'Corroborated', 5888, 2, 0, 2, 0),
+             ('K4.exists', 'Unknown', 2944, 1, 0, 1, 0)] and
             all(p['sum'] == p['positiveSum'] + p['negativeSum'] ==
                 sum(root['contribution'] for root in p['roots']) and
                 len({root['root'] for root in p['roots']}) == len(p['roots']) for p in found))
@@ -122,10 +126,41 @@ def test_RSD_EVS_10d_corrections_are_those_of_rsd_table_3_12():
             found.setdefault((of['payload']['claimId'], of['sim_time'], p['window']), {})[
                 p['field']] = p['correctedValue']
     k1, k7 = found.pop(('K1.exists', 70000, 170)), found.pop(('K7.exists', 0, 192))
+    k5 = found.pop(('K5.exists', 250000, 48))
     return (not found and len(k1.pop('roots')) == 4 and len(k7.pop('roots')) == 2 and
+            len(k5.pop('roots')) == 1 and
+            k5 == {'status': 'Unknown', 'sum': 2944, 'positiveSum': 2944, 'positiveRoots': 1,
+                   'positiveModalities': 1} and
             k1 == {'sum': 11776, 'positiveSum': 11776, 'positiveRoots': 4} and
             k7 == {'status': 'Corroborated', 'sum': 5888, 'positiveSum': 5888, 'positiveRoots': 2,
                    'positiveModalities': 2})
+
+
+def test_RSD_EXP_04b_the_channel_of_uav6_recovers_through_flagged():
+    found = {}
+    for e in EVENTS:
+        if e['event_type'] == 'ChannelStateChange' and e['sim_time']:
+            found.setdefault(e['observer_id'], []).append(
+                (e['sim_time'], e['payload']['channelId'], e['payload']['window'],
+                 e['payload']['state']))
+    steps = [(310000, 'UAV-6.EO', 60, 'Flagged'), (315000, 'UAV-6.EO', 61, 'Limited'),
+             (410000, 'UAV-6.EO', 80, 'Flagged'), (425000, 'UAV-6.EO', 83, 'Normal')]
+    return found == dict.fromkeys(('UAV-5', 'UAV-7', 'UAV-8', 'USV-3', 'USV-4', 'USV-5'), steps)
+
+
+def test_RSD_KEY_09c_test_identities_stand_only_in_the_separate_view():
+    found = [(e['sim_time'], e['observer_id'], e['subject_id'], e['payload']['state'])
+             for e in EVENTS if e['payload'].get('view') == 'TestSubject']
+    return (found == [(1175000, 'UAV-4', 'TEST-S4', 'Quarantined'),
+                      (1295000, 'UAV-4', 'TEST-S5', 'Quarantined')] and
+            sum(e.get('subject_id', '').startswith('TEST-') for e in EVENTS) == 2)
+
+
+def test_RSD_EXP_20a_only_the_replay_check_results_are_missing():
+    missing = {item: parts for item, parts in cd.check(json.loads(cd.CHECKLIST.read_bytes()),
+                                                       EVENTS, set(FILES)) if parts}
+    return missing == {'Observer switch and replay checks': [
+        'the results of the replay checks R-01 to R-08 (no event is defined yet)']}
 
 
 def test_commands_have_the_three_layers_of_rsd_table_3_11():

@@ -28,6 +28,10 @@ WEIGHT = 2944  # contribution of one report (RSD-FUS-02a)
 # Start of the tasks that wait for a command (RSD Table 3.11); the session set-up of OPP-G1 ends at
 # a time chosen here. OPP-G2 is declined, so its task never starts.
 COMMANDED_STARTS = {'T.UAV-8.2': '26:05', 'T.OPP-G1': '24:15', 'T.OPP-G2': None}
+K1_SOURCES = ['UAV-2', 'UAV-3', 'USV-1']  # before the late record of USV-2
+# Steps at which UAV-4 admits the late record of USV-2, and the records and the proof against UAV-11
+# after the merge at 17:32.5; both are chosen here.
+LATE_K1, MERGED = '15:05', '17:40'
 GUEST_END = '26:15'  # 120 s after the start of OPP-G1
 REFUSALS = range(1625000, 1680000, 5000)  # steps at which Z1 blocks the Return of USV-7
 # Commands of RSD Table 3.11: point, CommandId, command, target, operators, recipients, and the
@@ -49,6 +53,11 @@ def ms(text):
     """Return the logical time of mm:ss or mm:ss.s in milliseconds."""
     minutes, seconds = text.split(':')
     return int(minutes) * 60000 + round(float(seconds) * 1000)
+
+
+def window_at(text):
+    """Return the window that is evaluated at a time, 10 s after its start (RSD Table 3.8)."""
+    return ms(text) // 5000 - 2
 
 
 def record(name):
@@ -121,11 +130,27 @@ def get_assessments(scenario):
     for observer in members['B']:
         for time, state, findings in usv4 if observer != 'USV-4' else []:
             yield ms(time), observer, 'USV-4', state, findings
-    # Groups A and B learn of the proof after the merge at 17:32.5; 17:40 is chosen here.
-    for group, time in (('C', '15:40'), ('A', '17:40'), ('B', '17:40')):
+    for group, time in (('C', '15:40'), ('A', MERGED), ('B', MERGED)):
         for observer in members[group]:
             if observer != 'UAV-11':
                 yield ms(time), observer, 'UAV-11', 'Quarantined', ['P.UAV-11.186']
+    # Experiments S4 and S5: identities outside the roster, in the separate view of UAV-4.
+    yield ms('19:35'), 'UAV-4', 'TEST-S4', 'Quarantined', ['P.TEST-S4.233']
+    yield ms('21:35'), 'UAV-4', 'TEST-S5', 'Quarantined', ['P.TEST-S5.257']
+
+
+def get_channel_changes(scenario):
+    """Yield (time, observer, payload, records) of UAV-6's channel in group B (RSD Table 3.6, S1)."""
+    for platform in scenario['platforms']:
+        observer = platform['platformId']
+        if platform['groupId'] == 'B' and observer != 'UAV-6':
+            for time, state, grade in (('05:10', 'Flagged', 'G2'), ('05:15', 'Limited', 'G2'),
+                                       ('06:50', 'Flagged', None), ('07:05', 'Normal', None)):
+                window = window_at(time)
+                records = [f'{claim} UAV-6 {window}' for claim in ('K2.exists', 'K3.exists')]
+                yield (ms(time), observer,
+                       {'channelId': 'UAV-6.EO', 'state': state, 'window': window,
+                        **({'grade': grade} if grade else {})}, records if grade else [])
 
 
 def get_initial_states(scenario):
@@ -251,13 +276,19 @@ def get_guest_records():
 def get_evaluations():
     """Yield (time, claim, window, status, sources for, sources against) of UAV-4.
 
-    The values are those of RSD Tables 3.4 and 3.12. Each source is the only one of its root.
+    The values are those of RSD Tables 3.4 and 3.12. Each source is the only one of its root. The
+    late records change the current result at the times of their corrections.
     """
-    yield ms('01:10'), 'K1.exists', 12, 'Confirmed', ['UAV-2', 'UAV-3', 'USV-1'], []
-    yield ms('03:10'), 'K4.exists', 36, 'Reported', ['USV-1'], []
-    yield (ms('05:10'), 'K3.exists', 60, 'Refuted', ['UAV-6'],
-           ['UAV-5', 'UAV-7', 'USV-3', 'USV-5'])
-    yield ms('25:05'), 'K4.exists', 299, 'Unknown', ['USV-1'], []
+    for time, claim, status, positive, negative in (
+            ('01:10', 'K1.exists', 'Confirmed', K1_SOURCES, []),
+            ('03:10', 'K4.exists', 'Reported', ['USV-1'], []),
+            ('04:10', 'K5.exists', 'Corroborated', ['UAV-9', 'UAV-11'], []),
+            ('05:10', 'K3.exists', 'Refuted', ['UAV-6'], ['UAV-5', 'UAV-7', 'USV-3', 'USV-5']),
+            (LATE_K1, 'K1.exists', 'Confirmed', [*K1_SOURCES, 'USV-2'], []),
+            (MERGED, 'K5.exists', 'Unknown', ['UAV-9'], []),
+            (MERGED, 'K7.exists', 'Corroborated', ['UAV-12', 'USV-6'], []),
+            ('25:05', 'K4.exists', 'Unknown', ['USV-1'], [])):
+        yield ms(time), claim, window_at(time), status, positive, negative
 
 
 def make_evaluation(platforms, claim, window, status, positive, negative):
@@ -281,17 +312,19 @@ def make_evaluation(platforms, claim, window, status, positive, negative):
 def get_corrections(platforms):
     """Yield (time, type, identities, payload, policy, references) of the late records of UAV-4.
 
-    K1 changes when the record of USV-2 arrives, K7 after the merge (RSD Table 3.12). One window is
-    shown for each; the corrected event is the last one before it. Both times are chosen here.
+    K1 changes when the record of USV-2 arrives and K7 after the merge; K5 loses the records of
+    UAV-11 through the proof against it (RSD Table 3.12). One window is shown for each.
     """
-    k1 = ['UAV-2', 'UAV-3', 'USV-1']
-    for time, claim, window, before, after in (
-            ('15:05', 'K1.exists', 170, ('Confirmed', k1, []), ('Confirmed', [*k1, 'USV-2'], [])),
-            ('17:40', 'K7.exists', 192, ('Reported', [], []),
-             ('Corroborated', ['UAV-12', 'USV-6'], []))):
+    for time, claim, window, before, after, reasons in (
+            (LATE_K1, 'K1.exists', 170, ('Confirmed', K1_SOURCES, []),
+             ('Confirmed', [*K1_SOURCES, 'USV-2'], []), ['K1.exists USV-2']),
+            (MERGED, 'K5.exists', 48, ('Corroborated', ['UAV-9', 'UAV-11'], []),
+             ('Unknown', ['UAV-9'], []), ['P.UAV-11.186']),
+            (MERGED, 'K7.exists', 192, ('Reported', [], []),
+             ('Corroborated', ['UAV-12', 'USV-6'], []), ['K7.exists UAV-12', 'K7.exists USV-6'])):
         previous = make_evaluation(platforms, claim, window, *before)
         corrected = make_evaluation(platforms, claim, window, *after)
-        references = [record(f'{claim} {source}') for source in after[1] if source not in before[1]]
+        references = [record(name) for name in reasons]
         for field, value in corrected.items():
             if value != previous[field]:
                 yield (ms(time), 'HistoryCorrection', {'observer_id': 'UAV-4'},
@@ -301,6 +334,7 @@ def get_corrections(platforms):
 
 def make_events(scenario, identity):
     """Return the lines of events.jsonl."""
+    platforms = {platform['platformId']: platform for platform in scenario['platforms']}
     events = []
     for platform in scenario['platforms']:
         for time, payload in get_samples(scenario, platform):
@@ -309,8 +343,11 @@ def make_events(scenario, identity):
     for time, observer, subject, state, findings in get_assessments(scenario):
         events.append((time, 'LocalSecurityAssessment',
                        {'observer_id': observer, 'subject_id': subject},
-                       {'state': state}, POLICY, [record(name) for name in findings]))
-    platforms = {platform['platformId']: platform for platform in scenario['platforms']}
+                       {'state': state, **({} if subject in platforms else {'view': 'TestSubject'})},
+                       POLICY, [record(name) for name in findings]))
+    for time, observer, payload, records in get_channel_changes(scenario):
+        events.append((time, 'ChannelStateChange', {'observer_id': observer, 'subject_id': 'UAV-6'},
+                       payload, POLICY, [record(name) for name in records]))
     events += [(*state, []) for state in get_initial_states(scenario)]
     for time, *evaluation in get_evaluations():
         payload = make_evaluation(platforms, *evaluation)
@@ -325,12 +362,14 @@ def make_events(scenario, identity):
     events += get_corrections(platforms)
     events.sort(key=lambda event: event[0])  # stable: equal times keep the order from above
     lines = []
-    last = {}  # sequence number of the last result of each claim at UAV-4
+    results = {}  # window and sequence number of the results of each claim at UAV-4
     for sequence, (time, kind, identities, payload, policy, references) in enumerate(events):
         if kind == 'ObservationEvaluation' and identities['observer_id'] == 'UAV-4':
-            last[payload['claimId']] = sequence
-        if kind == 'HistoryCorrection':
-            payload = {**payload, 'correctedSequence': last[payload['correctedSequence']]}
+            results.setdefault(payload['claimId'], []).append((payload.get('window', -1), sequence))
+        if kind == 'HistoryCorrection':  # of the last result that was in force in the window
+            payload = {**payload, 'correctedSequence': max(
+                result for result in results[payload['correctedSequence']]
+                if result[0] <= payload['window'])[1]}
         event = {'schema_version': 1, 'run_id': identity, 'sequence': sequence, 'sim_time': time,
                  'event_type': kind, **identities}
         if policy:
