@@ -10,31 +10,25 @@
 #include "tulpar-overlay-hop-ack.h"
 #include "tulpar-telemetry-body.h"
 
-#include "ns3/constant-position-mobility-model.h"
 #include "ns3/constant-velocity-mobility-model.h"
-#include "ns3/double.h"
+#include "ns3/llc-snap-header.h"
 #include "ns3/names.h"
-#include "ns3/net-device-container.h"
-#include "ns3/node-container.h"
 #include "ns3/node-list.h"
 #include "ns3/nstime.h"
 #include "ns3/packet.h"
-#include "ns3/propagation-delay-model.h"
+#include "ns3/pointer.h"
 #include "ns3/propagation-loss-model.h"
 #include "ns3/rng-seed-manager.h"
 #include "ns3/simulator.h"
-#include "ns3/string.h"
 #include "ns3/test.h"
 #include "ns3/tulpar-json.h"
+#include "ns3/tulpar-platform-network.h"
 #include "ns3/tulpar-scenario.h"
-#include "ns3/wifi-helper.h"
-#include "ns3/wifi-mac-helper.h"
 #include "ns3/wifi-net-device.h"
 #include "ns3/wifi-phy.h"
 #include "ns3/wifi-psdu.h"
 #include "ns3/wifi-tx-vector.h"
 #include "ns3/yans-wifi-channel.h"
-#include "ns3/yans-wifi-helper.h"
 
 #include <algorithm>
 #include <array>
@@ -43,8 +37,8 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
-#include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ns3::tulpar
@@ -52,7 +46,7 @@ namespace ns3::tulpar
 
 /**
  * Check the channel settings with the small scenario inputs and actual Wi-Fi transmissions.
- * The probe uses the PHY directly so it can run while the M-SIM and OLSR driver are in review.
+ * Inspect the radio installed by M-SIM and identify the test frames in its PHY trace.
  */
 class TulparReferenceChannelProbeTestCase : public TestCase
 {
@@ -114,37 +108,45 @@ class TulparReferenceChannelProbeTestCase : public TestCase
         RngSeedManager::SetSeed(11);
         RngSeedManager::SetRun(1);
 
-        NodeContainer nodes;
-        std::map<std::string, uint32_t> index;
-        for (const auto& platform : scenario.At("platforms").GetElements())
-        {
-            const auto node = CreateObject<Node>();
-            const auto position = CreateObject<ConstantPositionMobilityModel>();
-            const auto& start = platform.At("startM");
-            position->SetPosition({start.At("xM").GetNumber(), start.At("yM").GetNumber(), 0});
-            node->AggregateObject(position);
-            index.emplace(platform.At("platformId").GetString(), nodes.GetN());
-            nodes.Add(node);
-        }
+        CheckNetwork(SetUpPlatformNetwork(scenario, harness));
+        Simulator::Destroy();
+        RngSeedManager::SetSeed(seed);
+        RngSeedManager::SetRun(run);
+    }
 
-        const auto mobility = [&nodes, &index](const std::string& id) {
-            return nodes.Get(index.at(id))->GetObject<MobilityModel>();
+    /**
+     * Check the channel and transmissions of the production small-scenario network.
+     * @param network Network installed by M-SIM.
+     */
+    void CheckNetwork(const PlatformNetwork& network)
+    {
+        const auto device = [&network](std::string_view id) -> Ptr<WifiNetDevice> {
+            const auto it = std::ranges::find(network.platformIds, id);
+            if (it == network.platformIds.end())
+            {
+                return nullptr;
+            }
+            return DynamicCast<WifiNetDevice>(
+                network.devices.Get(it - network.platformIds.begin()));
         };
-        const auto matrix = CreateObject<MatrixPropagationLossModel>();
-        matrix->SetDefaultLoss(profile.At("otherLossDb").GetNumber());
-        for (const auto& pair : harness.At("links").GetElements())
-        {
-            const auto& ends = pair.GetElements();
-            matrix->SetLoss(mobility(ends.at(0).GetString()),
-                            mobility(ends.at(1).GetString()),
-                            profile.At("connectedLossDb").GetNumber());
-        }
-        CheckMatrix(matrix, mobility("UAV-1"), mobility("UAV-2"), mobility("UAV-5"));
-
-        const auto devices = InstallRadios(nodes, matrix, profile);
-        const auto source = DynamicCast<WifiNetDevice>(devices.Get(index.at("UAV-1")));
-        const auto neighbour = devices.Get(index.at("UAV-2"));
+        const auto source = device("UAV-1");
+        const auto neighbour = device("UAV-2");
+        const auto other = device("UAV-5");
+        NS_TEST_ASSERT_MSG_NE(source, nullptr, "Missing source radio");
+        NS_TEST_ASSERT_MSG_NE(neighbour, nullptr, "Missing neighbour radio");
+        NS_TEST_ASSERT_MSG_NE(other, nullptr, "Missing radio for unconnected peer");
+        const auto channel = DynamicCast<YansWifiChannel>(source->GetChannel());
+        NS_TEST_ASSERT_MSG_NE(channel, nullptr, "Expected a Yans Wi-Fi channel");
+        PointerValue loss;
+        channel->GetAttribute("PropagationLossModel", loss);
+        const auto matrix = loss.Get<MatrixPropagationLossModel>();
+        NS_TEST_ASSERT_MSG_NE(matrix, nullptr, "Expected the production loss matrix");
+        CheckMatrix(matrix,
+                    source->GetNode()->GetObject<MobilityModel>(),
+                    neighbour->GetNode()->GetObject<MobilityModel>(),
+                    other->GetNode()->GetObject<MobilityModel>());
         CheckRadio(source->GetPhy());
+        CheckRadio(neighbour->GetPhy());
         const bool attached = source->GetPhy()->TraceConnectWithoutContext(
             "PhyTxPsduBegin",
             MakeCallback(&TulparReferenceChannelProbeTestCase::ObserveTransmission, this));
@@ -152,19 +154,15 @@ class TulparReferenceChannelProbeTestCase : public TestCase
         Simulator::Schedule(MilliSeconds(10),
                             &TulparReferenceChannelProbeTestCase::SendData,
                             this,
-                            devices.Get(index.at("UAV-1")),
+                            Ptr<NetDevice>(source),
                             neighbour->GetAddress());
         Simulator::Schedule(MilliSeconds(20),
                             &TulparReferenceChannelProbeTestCase::SendData,
                             this,
-                            devices.Get(index.at("UAV-1")),
+                            Ptr<NetDevice>(source),
                             source->GetBroadcast());
         Simulator::Stop(MilliSeconds(40));
         Simulator::Run();
-        Simulator::Destroy();
-        RngSeedManager::SetSeed(seed);
-        RngSeedManager::SetRun(run);
-
         NS_TEST_EXPECT_MSG_GT(m_unicastFrames, 0U, "No unicast data transmission");
         NS_TEST_EXPECT_MSG_GT(m_broadcastFrames, 0U, "No broadcast data transmission");
     }
@@ -190,52 +188,6 @@ class TulparReferenceChannelProbeTestCase : public TestCase
     }
 
     /**
-     * Create the probe radios using the same input values the M-SIM driver needs.
-     * @param nodes Nodes of the small scenario.
-     * @param matrix Loss model populated from the fixture's links.
-     * @param profile The fixture's channel fields.
-     * @return The installed Wi-Fi devices in platform order.
-     */
-    NetDeviceContainer InstallRadios(const NodeContainer& nodes,
-                                     Ptr<MatrixPropagationLossModel> matrix,
-                                     const JsonValue& profile)
-    {
-        auto channel = CreateObject<YansWifiChannel>();
-        channel->SetPropagationLossModel(matrix);
-        channel->SetPropagationDelayModel(CreateObject<ConstantSpeedPropagationDelayModel>());
-
-        WifiHelper wifi;
-        wifi.SetStandard(WIFI_STANDARD_80211n);
-        // ERP OFDM is the legacy 6 Mb/s modulation for this 2.4 GHz channel.
-        const auto broadcast =
-            "ErpOfdmRate" + std::to_string(profile.At("broadcastRateMbps").GetInteger()) + "Mbps";
-        wifi.SetRemoteStationManager("ns3::ConstantRateWifiManager",
-                                     "DataMode",
-                                     StringValue(profile.At("unicastMode").GetString()),
-                                     "ControlMode",
-                                     StringValue(broadcast),
-                                     "NonUnicastMode",
-                                     StringValue(broadcast));
-
-        YansWifiPhyHelper phy;
-        phy.SetChannel(channel);
-        const auto width = std::to_string(profile.At("channelWidthMhz").GetInteger());
-        phy.Set("ChannelSettings", StringValue("{6, " + width + ", BAND_2_4GHZ, 0}"));
-        const auto power = DoubleValue(profile.At("txPowerDbm").GetNumber());
-        const auto gain = DoubleValue(profile.At("antennaGainDbi").GetNumber());
-        phy.Set("TxPowerStart", power);
-        phy.Set("TxPowerEnd", power);
-        phy.Set("TxGain", gain);
-        phy.Set("RxGain", gain);
-
-        WifiMacHelper mac;
-        mac.SetType("ns3::AdhocWifiMac");
-        const auto devices = wifi.Install(phy, mac, nodes);
-        wifi.AssignStreams(devices, 0);
-        return devices;
-    }
-
-    /**
      * Check the live radio settings independently of the input values.
      * @param phy PHY whose settings are inspected.
      */
@@ -256,8 +208,7 @@ class TulparReferenceChannelProbeTestCase : public TestCase
      */
     void SendData(Ptr<NetDevice> device, Address destination)
     {
-        constexpr uint16_t probeEthertype = 0x88B5;
-        const auto queued = device->Send(Create<Packet>(32), destination, probeEthertype);
+        const auto queued = device->Send(Create<Packet>(32), destination, kProbeEthertype);
         NS_TEST_EXPECT_MSG_EQ(queued, true, "Probe data was not queued");
     }
 
@@ -280,6 +231,12 @@ class TulparReferenceChannelProbeTestCase : public TestCase
                 {
                     continue;
                 }
+                LlcSnapHeader protocol;
+                if (psdu->GetPayload(i)->PeekHeader(protocol) == 0 ||
+                    protocol.GetType() != kProbeEthertype)
+                {
+                    continue;
+                }
                 const auto mode = txVector.GetMode(station);
                 if (header.GetAddr1().IsBroadcast())
                 {
@@ -297,8 +254,9 @@ class TulparReferenceChannelProbeTestCase : public TestCase
         }
     }
 
-    uint32_t m_unicastFrames{0};   ///< Observed unicast data frames.
-    uint32_t m_broadcastFrames{0}; ///< Observed broadcast data frames.
+    static constexpr uint16_t kProbeEthertype = 0x88B5; ///< Local experimental EtherType.
+    uint32_t m_unicastFrames{0};                        ///< Observed unicast data frames.
+    uint32_t m_broadcastFrames{0};                      ///< Observed broadcast data frames.
 };
 
 /** Rejects replayed and out-of-order link-state advertisements per origin. */
