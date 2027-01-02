@@ -8,6 +8,7 @@
 #include "tulpar-agent.h"
 #include "tulpar-event-log.h"
 #include "tulpar-ground-truth.h"
+#include "tulpar-streams.h"
 
 #include "ns3/abort.h"
 #include "ns3/constant-velocity-mobility-model.h"
@@ -110,8 +111,8 @@ InstallAgentRadio(const NodeContainer& nodes)
     return wifi.Install(phy, mac, nodes);
 }
 
-int64_t
-InstallAgentNetwork(const NodeContainer& nodes, const NetDeviceContainer& devices, int64_t stream)
+void
+InstallAgentNetwork(const NodeContainer& nodes, const NetDeviceContainer& devices)
 {
     OlsrHelper olsr;
     InternetStackHelper internet;
@@ -120,11 +121,6 @@ InstallAgentNetwork(const NodeContainer& nodes, const NetDeviceContainer& device
     Ipv4AddressHelper addresses;
     addresses.SetBase("10.1.0.0", "255.255.0.0");
     addresses.Assign(devices);
-
-    const int64_t first = stream;
-    stream += internet.AssignStreams(nodes, stream);
-    stream += olsr.AssignStreams(nodes, stream);
-    return stream - first;
 }
 
 RunResult
@@ -180,17 +176,17 @@ RunScenario(const ScenarioConfig& config)
             {dataMode.Get().GetUniqueName(), nonUnicastMode.Get().GetUniqueName()});
     }
 
+    InstallAgentNetwork(nodes, devices);
     // Fixed stream numbers for every random variable of the run (RSD-EXP-10b).
-    int64_t stream = 0;
-    stream += WifiHelper().AssignStreams(devices, stream);
-    stream += InstallAgentNetwork(nodes, devices, stream);
+    const std::vector<StreamAssignment> streams = AssignRandomStreams(nodes, devices);
+    const int64_t firstAgentStream = streams.back().first;
 
     EventLog log;
     const Time stop = Seconds(config.durationS);
     for (uint32_t i = 0; i < nodes.GetN(); ++i)
     {
         auto agent = CreateObject<TulparAgent>();
-        agent->Configure({static_cast<uint16_t>(i), fleet[i].name}, &log, stream + i);
+        agent->Configure({static_cast<uint16_t>(i), fleet[i].name}, &log, firstAgentStream + i);
         nodes.Get(i)->AddApplication(agent);
         agent->SetStartTime(Seconds(0));
         agent->SetStopTime(stop);
@@ -216,6 +212,7 @@ RunScenario(const ScenarioConfig& config)
     result.rx = log.Count("RX");
     result.traceHash = Hash64(result.eventLog);
     result.stationRates = stationRates;
+    result.streams = streams;
     return result;
 }
 
